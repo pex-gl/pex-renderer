@@ -152,6 +152,12 @@ const standardVariants = [
   { name: "vertex colors + blend", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_VERTEX_COLORS", "USE_BLEND"]) },
   { name: "texcoord1 everywhere", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_TEXCOORD_0", "USE_TEXCOORD_1", "USE_BASE_COLOR_TEXTURE"]), options: { texCoords: { baseColor: 1 } } },
   { name: "skinned", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_TANGENTS", "USE_TEXCOORD_0", "USE_SKIN"]) },
+  { name: "displacement", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_TEXCOORD_0", "USE_DISPLACEMENT_TEXTURE"]) },
+  { name: "displacement on texcoord1 + normal texture", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_TANGENTS", "USE_TEXCOORD_0", "USE_TEXCOORD_1", "USE_NORMAL_TEXTURE", "USE_DISPLACEMENT_TEXTURE"]), options: { texCoords: { displacement: 1 } } },
+  { name: "displacement unlit", defines: new Set(["USE_UNLIT_WORKFLOW", "USE_NORMALS", "USE_TEXCOORD_0", "USE_DISPLACEMENT_TEXTURE"]) },
+  { name: "displacement without normals", defines: new Set(["USE_UNLIT_WORKFLOW", "USE_DISPLACEMENT_TEXTURE"]) },
+  { name: "displacement + velocity [skinned + morphed]", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_TEXCOORD_0", "USE_SKIN", "USE_PREVIOUS_POSITION", "USE_DISPLACEMENT_TEXTURE"]), options: { ...VELOCITY, maxJoints: 64 } },
+  { name: "displacement + hooks", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_TEXCOORD_0", "USE_INSTANCED_OFFSET", "USE_DISPLACEMENT_TEXTURE"]), options: { hooks: HOOKS } },
   {
     name: "kitchen sink",
     defines: new Set([
@@ -198,6 +204,11 @@ const depthPassVariants = [
   { name: "hooks", defines: new Set(["USE_INSTANCED_OFFSET"]), options: { hooks: VERTEX_HOOKS } },
   { name: "hooks + alpha test", defines: new Set(["USE_TEXCOORD_0", "USE_BASE_COLOR_TEXTURE", "USE_ALPHA_CUTOFF"]), options: { hooks: VERTEX_HOOKS } },
   { name: "hooks + omni (linear depth)", defines: new Set(["USE_LINEAR_DEPTH"]), options: { hooks: VERTEX_HOOKS } },
+  { name: "displacement", defines: new Set(["USE_NORMALS", "USE_TEXCOORD_0", "USE_DISPLACEMENT_TEXTURE"]) },
+  { name: "displacement on texcoord1", defines: new Set(["USE_NORMALS", "USE_TEXCOORD_0", "USE_TEXCOORD_1", "USE_DISPLACEMENT_TEXTURE"]), options: { texCoords: { displacement: 1 } } },
+  { name: "displacement + alpha test", defines: new Set(["USE_NORMALS", "USE_TEXCOORD_0", "USE_BASE_COLOR_TEXTURE", "USE_ALPHA_TEXTURE", "USE_ALPHA_CUTOFF", "USE_DISPLACEMENT_TEXTURE"]) },
+  { name: "displacement + skinned + omni (linear depth)", defines: new Set(["USE_NORMALS", "USE_TEXCOORD_0", "USE_SKIN", "USE_LINEAR_DEPTH", "USE_DISPLACEMENT_TEXTURE"]), options: { maxJoints: 64 } },
+  { name: "displacement + hooks", defines: new Set(["USE_NORMALS", "USE_TEXCOORD_0", "USE_INSTANCED_OFFSET", "USE_DISPLACEMENT_TEXTURE"]), options: { hooks: VERTEX_HOOKS } },
 ];
 
 // The pre-pass variant: same vertex path as a shadow map, plus a normal target.
@@ -212,6 +223,7 @@ const depthPassPrePassVariants = [
   // coverage value nothing reads.
   { name: "depth-only rejects alpha to coverage", defines: new Set(["USE_TEXCOORD_0", "USE_BASE_COLOR_TEXTURE", "USE_ALPHA_CUTOFF", "USE_ALPHA_TO_COVERAGE"]) },
   { name: "normal output + hooks", defines: new Set(["USE_NORMALS", "USE_NORMAL_OUTPUT", "USE_INSTANCED_OFFSET"]), options: { hooks: VERTEX_HOOKS } },
+  { name: "normal output + displacement", defines: new Set(["USE_NORMALS", "USE_NORMAL_OUTPUT", "USE_TEXCOORD_0", "USE_DISPLACEMENT_TEXTURE"]) },
 ];
 
 const lineVariants = [

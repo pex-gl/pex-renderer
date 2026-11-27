@@ -32,6 +32,8 @@ export default (options?: MaterialComponentOptions) => {
     normalTextureScale: 1,
     occlusionTextureStrength: 1,
     clearcoatNormalTextureScale: 1,
+    displacementScale: 1,
+    displacementMidlevel: 0.5,
     responsiveAA: false,
     cullMode: "back",
     castShadows: false,

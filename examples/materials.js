@@ -31,176 +31,116 @@ gui.addButton("Toggle Render Pass Graph", () => {
   renderPassGraphViz.toggle();
 });
 
-const nW = 4;
+const nW = 5;
 const nH = 3;
 
-const remapRoughness = (t) => Math.pow(t, 2);
+const YELLOW = [1, 0.8, 0, 1];
+const BLACK = [0, 0, 0, 1];
+
+const stepsURL = getURL("assets/textures/value-steps/value-steps.png");
+const stepsTexture = await getTexture(ctx, stepsURL);
+const stepsColorTexture = await getTexture(ctx, stepsURL, true);
 
 // Materials
 const materials = {
+  // Factors, opaque to transmissive
   Default: {},
   Unlit: {
     unlit: true,
-    baseColor: [1, 1, 0, 0.5],
-  },
-  "Unlit Base Color Texture": {
-    unlit: true,
-    baseColor: [1, 1, 1, 0.5],
-    baseColorTexture: await getTexture(
-      ctx,
-      getURL(
-        `assets/materials/plastic-green.material/plastic-green_basecolor.png`,
-      ),
-      true,
-    ),
+    baseColor: YELLOW,
   },
   "Base Color": {
-    roughness: remapRoughness(0.5),
+    roughness: 0.5,
     metallic: 0,
-    baseColor: [0.1, 0.5, 0.8, 1.0],
+    baseColor: YELLOW,
   },
   Transparent: {
     roughness: 0.5,
     metallic: 0,
-    baseColor: [1, 1, 1, 0.5],
+    baseColor: [...YELLOW.slice(0, 3), 0.5],
     blend: "normal",
   },
   Transmission: {
-    roughness: remapRoughness(0.5),
+    roughness: 0.25,
     metallic: 0,
     baseColor: [1, 1, 1, 1],
     transmission: 0.9,
     thickness: 0.9,
     attenuationDistance: 0.15,
-    attenuationColor: [0.96, 0.82, 0.82],
-    // dispersion: 10,
+    attenuationColor: YELLOW.slice(0, 3),
+    dispersion: 10,
   },
-  // Base color map
+  // Texture slots, in glTF order
+  "Unlit Base Color Texture": {
+    unlit: true,
+    baseColorTexture: stepsColorTexture,
+  },
   "Base Color Texture": {
-    baseColor: [1.0, 1.0, 1.0, 1.0],
     metallic: 0,
     roughness: 1,
-    baseColorTexture: Object.assign({
-      texture: await getTexture(
-        ctx,
-        getURL(`assets/textures/uv-wide/uv-wide.png`),
-        true,
-      ),
-      scale: [1.5, 1.5],
-    }),
+    baseColorTexture: stepsColorTexture,
   },
-  // Roughness map
+  // The factor scales the map
+  "Metallic Texture": {
+    baseColor: YELLOW,
+    roughness: 0.25,
+    metallic: 1,
+    metallicTexture: stepsTexture,
+  },
   "Roughness Texture": {
-    baseColor: [1.0, 1.0, 0.9, 1.0],
+    baseColor: YELLOW,
     metallic: 1,
     roughness: 1,
-    roughnessTexture: await getTexture(
-      ctx,
-      getURL(`assets/textures/roughness-test/roughness-test.png`),
-    ),
+    roughnessTexture: stepsTexture,
   },
-  // Basic PBR maps
-  "Basic PBR Textures": {
-    baseColorTexture: await getTexture(
-      ctx,
-      getURL(`assets/materials/plastic-red.material/plastic-red_basecolor.png`),
-      true,
-    ),
-    roughnessTexture: await getTexture(
-      ctx,
-      getURL(`assets/materials/plastic-red.material/plastic-red_roughness.png`),
-    ),
-    metallicTexture: await getTexture(
-      ctx,
-      getURL(`assets/materials/plastic-red.material/plastic-red_metallic.png`),
-    ),
-    normalTexture: await getTexture(
-      ctx,
-      getURL(`assets/materials/plastic-red.material/plastic-red_n.png`),
-    ),
-  },
-  // Emissive
   "Emissive Texture": {
-    baseColor: [1, 1, 1, 1],
-    baseColorTexture: await getTexture(
-      ctx,
-      getURL(
-        `assets/materials/plastic-glow.material/plastic-glow_basecolor.png`,
-      ),
-      true,
-    ),
-    roughnessTexture: await getTexture(
-      ctx,
-      getURL(
-        `assets/materials/plastic-glow.material/plastic-glow_roughness.png`,
-      ),
-    ),
-    metallicTexture: await getTexture(
-      ctx,
-      getURL(
-        `assets/materials/plastic-glow.material/plastic-glow_metallic.png`,
-      ),
-    ),
-    normalTexture: await getTexture(
-      ctx,
-      getURL(`assets/materials/plastic-glow.material/plastic-glow_n.png`),
-    ),
-    emissive: [1, 1, 1, 1],
-    emissiveTexture: await getTexture(
-      ctx,
-      getURL(
-        `assets/materials/plastic-glow.material/plastic-glow_emissive.png`,
-      ),
-      true,
-    ),
-    emissiveStrength: 4,
+    baseColor: BLACK,
+    emissive: YELLOW,
+    emissiveTexture: stepsColorTexture,
+    emissiveStrength: 1,
   },
-  // Alpha map
   "Alpha Texture": {
-    roughness: remapRoughness(0.5),
+    roughness: 0.5,
     metallic: 0,
-    baseColor: [1, 1, 1, 1],
-    alphaCutoff: 0.5,
+    baseColor: YELLOW,
+    alphaCutoff: 0.75,
     cullMode: "none",
-    baseColorTexture: await getTexture(
-      ctx,
-      getURL(`assets/textures/alpha-test-mask/alpha-test-mask.png`),
-      true,
-    ),
-    alphaTexture: await getTexture(
-      ctx,
-      getURL(`assets/textures/checkerboard/checkerboard.png`),
-    ),
+    baseColorTexture: stepsColorTexture,
+    alphaTexture: stepsTexture,
   },
-  // Sheen
+  // Extensions
+  Clearcoat: {
+    metallic: 0,
+    roughness: 1,
+    baseColor: BLACK,
+    clearcoat: 1,
+    clearcoatTexture: stepsTexture,
+    clearcoatRoughness: 0.05,
+  },
   Sheen: {
-    // baseColor: [0.9, 0.9, 0.9, 1.0],
-    sheenColor: [1, 1, 0, 1.0],
+    baseColor: BLACK,
+    sheenColor: YELLOW,
+    sheenColorTexture: stepsColorTexture,
     sheenRoughness: 1,
-    // sheenColorTexture: {
-    //   texture: await getTexture(
-    //     ctx,
-    //     getURL(
-    //       `glTF-Sample-Models/2.0/SheenCloth/glTF/technicalFabricSmall_sheen_256.png`
-    //     ),
-    //     true,
-    //   ),
-    //   scales: [30, -30],
-    // },
-    // sheenRoughnessTexture: {
-    //   texture: await getTexture(
-    //     ctx,
-    //     getURL(
-    //       `glTF-Sample-Models/2.0/SheenCloth/glTF/technicalFabricSmall_sheen_256.png`
-    //     ),
-    //     true,
-    //   ),
-    //   scales: [30, -30],
-    // },
+  },
+  Specular: {
+    baseColor: BLACK,
+    roughness: 0.15,
+    specular: 1,
+    specularColorTexture: stepsColorTexture,
+  },
+  // Geometry
+  Displacement: {
+    baseColor: YELLOW,
+    baseColorTexture: stepsColorTexture,
+    displacementTexture: stepsTexture,
+    displacementScale: 0.1,
+    castShadows: true,
+    receiveShadows: true,
   },
   // // Specular-glossiness workflow (alternative to metallic-roughness)
   // "Specular Glossiness": {
-  //   sgDiffuse: [0.8, 0.2, 0.2, 1.0],
+  //   sgDiffuse: YELLOW,
   //   sgSpecular: [0.5, 0.5, 0.5],
   //   sgGlossiness: 0.8,
   // },
@@ -210,6 +150,8 @@ const materialValues = Object.values(materials);
 
 // Meshes
 const sphereGeometry = sphere({ nx: 32, ny: 32 });
+// Displacement moves vertices, so detail is bounded by their spacing.
+const denseSphereGeometry = sphere({ nx: 512, ny: 256 });
 let controlledCamera;
 
 for (let i = 0; i < nW * nH; i++) {
@@ -218,13 +160,15 @@ for (let i = 0; i < nW * nH; i++) {
   const layer = `cell${i}`;
   const cameraEntity = createEntity({
     layer,
-    transform: controlledCamera
-      ? components.transform({ parent: controlledCamera.transform })
-      : components.transform({ position: [0, 0, 2] }),
+    transform: components.transform(
+      controlledCamera
+        ? { parent: controlledCamera.transform }
+        : { position: [0, 0, 2] },
+    ),
     camera: components.camera(),
-    postProcessing: components.postProcessing({
-      // bloom: material.emissive && components.postProcessing.bloom(),
-    }),
+    postProcessing: components.postProcessing(
+      material?.emissive ? { bloom: components.postProcessing.bloom() } : {},
+    ),
     ...(controlledCamera
       ? {}
       : {
@@ -241,7 +185,9 @@ for (let i = 0; i < nW * nH; i++) {
   const materialEntity = createEntity({
     layer,
     transform: components.transform(),
-    geometry: components.geometry(sphereGeometry),
+    geometry: components.geometry(
+      material.displacementTexture ? denseSphereGeometry : sphereGeometry,
+    ),
     material: components.material(material),
   });
   world.add(materialEntity);

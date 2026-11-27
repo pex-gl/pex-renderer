@@ -1,5 +1,6 @@
 import { mapValues } from "../utils.js";
 
+import type { FeatureField } from "../systems/renderer/base.js";
 import type { FragmentOutputs } from "../types.js";
 
 // Binding primitives
@@ -268,7 +269,11 @@ export function vertexPreviousWorld({
   previousInstancedScale = false,
   previousInstancedRotation = false,
   previousInstancedOffset = false,
-}: VertexTransformFlags & VertexInputFlags): string {
+  displacement = false,
+}: VertexTransformFlags &
+  VertexInputFlags & {
+    displacement?: boolean;
+  }): string {
   // Last frame's values where the geometry system kept them, this frame's
   // where it did not — an attribute it never saw change holds the same data for
   // both frames, so reading the current one is not an approximation.
@@ -284,8 +289,9 @@ export function vertexPreviousWorld({
       : "input.rotation",
     offset: previousInstancedOffset ? "input.previousOffset" : "input.offset",
   };
+  // No previous normal: reuse this frame's offset.
   const local = previousPosition
-    ? "vec4f(input.previousPosition, 1.0)"
+    ? `vec4f(input.previousPosition${displacement ? " + displacement" : ""}, 1.0)`
     : "position";
 
   if (!useSkin) {
@@ -718,6 +724,29 @@ export function vertexTransform({
   return `var positionWorld: vec4f;
   ${branch.filter(Boolean).join("\n\n  ")}`;
 }
+
+// Displacement: shared so every pass lands on the same depth.
+
+const DISPLACEMENT_DEFINE = "USE_DISPLACEMENT_TEXTURE";
+
+// prettier-ignore
+export const DISPLACEMENT_FIELDS: readonly FeatureField[] = [
+  { key: "displacementTexture", define: DISPLACEMENT_DEFINE, texture: true },
+  { key: "displacementScale", requires: DISPLACEMENT_DEFINE, wgslType: "f32", default: 1 },
+  { key: "displacementMidlevel", requires: DISPLACEMENT_DEFINE, wgslType: "f32", default: 0.5 },
+];
+
+export const DISPLACEMENT_FUNCTION = /* wgsl */ `fn getDisplacement(texCoord: vec2f) -> f32 {
+  let uv = (uMaterial.displacementTextureMatrix * vec3f(texCoord, 1.0)).xy;
+  // No derivatives in the vertex stage.
+  let height = textureSampleLevel(uDisplacementTexture, uDisplacementTextureSampler, uv, 0.0).x;
+  return (height - uMaterial.displacementMidlevel) * uMaterial.displacementScale;
+}`;
+
+// Before skinning and instancing, so the offset follows the bind pose.
+export const vertexDisplacement = (texCoordSet: number): string =>
+  `let displacement = normal * getDisplacement(attributes.texCoord${texCoordSet});
+  position = vec4f(position.xyz + displacement, position.w);`;
 
 // Fragment stage
 

@@ -18,6 +18,9 @@ import {
   vertexJitter,
   hookMembers,
   hookBindingsDeclaration,
+  vertexDisplacement,
+  DISPLACEMENT_FIELDS,
+  DISPLACEMENT_FUNCTION,
 } from "./wgsl.js";
 import type { FeatureField } from "../systems/renderer/base.js";
 import type { PipelineShaderOptions } from "../types.js";
@@ -39,6 +42,7 @@ const MATERIAL_DEFINE = {
   alphaCutoff: "USE_ALPHA_CUTOFF",
   baseColorTexture: "USE_BASE_COLOR_TEXTURE",
   alphaTexture: "USE_ALPHA_TEXTURE",
+  displacementTexture: "USE_DISPLACEMENT_TEXTURE",
 } as const;
 
 const PASS_DEFINE = {
@@ -79,12 +83,18 @@ export const DEPTH_PASS_HOOK_VERTEX_FIELDS: readonly FeatureField[] = [
   ...DEPTH_PASS_ALPHA_VERTEX_FIELDS,
 ];
 
+/** Geometry attributes only displacement reads. */
+export const DEPTH_PASS_DISPLACEMENT_VERTEX_FIELDS: readonly FeatureField[] = [
+  { key: "normal", define: VERTEX_DEFINE.normal },
+  { key: "texCoord1", define: VERTEX_DEFINE.texCoord1 },
+];
+
 /**
- * Material state the alpha test needs, and nothing else. It mirrors every term
- * the main pass folds into `data.opacity` — base color alpha, its texture,
- * KHR_materials_alpha's separate map, vertex/instance color — because the two
- * have to agree exactly: a fragment kept here and discarded there leaves depth
- * in front of nothing to shade.
+ * Material state the alpha test and displacement need, and nothing else. The
+ * alpha test mirrors every term the main pass folds into `data.opacity` — base
+ * color alpha, its texture, KHR_materials_alpha's separate map, vertex/instance
+ * color — because the two have to agree exactly: a fragment kept here and
+ * discarded there leaves depth in front of nothing to shade.
  */
 export const DEPTH_PASS_MATERIAL_FIELDS: readonly FeatureField[] = [
   {
@@ -111,7 +121,14 @@ export const DEPTH_PASS_MATERIAL_FIELDS: readonly FeatureField[] = [
     texture: true,
     requires: MATERIAL_DEFINE.alphaCutoff,
   },
+  ...DISPLACEMENT_FIELDS,
 ];
+
+const DISPLACEMENT_STRUCT_FIELDS = DISPLACEMENT_FIELDS.filter(
+  (field) => field.wgslType,
+)
+  .map((field) => `${field.key}: ${field.wgslType},`)
+  .join("\n  ");
 
 /**
  * Geometry-only pass: write clip-space depth into the depth attachment, with no
@@ -133,7 +150,9 @@ export const DEPTH_PASS_MATERIAL_FIELDS: readonly FeatureField[] = [
  *
  * USE_ALPHA_CUTOFF adds the fragment stage's other job: recompute opacity the
  * way the main pass does and discard below the cutoff. It composes with either
- * variant above, and is the only reason this pass binds material state at all.
+ * variant above.
+ *
+ * USE_DISPLACEMENT_TEXTURE moves the vertex as the main pass does.
  *
  * USE_ALPHA_TO_COVERAGE resolves that cutout as a coverage mask instead, for a
  * multisampled pre-pass. It needs the normal output: the mask comes from the
@@ -170,6 +189,7 @@ export const depthPassShader = (
   const useAlphaTexture = useAlphaTest && materialFlags.alphaTexture;
   const useColor =
     useAlphaTest && (vertexFlags.vertexColor || vertexFlags.instancedColor);
+  const useDisplacement = materialFlags.displacementTexture;
 
   const tc = getTexCoordGetter(options.texCoords ?? {});
   // Only the sets the opacity terms actually sample are carried through, so a
@@ -203,6 +223,9 @@ export const depthPassShader = (
   const alphaTextureBinding = useAlphaTexture
     ? materialBindings.nextTextureSampler()
     : null;
+  const displacementTextureBinding = useDisplacement
+    ? materialBindings.nextTextureSampler()
+    : null;
 
   const sampleAlpha = (
     key: string,
@@ -217,16 +240,19 @@ export const depthPassShader = (
   return /* wgsl */ `
 ${frameStruct({ extraFields: useLinearDepth ? "far: f32," : "" })}
 ${
-  useAlphaTest
+  useAlphaTest || useDisplacement
     ? `struct Material {
-  baseColor: vec4f,
+  ${useAlphaTest ? "baseColor: vec4f," : ""}
   ${textureMatrixField("baseColorTexture", baseColorTextureBinding)}
   ${textureMatrixField("alphaTexture", alphaTextureBinding)}
-  alphaCutoff: f32,
+  ${useAlphaTest ? "alphaCutoff: f32," : ""}
+  ${textureMatrixField("displacementTexture", displacementTextureBinding)}
+  ${useDisplacement ? DISPLACEMENT_STRUCT_FIELDS : ""}
 }
 ${bindingDeclaration(2, 0, "uMaterial", "Material", "uniform")}
 ${textureSamplerDeclaration(2, baseColorTextureBinding, "uBaseColorTexture")}
-${textureSamplerDeclaration(2, alphaTextureBinding, "uAlphaTexture")}`
+${textureSamplerDeclaration(2, alphaTextureBinding, "uAlphaTexture")}
+${textureSamplerDeclaration(2, displacementTextureBinding, "uDisplacementTexture")}`
     : ""
 }
 ${hookBindingsDeclaration(2, materialBindings, hooks.bindings)}
@@ -250,6 +276,7 @@ ${vertexOutputStruct([
 ${defineOverrides([VERTEX_DEFINE, MATERIAL_DEFINE, PASS_DEFINE], defines)}
 
 ${SHADERS.math.quatToMat4}
+${useDisplacement ? DISPLACEMENT_FUNCTION : ""}
 ${hookPrelude}
 
 ${hooks.vertDeclarationsEnd ?? ""}
@@ -263,6 +290,8 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   var position = vec4f(input.position, 1.0);
   var normal = vec3f(0.0, 0.0, 0.0);
   ${useNormals ? "normal = input.normal;" : ""}
+
+  ${useDisplacement ? vertexDisplacement(tc("displacement")) : ""}
 
   ${hooks.vertBeforeTransform ?? ""}
 

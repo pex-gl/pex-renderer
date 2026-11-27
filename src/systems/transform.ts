@@ -3,10 +3,12 @@ import { aabb } from "pex-geom";
 
 import { TEMP_AABB, TEMP_MAT4, TEMP_BOUNDS_POINTS } from "../utils.js";
 
+import type { AABB } from "pex-geom";
 import type { Mat4 } from "pex-math";
 import type {
   Entity,
   EntityId,
+  MaterialComponentOptions,
   TransformCache,
   TransformComponentOptions,
 } from "../types.js";
@@ -18,6 +20,26 @@ function updateModelMatrix(matrix: Mat4, transform: TransformComponentOptions) {
     mat4.mult(matrix, mat4.fromQuat(TEMP_MAT4, transform.rotation));
   }
   if (transform.scale) mat4.scale(matrix, transform.scale);
+}
+
+// Normals can point anywhere: pad every axis by the furthest offset.
+function getDisplacedBounds(
+  bounds: AABB,
+  material: MaterialComponentOptions | undefined,
+): AABB {
+  if (!material?.displacementTexture) return bounds;
+  const midlevel = material.displacementMidlevel ?? 0.5;
+  const extent =
+    Math.abs(material.displacementScale ?? 1) *
+    Math.max(midlevel, 1 - midlevel);
+  aabb.set(TEMP_AABB, bounds);
+  const min = TEMP_AABB[0]!;
+  const max = TEMP_AABB[1]!;
+  for (let i = 0; i < 3; i++) {
+    min[i] = min[i]! - extent;
+    max[i] = max[i]! + extent;
+  }
+  return TEMP_AABB;
 }
 
 /**
@@ -127,7 +149,13 @@ export default () => ({
       transform.entity.geometry.bounds &&
       !aabb.isEmpty(transform.entity.geometry.bounds)
     ) {
-      aabb.getCorners(transform.entity.geometry.bounds, TEMP_BOUNDS_POINTS);
+      aabb.getCorners(
+        getDisplacedBounds(
+          transform.entity.geometry.bounds,
+          transform.entity.material,
+        ),
+        TEMP_BOUNDS_POINTS,
+      );
       for (let i = 0; i < TEMP_BOUNDS_POINTS.length; i++) {
         vec3.multMat4(
           TEMP_BOUNDS_POINTS[i]!,

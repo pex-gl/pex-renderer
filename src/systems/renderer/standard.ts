@@ -11,6 +11,7 @@ import {
 import {
   depthPassShader,
   DEPTH_PASS_ALPHA_VERTEX_FIELDS,
+  DEPTH_PASS_DISPLACEMENT_VERTEX_FIELDS,
   DEPTH_PASS_HOOK_VERTEX_FIELDS,
   DEPTH_PASS_MATERIAL_FIELDS,
   DEPTH_PASS_VERTEX_FIELDS,
@@ -371,6 +372,10 @@ export default ({
 
     if (unlit) {
       defines.add(STANDARD_WORKFLOW.unlit);
+      // Displacement moves along the normal.
+      if (material.displacementTexture && entity._geometry!.attributes.normal) {
+        defines.add("USE_NORMALS");
+      }
     } else {
       const useSpecularGlossiness = !!(
         material.sgDiffuse ||
@@ -804,8 +809,7 @@ export default ({
    * Defines and material uniforms for one depth-pass draw.
    *
    * Position-affecting features always; everything else only when the material
-   * alpha tests, which is the one thing that makes a depth-only draw care what
-   * a surface looks like. `texCoords` mirrors what the main pass resolved so
+   * alpha tests or displaces. `texCoords` mirrors what the main pass resolved so
    * both sample the same UV set.
    */
   getDepthPassMaterial(entity: Entity): DepthPassMaterial {
@@ -818,7 +822,8 @@ export default ({
     // occupy and the pre-pass lays down depth the opaque pass cannot match. So a
     // vertex hook gets every attribute the main pass hands it, not only those
     // this pass reads.
-    const { hooks } = entity.material!;
+    const material = entity.material!;
+    const { hooks } = material;
     if (
       hooks?.vertBeforeTransform ||
       hooks?.vertDeclarationsEnd ||
@@ -827,11 +832,22 @@ export default ({
       this.getFeatureFlags(attributes, DEPTH_PASS_HOOK_VERTEX_FIELDS, defines);
     }
 
-    if (entity.material!.alphaCutoff === undefined) return { defines, hooks };
+    const alphaTest = material.alphaCutoff !== undefined;
+    const displacement = !!material.displacementTexture;
+    if (!alphaTest && !displacement) return { defines, hooks };
 
-    this.getFeatureFlags(attributes, DEPTH_PASS_ALPHA_VERTEX_FIELDS, defines);
+    if (alphaTest) {
+      this.getFeatureFlags(attributes, DEPTH_PASS_ALPHA_VERTEX_FIELDS, defines);
+    }
+    if (displacement) {
+      this.getFeatureFlags(
+        attributes,
+        DEPTH_PASS_DISPLACEMENT_VERTEX_FIELDS,
+        defines,
+      );
+    }
     const { uniforms } = this.getFeatureFlags(
-      entity.material!,
+      material,
       DEPTH_PASS_MATERIAL_FIELDS,
       defines,
       this.materialSampler,
@@ -840,11 +856,7 @@ export default ({
       defines,
       hooks,
       uniforms,
-      texCoords: getTexCoords(
-        entity.material!,
-        DEPTH_PASS_MATERIAL_FIELDS,
-        defines,
-      ),
+      texCoords: getTexCoords(material, DEPTH_PASS_MATERIAL_FIELDS, defines),
     };
   },
 

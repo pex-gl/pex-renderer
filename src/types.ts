@@ -631,6 +631,15 @@ export interface StandardUnlitMaterialComponentOptions extends BasicMaterialComp
   alphaTexture?: MaterialTexture;
   alphaCutoff?: number;
   /**
+   * Height map (red channel) moving vertices along their normals. Needs a dense
+   * mesh and leaves normals unchanged: pair it with a matching normal map.
+   */
+  displacementTexture?: MaterialTexture;
+  /** Offset of a full-range height, in object units. */
+  displacementScale?: number;
+  /** Height that leaves a vertex in place. */
+  displacementMidlevel?: number;
+  /**
    * Tell a temporal filter not to trust this surface's history, so it favours
    * the current frame over one reprojected through motion vectors that do not
    * describe it.

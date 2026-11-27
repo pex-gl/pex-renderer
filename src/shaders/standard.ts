@@ -23,6 +23,9 @@ import {
   vertexJitter,
   vertexVelocity,
   vertexPreviousWorld,
+  vertexDisplacement,
+  DISPLACEMENT_FIELDS,
+  DISPLACEMENT_FUNCTION,
   VELOCITY_MEMBERS,
   FRAGMENT_VELOCITY,
   hookMembers,
@@ -74,6 +77,7 @@ const MATERIAL_DEFINE = {
   diffuseTransmissionTexture: "USE_DIFFUSE_TRANSMISSION_TEXTURE",
   diffuseTransmissionColorTexture: "USE_DIFFUSE_TRANSMISSION_COLOR_TEXTURE",
   occlusionTexture: "USE_OCCLUSION_TEXTURE",
+  displacementTexture: "USE_DISPLACEMENT_TEXTURE",
 } as const;
 
 const VERTEX_DEFINE = {
@@ -103,6 +107,7 @@ export const STANDARD_MATERIAL_COMMON_FIELDS: readonly FeatureField[] = [
   { key: "alphaTexture", define: MATERIAL_DEFINE.alphaTexture, texture: true },
   { key: "alphaCutoff", define: MATERIAL_DEFINE.alphaCutoff, wgslType: "f32", default: 0, runtime: true },
   { key: "responsiveAA", define: MATERIAL_DEFINE.responsiveAA, truthy: true },
+  ...DISPLACEMENT_FIELDS,
 ];
 
 // Order here is significant (a field's requires/excludes can only see
@@ -331,6 +336,7 @@ export const standardShader = (
   const useNormals = vertexFlags.normal;
   const useColor = vertexFlags.vertexColor || vertexFlags.instancedColor;
   const useSkin = vertexFlags.skin;
+  const useDisplacement = materialFlags.displacementTexture;
   const lit = !materialFlags.unlitWorkflow;
   const useReflectionProbes =
     getDefineFlags(PASS_DEFINE, defines).reflectionProbes && lit;
@@ -896,6 +902,7 @@ override ROUGHNESS_LEVELS: f32 = ${ROUGHNESS_LEVELS}.0;
 
 // Vertex includes
 ${SHADERS.math.quatToMat4}
+${useDisplacement ? DISPLACEMENT_FUNCTION : ""}
 
 ${hooks.vertDeclarationsEnd ?? ""}
 
@@ -914,6 +921,8 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   output.texCoord0 = texCoord;
 
   ${vertexFlags.texCoord1 ? "output.texCoord1 = input.texCoord1;" : ""}
+
+  ${useDisplacement ? vertexDisplacement(tc("displacement")) : ""}
 
   ${hooks.vertBeforeTransform ?? ""}
 
@@ -947,6 +956,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
           previousInstancedScale: vertexFlags.previousInstancedScale,
           previousInstancedRotation: vertexFlags.previousInstancedRotation,
           previousInstancedOffset: vertexFlags.previousInstancedOffset,
+          displacement: useDisplacement,
         })}
   ${vertexVelocity({ previousWorld: "previousPositionWorld" })}`
       : ""
