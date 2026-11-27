@@ -30,6 +30,9 @@ export const SUPPORTED_EXTENSIONS = new Set([
   // "KHR_audio"
   "KHR_texture_basisu",
   "EXT_texture_webp",
+
+  // Vendor
+  "PEX_materials_displacement",
 ]);
 
 // https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Constants#Buffers

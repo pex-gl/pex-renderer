@@ -148,6 +148,11 @@ export interface ResolvedMaterial {
   sgGlossinessFactor?: number;
   sgDiffuseTexture?: MaterialTexture | undefined;
   sgSpecularGlossinessTexture?: MaterialTexture | undefined;
+
+  // PEX_materials_displacement
+  displacementTexture?: MaterialTexture | undefined;
+  displacementScale?: number;
+  displacementMidlevel?: number;
 }
 
 /** A glTF camera in the spec's own vocabulary, one shape per projection. */

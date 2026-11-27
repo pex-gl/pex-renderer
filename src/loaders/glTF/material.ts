@@ -10,6 +10,7 @@ import { resolveSpecular } from "./extensions/KHR_materials_specular.js";
 import { resolveEmissiveStrength } from "./extensions/KHR_materials_emissive_strength.js";
 import { resolveUnlit } from "./extensions/KHR_materials_unlit.js";
 import { resolvePbrSpecularGlossiness } from "./extensions/KHR_materials_pbrSpecularGlossiness.js";
+import { resolveDisplacement } from "./extensions/PEX_materials_displacement.js";
 
 import type * as GLTF from "types-gltf";
 import type { GpuContext } from "../../types.js";
@@ -77,6 +78,7 @@ export function resolveMaterial(
     resolveSpecular(material, gltf, ctx, samplerCache),
     resolveEmissiveStrength(material),
     resolvePbrSpecularGlossiness(material, gltf, ctx, samplerCache),
+    resolveDisplacement(material, gltf, ctx, samplerCache),
   );
 
   // https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/material.normalTextureInfo.schema.json
