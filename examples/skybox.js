@@ -6,7 +6,7 @@ import {
 } from "pex-renderer";
 
 import * as gpu from "pex-gpu";
-import { loadHdr } from "pex-loaders";
+import { loadHdr, loadUltraHdr } from "pex-loaders";
 import { quat } from "pex-math";
 import createGUI from "pex-gui";
 
@@ -59,11 +59,10 @@ const geometryEntity = createEntity({
 });
 world.add(geometryEntity);
 
-const ultraHdr = null;
-// const ultraHdr = await getEnvMap(
-//   ctx,
-//   "assets/envmaps/Ditch-River_2k/Ditch-River_2k_0.9.jpg",
-// );
+const ultraHdr = await loadUltraHdr(
+  ctx,
+  getURL("assets/envmaps/Ditch-River_2k/Ditch-River_2k_0.9.jpg"),
+);
 const hdrMap = await loadHdr(
   ctx,
   getURL("assets/envmaps/Ditch-River_2k/Ditch-River_2k.hdr"),
@@ -144,14 +143,8 @@ gui.addParam("BG Blur", skyboxEntity.skybox, "backgroundBlur", {
 
 gui.addSeparator();
 gui.addLabel("Env Map");
-gui.addParam("Enabled", State, "envMap", {}, (enabled) => {
-  updateEnvMap();
-});
-gui.addParam("Ultra HDR", State, "ultraHdr", {}, (enabled) => {
-  updateEnvMap();
-
-  guiEnvMapTextureControl.options.flipY = enabled;
-});
+gui.addParam("Enabled", State, "envMap", {}, updateEnvMap);
+gui.addParam("Ultra HDR", State, "ultraHdr", {}, updateEnvMap);
 
 gui.addSeparator();
 gui.addLabel("Sky");
