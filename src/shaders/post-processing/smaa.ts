@@ -6,7 +6,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 // SMAA 1x and T2x, from wgsl-smaa's chunks. Every pass shares the common
 // fullscreen vertex stage: the algorithm's search offsets are affine in the
@@ -60,7 +60,7 @@ export const smaaEdgesShader = (defines: Set<string> = new Set()): string => {
   }
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${depth ? "" : textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
 ${
@@ -81,7 +81,7 @@ ${SMAA.chunks.edges}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  let offsets = smaaEdgeDetectionOffsets(input.texCoord0, uPostProcessing.texelSize);
+  let offsets = smaaEdgeDetectionOffsets(input.texCoord0, uPass.texelSize);
 
   let edges = ${edgeDetectionCall};
 
@@ -98,7 +98,7 @@ export const smaaWeightsShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 struct SMAA {
   subsampleIndices: vec4f,
@@ -116,8 +116,8 @@ ${SMAA.chunks.weights}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  let viewportSize = uPostProcessing.viewportSize;
-  let texelSize = uPostProcessing.texelSize;
+  let viewportSize = uPass.viewportSize;
+  let texelSize = uPass.texelSize;
   let offsets = smaaBlendingWeightCalculationOffsets(input.texCoord0, texelSize);
 
   return smaaBlendingWeightCalculation(
@@ -151,7 +151,7 @@ export const smaaBlendShader = (defines: Set<string> = new Set()): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uBlendTexture")}
@@ -173,7 +173,7 @@ ${SMAA.chunks.blend}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  let texelSize = uPostProcessing.texelSize;
+  let texelSize = uPass.texelSize;
 
   return ${reprojection ? "smaaNeighborhoodBlendingReprojection" : "smaaNeighborhoodBlending"}(
     uTexture,
@@ -208,7 +208,7 @@ export const smaaResolveShader = (defines: Set<string> = new Set()): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
 ${bindingDeclaration(0, alloc.next(), "uHistoryTexture", "texture_2d<f32>")}

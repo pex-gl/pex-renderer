@@ -12,9 +12,9 @@ import type { PostProcessingEffect } from "../post-processing.js";
 const combine: PostProcessingEffect = {
   name: "combine",
   srgb: true,
-  declare({ cameraEntity, textures, samplers, pass }) {
-    const camera = cameraEntity.camera!;
-    const postProcessing = cameraEntity.postProcessing!;
+  declare({ renderView, textures, samplers, pass }) {
+    const camera = renderView.camera;
+    const postProcessing = renderView.cameraEntity.postProcessing!;
     const { fog, bloom, lensFlare, vignette, lut, colorCorrection } =
       postProcessing;
 

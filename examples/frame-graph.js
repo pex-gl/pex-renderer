@@ -32,10 +32,10 @@ import { copyShader, tintedCopyShader } from "./frame-graph-ssr-shaders.js";
 //   chain reads the opaque image and republishes it, so the scene passes after
 //   it draw into what it produced. It also registers at the "postProcessing"
 //   stage, which is what MSAA needs.
-// - the pipeline's declareFullscreenPass, so an injected pass costs no more to
-//   write than a built-in effect's, and addPass directly where it doesn't fit:
-//   the depth pyramid writes one mip level per pass and resolves the level
-//   below inside execute.
+// - the stage context's pass(), so an injected pass costs no more to write than
+//   a built-in effect's, and addPass directly where it doesn't fit: the depth
+//   pyramid writes one mip level per pass and resolves the level below inside
+//   execute.
 // - createTexture, pooled and mipped and persistent, and importTexture, all
 //   visible in the memory timeline below.
 //
@@ -200,7 +200,7 @@ const CAPTURE_SIZE = 256;
 // Two ways of getting hold of a texture the effect produced, neither of which
 // the effect had to offer: it published under a name, and a name in the
 // register is readable by anything holding the register.
-frameGraph.on("postProcessing", (textures) => {
+frameGraph.on("postProcessing", ({ renderView, textures, pass }) => {
   const reflections = textures.get("ssr.temporal");
   if (!reflections) return;
 
@@ -216,23 +216,19 @@ frameGraph.on("postProcessing", (textures) => {
   // never reclaimed, which is why the effect's own full-resolution targets are
   // not persistent. The size is deliberately viewport-independent: a persistent
   // resource whose shape changes is reallocated, and identity is the point.
-  const { renderView } = textures;
-  renderPipeline.declareFullscreenPass(
-    { renderView, textures, prefix: "ssr" },
-    {
-      name: "capture",
-      shader: copyShader,
-      source: reflections,
-      size: [CAPTURE_SIZE, CAPTURE_SIZE],
-      target: frameGraph.createTexture({
-        label: `ssrCapture_${renderView.cameraEntity.id}`,
-        width: CAPTURE_SIZE,
-        height: CAPTURE_SIZE,
-        format: "rgba16float",
-        persistent: true,
-      }),
-    },
-  );
+  pass({
+    name: "ssr.capture",
+    shader: copyShader,
+    source: reflections,
+    size: [CAPTURE_SIZE, CAPTURE_SIZE],
+    target: frameGraph.createTexture({
+      label: `ssrCapture_${renderView.cameraEntity.id}`,
+      width: CAPTURE_SIZE,
+      height: CAPTURE_SIZE,
+      format: "rgba16float",
+      persistent: true,
+    }),
+  });
 });
 
 // ─── Debug overlay ───────────────────────────────────────────────────────────
@@ -382,7 +378,7 @@ gui.addParam("Tint grab pass", State, "tintedGrab", null, (enabled) => {
           execute: ({ uniforms }) => {
             renderPipeline.drawFullscreen({
               label: "tintedGrabPassCopy",
-              pipeline: renderPipeline.getPostProcessingPipeline(
+              pipeline: renderPipeline.getPassPipeline(
                 "tintedGrab",
                 tintedCopyShader,
                 new Set(),

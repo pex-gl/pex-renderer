@@ -167,11 +167,11 @@ const bladeDirections = (blades: number) =>
  */
 const lensFlare: PostProcessingEffect = {
   name: "lensFlare",
-  declare({ cameraEntity, viewport, textures, samplers, pass, createTexture }) {
-    const camera = cameraEntity.camera!;
-    const postProcessing = cameraEntity.postProcessing!;
+  declare({ frameGraph, renderView, textures, samplers, pass }) {
+    const { camera, viewport } = renderView;
+    const postProcessing = renderView.cameraEntity.postProcessing!;
     const component = postProcessing.lensFlare!;
-    const viewId = cameraEntity.id;
+    const viewId = renderView.cameraEntity.id;
 
     const ghostIntensity = component.ghostIntensity ?? 0;
     const reversedIntensity = component.reversedIntensity ?? 0;
@@ -185,8 +185,8 @@ const lensFlare: PostProcessingEffect = {
     const useWarped = ghosts > 0 && warpedIntensity > 0;
     const useHalo = haloIntensity > 0;
 
-    const width = viewport[2]!;
-    const height = viewport[3]!;
+    const width = viewport[2];
+    const height = viewport[3];
 
     // Spike axes come from the diaphragm unless a count is named: an anamorphic
     // streak is a cylindrical element's, not the aperture's, so it has no blade
@@ -380,13 +380,13 @@ const lensFlare: PostProcessingEffect = {
       // Two, ping-ponged: a pass may not read and write one handle, and the
       // chain is every iteration reading what the last one left.
       const atlas = [
-        createTexture({
+        frameGraph.createTexture({
           label: `lensFlare.streakAtlas0_${viewId}`,
           width: atlasSize[0]!,
           height: atlasSize[1]!,
           format: "rgba16float",
         }),
-        createTexture({
+        frameGraph.createTexture({
           label: `lensFlare.streakAtlas1_${viewId}`,
           width: atlasSize[0]!,
           height: atlasSize[1]!,

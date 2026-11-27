@@ -6,7 +6,7 @@ import {
   fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 /**
  * Contrast-adaptive sharpening over the resolved image.
@@ -20,7 +20,7 @@ export const taaSharpenShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.math.max3}
 ${SHADERS.luminance}
@@ -72,7 +72,7 @@ export const taaDepthHistoryShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.luminance}
 ${SHADERS.depthRead}
@@ -128,7 +128,7 @@ export const taaShader = (defines: Set<string> = new Set()): string => {
   const emissive = defines.has("USE_TAA_EMISSIVE");
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.luminance}
 ${SHADERS.depthRead}

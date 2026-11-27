@@ -6,7 +6,7 @@ import type {
   InspectableRegister,
   RegisterPublication,
 } from "../../frame-graph/types.js";
-import type { RenderView } from "../../types.js";
+import type { CameraRenderView } from "../../types.js";
 
 /** What a reader needs of a texture before it will bind it. */
 export interface TextureRequirements {
@@ -83,7 +83,7 @@ const explainRequirements = ({
  */
 export class RenderTextures implements InspectableRegister {
   frameGraph: FrameGraph;
-  renderView: RenderView;
+  renderView: CameraRenderView;
   /**
    * Every handle published under a name, oldest first. History is what keeps a
    * mismatch local — see `get`.
@@ -96,7 +96,7 @@ export class RenderTextures implements InspectableRegister {
    */
   publications: RegisterPublication[] = [];
 
-  constructor(frameGraph: FrameGraph, renderView: RenderView) {
+  constructor(frameGraph: FrameGraph, renderView: CameraRenderView) {
     this.frameGraph = frameGraph;
     this.renderView = renderView;
   }

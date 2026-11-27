@@ -21,7 +21,7 @@ import type {
   GridHelperComponentOptions,
   PointLightComponentOptions,
   RenderEngine,
-  RenderView,
+  CameraRenderView,
   SkinComponentOptions,
   SpotLightComponentOptions,
 } from "../types.js";
@@ -665,9 +665,12 @@ export default () => ({
     {
       renderView,
       renderEngine,
-    }: { renderView: RenderView; renderEngine: Pick<RenderEngine, "systems"> },
+    }: {
+      renderView: CameraRenderView;
+      renderEngine: Pick<RenderEngine, "systems">;
+    },
   ) {
-    const cacheId = renderView.cameraEntity!.id;
+    const cacheId = renderView.cameraEntity.id;
 
     const helperEntities = (this.cache[cacheId] ||= this.getEntities(cacheId));
 

@@ -17,14 +17,14 @@ import { vertexOutputStruct } from "../wgsl.js";
  * pyramid — and conflating them silently mistunes every filter that steps in
  * texels, so they are separate fields rather than one the caller reinterprets.
  */
-export const postProcessingStruct = /* wgsl */ `
-struct PostProcessing {
+export const passStruct = /* wgsl */ `
+struct Pass {
   viewportSize: vec2f,
   texelSize: vec2f,
   sourceTexelSize: vec2f,
   time: f32,
 }
-@group(0) @binding(0) var<uniform> uPostProcessing: PostProcessing;
+@group(0) @binding(0) var<uniform> uPass: Pass;
 `;
 
 /** Neighbour taps carried through the vertex stage. */
@@ -100,7 +100,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 
   ${
     corners
-      ? `let cornerOffset = uPostProcessing.sourceTexelSize * ${offset.toFixed(2)};
+      ? `let cornerOffset = uPass.sourceTexelSize * ${offset.toFixed(2)};
   output.texCoord0LeftUp = output.texCoord0 + cornerOffset * vec2f(-1.0, -1.0);
   output.texCoord0RightUp = output.texCoord0 + cornerOffset * vec2f(1.0, -1.0);
   output.texCoord0LeftDown = output.texCoord0 + cornerOffset * vec2f(-1.0, 1.0);
@@ -109,10 +109,10 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   }
   ${
     axis
-      ? `output.texCoord0Down = output.texCoord0 + uPostProcessing.sourceTexelSize * vec2f(0.0, 1.0);
-  output.texCoord0Up = output.texCoord0 + uPostProcessing.sourceTexelSize * vec2f(0.0, -1.0);
-  output.texCoord0Left = output.texCoord0 + uPostProcessing.sourceTexelSize * vec2f(-1.0, 0.0);
-  output.texCoord0Right = output.texCoord0 + uPostProcessing.sourceTexelSize * vec2f(1.0, 0.0);`
+      ? `output.texCoord0Down = output.texCoord0 + uPass.sourceTexelSize * vec2f(0.0, 1.0);
+  output.texCoord0Up = output.texCoord0 + uPass.sourceTexelSize * vec2f(0.0, -1.0);
+  output.texCoord0Left = output.texCoord0 + uPass.sourceTexelSize * vec2f(-1.0, 0.0);
+  output.texCoord0Right = output.texCoord0 + uPass.sourceTexelSize * vec2f(1.0, 0.0);`
       : ""
   }
 

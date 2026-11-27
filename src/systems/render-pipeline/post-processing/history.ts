@@ -1,9 +1,9 @@
 import type { Entity } from "../../../types.js";
 import type {
+  FrameGraph,
   ResourceHandle,
   TextureDescriptor,
 } from "../../../frame-graph/index.js";
-import type { PostProcessingContext } from "../post-processing.js";
 
 /**
  * What the last frame left behind for a camera, so this one can tell whether
@@ -60,17 +60,17 @@ export function createHistoryTracker() {
  * at all.
  */
 export const createHistoryPair = (
-  createTexture: PostProcessingContext["createTexture"],
+  frameGraph: FrameGraph,
   label: string,
   viewId: Entity["id"],
   descriptor: Omit<TextureDescriptor, "label" | "persistent">,
 ): [ResourceHandle, ResourceHandle] => [
-  createTexture({
+  frameGraph.createTexture({
     label: `${label}0.${viewId}`,
     ...descriptor,
     persistent: true,
   }),
-  createTexture({
+  frameGraph.createTexture({
     label: `${label}1.${viewId}`,
     ...descriptor,
     persistent: true,

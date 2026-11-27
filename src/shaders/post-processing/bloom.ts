@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 // Bloom's three shader stages: a bright-pass threshold, then a downsample
 // pyramid, then an upsample chain blended back up it.
@@ -44,7 +44,7 @@ export const thresholdShader = (defines: Set<string> = new Set()): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 struct Bloom {
   threshold: f32,
@@ -91,7 +91,7 @@ export const downsampleShader = (defines: Set<string> = new Set()): string => {
   const antiFlicker = !defines.has("QUALITY_0");
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 struct Downsample {
   intensity: f32,
@@ -144,7 +144,7 @@ export const upsampleShader = (defines: Set<string> = new Set()): string => {
   const tent = !defines.has("QUALITY_0");
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
 

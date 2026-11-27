@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 This package is scaffolded and managed with [Snowdev](https://github.com/dmnsgn/snowdev/). Claude does not need to run these — the source is checked manually/visually — but they're useful for reference:
 
 - `npm run dev` (`snowdev dev`): starts a dev server and installs ESM dependencies into `web_modules/` for the browser-based `examples/`.
-- `npm run build` (`snowdev build`): lints/formats with ESLint + Prettier, runs TypeScript (type definitions are generated from JSDoc in `types/`), and updates the README API docs from JSDoc.
+- `npm run build` (`snowdev build`): lints/formats with ESLint + Prettier, runs TypeScript (emits `lib/` and the type definitions in `types/`), and generates the HTML API docs in `docs/` with TypeDoc, one page per source file.
 - `npm run release` / `npm run release:alpha` (`snowdev release`): bumps version, generates changelog, tags a commit. Uses Conventional Commits + Angular preset.
 
 - `npx tsc --noEmit` — quick typecheck (strict mode, `exactOptionalPropertyTypes`) from globally installed `snowdev`
@@ -121,23 +121,49 @@ Extensibility is four distinct mechanisms, deliberately not one:
 
 - `afterPass(name, hook)` — declare passes right after a named pass enters the
   graph. Every pass is an injection point this way, so positioning against one
-  costs nothing on the declaring side: no `stage()` call to add, and no set of
-  stage names shadowing the pass list. Synchronous, since `addPass` is.
-- `stage(name, payload)` — the boundaries no single pass marks (a phase that
-  exists whether or not the pass before it was declared), and the only hook that
-  carries a payload. The render engine opens `bakes` once per frame, before any
-  camera: a view-independent bake declares its passes there, clears its dirty
-  flag in `execute`, and sets `declared` on the payload so the frame flushes it.
-  The pipeline opens eight per camera, in order: `outputs` (before anything is
-  allocated, to add to the main pass' outputs), then `lights`,
-  `prePass`, `opaque`, `transparent`, `transmission`, `postProcessing`,
-  `present`. `transparent` and `transmission` open only when the scene has such
-  geometry, and `prePass` only when something asked for a pre-pass — an effect
-  anchored at a stage the frame never opened is reported rather than silently
-  dropped. The payload is the view's `RenderTextures`, except `outputs`, which
-  carries the output name set.
+  costs nothing on the declaring side: no `stage()` call to add. Synchronous,
+  since `addPass` is. The hook gets `(declaration, context)`.
+- `stage(name, context)` — the boundaries no single pass marks (a phase that
+  exists whether or not the pass before it was declared), and what sets the
+  context. Each stage opens just before the work it names, and its context
+  stays in effect until the next one opens: `afterPass` hooks and `overridePass`
+  transforms receive the context of the stage their pass is declared in
+  (`undefined` before the first). The graph only passes it through, so it is
+  typed as the union of the stage contexts; a hook narrows it. The render
+  engine opens `bakes` once per frame, before any camera: a view-independent
+  bake declares its passes there, clears its dirty flag in `execute`, and sets
+  `declared` on the context so the frame flushes it. The pipeline opens, per
+  camera and in order: `outputs` (before anything is allocated, to add to the
+  main pass' outputs), `lights`, `prePass`, `opaque`, `transparent`,
+  `transmission`, `postProcessing`, then `postProcessing.<effect>` before each
+  effect anchored there (`taa` … `final`), then `blit`. A stage marks a point
+  in the frame, not the work after it, so it opens whether or not that work
+  happens: `transparent` and `transmission` without such geometry, `blit` when
+  the camera doesn't blit, and the per-effect stages with their effect
+  disabled, so a custom effect can take the slot of a built-in one switched
+  off. `prePass` is the one exception: it marks depth complete before shading,
+  which only a pre-pass produces, so it opens only when something asked for one
+  — an effect anchored at a stage the frame never opened is reported rather
+  than silently dropped. The per-effect stages are per chain slot, never per
+  sub-pass, which would only shadow the pass list. The ordered list is exported as `RENDER_ENGINE_STAGES`, and
+  `FrameGraph<Stages>` checks names and contexts against `RenderEngineStages`.
+  Contexts share `FrameContext` (`ctx`, `frameGraph`, `time`, `frameIndex`,
+  `samplers`): `BakesContext` adds `declared`, `OutputsContext` the output name
+  set, and `RenderViewContext` — every other stage, and what a built-in effect
+  declares through — adds `renderView`, `textures`, and the `pass`/`compute`
+  helpers (pipeline variant cache, the `uPass` uniform block, target
+  allocation, publishing).
 - `blackboard` — values shared between decoupled modules.
-- `overridePass(name, transform)` — replace, wrap or drop a pass by name.
+- `overridePass(name, transform)` — replace, wrap or drop a pass by name. The
+  transform gets `(declaration, context)` and returns a declaration or `null`.
+  `addPass` returns `false` for a dropped pass, and a post-processing pass
+  then publishes nothing, so `"color"` carries on from what was there before.
+  That is how a custom effect replaces a `required` one (`combine`, `final`):
+  declare at its `postProcessing.<effect>` stage, drop `<effect>.main.<viewId>`.
+
+Registrations (`on`, `afterPass`, `overridePass`) persist across frames;
+`setup` clears only the blackboard. Whether a camera draws to the canvas is
+`camera.blit`, read each frame.
 
 `describe(handle)` answers what a resource is — format, size, sample count — so
 a module sizes its own textures from what it is about to read.
@@ -170,10 +196,10 @@ Declaration order is execution order, so a module joins the frame at an
 injection point rather than wherever it likes. What it needs there is a way to
 learn what the frame has produced and to hand back what it produced — that is
 `RenderTextures`, one per camera per frame, published on the blackboard as
-`renderTextures.<viewId>` and handed to every stage callback. Named for what the
-entries are: attachments and sampled results share one register, and "render
-target" is D3D/WebGL vocabulary WebGPU doesn't use — `resolveTarget` is the only
-"target" in the spec.
+`renderTextures.<viewId>` and on every per-view stage context as `textures`.
+Named for what the entries are: attachments and sampled results share one
+register, and "render target" is D3D/WebGL vocabulary WebGPU doesn't use —
+`resolveTarget` is the only "target" in the spec.
 
 It has two operations, and everything uses them: the pipeline's own passes, each
 post-processing sub-pass, and injected passes. `set(name, handle)` publishes,
@@ -224,7 +250,7 @@ somewhere downstream. `require` is `get` plus that report when nothing qualifies
 ### Conventions
 
 - Tree-shaking is a hard requirement: free functions, no god object, `sideEffects: false`.
-- Public API needs TSDoc comments (snowdev regenerates the README API section — don't hand-edit between the markers or `lib/`).
+- Public API needs TSDoc comments: TypeDoc builds `docs/` from them. Don't hand-edit `lib/`, `types/` or `docs/`. Export generously from `index.ts` (all of `types.ts` goes out through `export type *`), so a consumer can name and reach anything.
 
 ### Comment style (JS/TS)
 

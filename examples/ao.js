@@ -415,7 +415,7 @@ const dummyTexture2D = gpu.createTexture(ctx, {
   format: "rgba8unorm",
 });
 let aoHandle;
-renderEngine.frameGraph.on("present", (textures) => {
+renderEngine.frameGraph.on("blit", ({ textures }) => {
   aoHandle = textures.get("ssao.main");
   if (aoHandle) renderEngine.frameGraph.exportTexture(aoHandle);
 });

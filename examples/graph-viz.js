@@ -39,7 +39,7 @@ const dotGraph = {
 };
 
 const containerElement = document.createElement("div");
-document.body.appendChild(containerElement);
+document.body.append(containerElement);
 
 const dot = {
   containerElement,
@@ -91,7 +91,7 @@ const dot = {
     svgElement.removeAttribute("height");
   },
   destroy() {
-    containerElement.innerHTML = "";
+    containerElement.replaceChildren();
   },
   isRendered() {
     return containerElement.hasChildNodes();
@@ -142,17 +142,15 @@ export function toDot(inspection) {
     // The unread names are the reason it went, so they belong on the node
     // rather than in a separate list nobody cross-references.
     nodes.push(
-      `  "pass:${name}" [label="${name}\\n(culled: nothing reads ${writes.join(", ")})" fillcolor=gray80 color=gray50 fontcolor=gray30];`,
+      String.raw`  "pass:${name}" [label="${name}\n(culled: nothing reads ${writes.join(", ")})" fillcolor=gray80 color=gray50 fontcolor=gray30];`,
     );
   }
 
   for (const resource of inspection.resources) {
     if (resource.culled) continue;
-    console.log(resource);
-
     const size =
       resource.width !== undefined
-        ? `\\n${resource.width}×${resource.height}${resource.depth ? `x${resource.depth}` : ""} ${resource.format ?? ""}`
+        ? String.raw`\n${resource.width}×${resource.height}${resource.depth ? `x${resource.depth}` : ""} ${resource.format ?? ""}`
         : "";
     const physical =
       resource.physicalId !== undefined ? ` #${resource.physicalId}` : "";
@@ -183,9 +181,24 @@ export function toDot(inspection) {
         `  "pass:${pass.name}" -> "res:${pass.depthAttachment.name}" [style=dashed label="${pass.depthAttachment.loadOp}/${pass.depthAttachment.storeOp}"];`,
       );
     }
-    // A pass with no attachments targets the swapchain, which the graph has no
-    // resource for.
-    if (!pass.colorAttachments.length && !pass.depthAttachment) {
+    // Raw and compute passes write through storage or their own encoder, not
+    // attachments.
+    const attachments = new Set([
+      ...pass.colorAttachments.map(({ name }) => name),
+      pass.depthAttachment?.name,
+    ]);
+    for (const write of pass.writes) {
+      if (!attachments.has(write)) {
+        edges.push(`  "pass:${pass.name}" -> "res:${write}";`);
+      }
+    }
+    // A render pass with no attachments targets the swapchain, which the graph
+    // has no resource for.
+    if (
+      pass.type === "render" &&
+      !pass.colorAttachments.length &&
+      !pass.depthAttachment
+    ) {
       presentsToCanvas = true;
       edges.push(`  "pass:${pass.name}" -> canvas;`);
     }

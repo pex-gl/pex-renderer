@@ -103,7 +103,7 @@ const materials = {
     roughness: 0.5,
     metallic: 0,
     baseColor: YELLOW,
-    alphaCutoff: 0.75,
+    alphaCutoff: 0.5,
     cullMode: "none",
     baseColorTexture: stepsColorTexture,
     alphaTexture: stepsTexture,

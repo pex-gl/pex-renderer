@@ -93,25 +93,19 @@ const cocStates = new WeakMap<Entity, CoCHistoryState>();
  */
 const dof: PostProcessingEffect = {
   name: "dof",
-  declare({
-    cameraEntity,
-    frameIndex,
-    viewport,
-    textures,
-    samplers,
-    pass,
-    createTexture,
-  }) {
+  declare({ frameGraph, frameIndex, renderView, textures, samplers, pass }) {
     const depth = textures.get("depth");
     if (!depth) return;
 
-    const camera = cameraEntity.camera!;
+    const { viewport } = renderView;
+    const cameraEntity = renderView.cameraEntity;
+    const camera = renderView.camera;
     const postProcessing = cameraEntity.postProcessing!;
     const component = postProcessing.dof!;
     const viewId = cameraEntity.id;
 
-    const width = viewport[2]!;
-    const height = viewport[3]!;
+    const width = viewport[2];
+    const height = viewport[3];
     const halfWidth = Math.max(1, Math.ceil(width / 2));
     const halfHeight = Math.max(1, Math.ceil(height / 2));
     const halfSize = [halfWidth, halfHeight];
@@ -264,8 +258,14 @@ const dof: PostProcessingEffect = {
       // handle, and both have to survive to the next frame.
       const parity = frameIndex % 2;
       const cocHistories = [
-        createTexture({ label: `dof.cocHistory0.${viewId}`, ...cocDescriptor }),
-        createTexture({ label: `dof.cocHistory1.${viewId}`, ...cocDescriptor }),
+        frameGraph.createTexture({
+          label: `dof.cocHistory0.${viewId}`,
+          ...cocDescriptor,
+        }),
+        frameGraph.createTexture({
+          label: `dof.cocHistory1.${viewId}`,
+          ...cocDescriptor,
+        }),
       ];
 
       const state = cocStates.get(cameraEntity);
@@ -403,7 +403,7 @@ const dof: PostProcessingEffect = {
       format: TILE_FORMAT,
     });
 
-    const near = createTexture({
+    const near = frameGraph.createTexture({
       label: `dof.near_${viewId}`,
       width: halfWidth,
       height: halfHeight,
@@ -446,7 +446,7 @@ const dof: PostProcessingEffect = {
     let nearField = near;
 
     if (component.postFilter ?? true) {
-      const nearBlur = createTexture({
+      const nearBlur = frameGraph.createTexture({
         label: `dof.nearBlur_${viewId}`,
         width: halfWidth,
         height: halfHeight,
@@ -474,7 +474,7 @@ const dof: PostProcessingEffect = {
     // Written alongside the image, not instead of it: the picker blits this one
     // directly, bypassing the tone map everything downstream applies.
     const debugTexture = component.debug
-      ? createTexture({
+      ? frameGraph.createTexture({
           label: `dof.debug_${viewId}`,
           width,
           height,

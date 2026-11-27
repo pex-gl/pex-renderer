@@ -22,7 +22,7 @@ export interface InspectedAttachment extends Pick<
   physicalId?: number;
 }
 
-export interface InspectedPass extends Pick<CompiledPass, "name"> {
+export interface InspectedPass extends Pick<CompiledPass, "name" | "type"> {
   /** Names folded into this render pass by merging, in execution order. */
   subPasses: string[];
   index: number;
@@ -136,6 +136,7 @@ export default function inspect(
 
   const passes: InspectedPass[] = plan.passes.map((pass, index) => ({
     name: pass.name,
+    type: pass.type,
     subPasses: pass.subPasses.map((subPass) => subPass.name),
     index,
     reads: pass.reads.map(resourceName),

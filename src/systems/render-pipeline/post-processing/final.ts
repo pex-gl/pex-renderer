@@ -22,8 +22,8 @@ const FXAA_THRESHOLDS = [
 const final: PostProcessingEffect = {
   name: "final",
   srgb: true,
-  declare({ cameraEntity, samplers, pass }) {
-    const postProcessing = cameraEntity.postProcessing!;
+  declare({ renderView, samplers, pass }) {
+    const postProcessing = renderView.cameraEntity.postProcessing!;
     const { fxaa, filmGrain, opacity } = postProcessing;
 
     // Only a fully opaque output needs no pass: the chain leaves alpha at 1, so

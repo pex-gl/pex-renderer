@@ -629,7 +629,7 @@ const guiAOControl = gui.addTexture2D("AO", null);
 // done. Exporting it keeps it off the recycling list until the frame ends,
 // which is what makes it still hold occlusion when the GUI samples it.
 let aoHandle;
-renderEngine.frameGraph.on("present", (textures) => {
+renderEngine.frameGraph.on("blit", ({ textures }) => {
   aoHandle = textures.get("ssao.main");
   if (aoHandle) renderEngine.frameGraph.exportTexture(aoHandle);
 });

@@ -13,6 +13,7 @@ export default (options?: CameraComponentOptions) => ({
   size: 1,
   backgroundColor: [0, 0, 0, 1],
   culling: false,
+  blit: true,
 
   sensorSize: [...lens.FULL_FRAME],
   sensorFit: "vertical",

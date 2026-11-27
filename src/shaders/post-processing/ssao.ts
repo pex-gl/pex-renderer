@@ -6,11 +6,7 @@ import {
   fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import {
-  FRAGMENT_COORD,
-  fullscreenVertex,
-  postProcessingStruct,
-} from "./common.js";
+import { FRAGMENT_COORD, fullscreenVertex, passStruct } from "./common.js";
 
 // Screen-space ambient occlusion: two interchangeable estimators writing a
 // visibility buffer, the filter each needs to clean it up, and the mix back into
@@ -44,7 +40,7 @@ export const depthPyramidShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.math.saturate}
 ${SHADERS.depthRead}
@@ -88,7 +84,7 @@ export const gtaoShader = (defines: Set<string>): string => {
   const edges = defines.has("USE_GTAO_EDGES");
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.math.PI}
 ${SHADERS.math.HALF_PI}
@@ -134,7 +130,7 @@ export const gtaoDenoiseShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.math.PI}
 ${SHADERS.math.HALF_PI}
@@ -172,7 +168,7 @@ export const saoShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 // Includes lead: the sao chunk declares SAOParams, the type bound below.
 ${SHADERS.math.TWO_PI}
@@ -210,7 +206,7 @@ export const bilateralBlurShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 struct BilateralBlur {
   // Unit axis, and the reach either side of it in pixels.
@@ -240,7 +236,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     input.texCoord0,
     uBlur.axis,
     uBlur.radius,
-    uPostProcessing.viewportSize,
+    uPass.viewportSize,
     uBlur.inverseProjectionMatrix,
     uBlur.sharpness
   );

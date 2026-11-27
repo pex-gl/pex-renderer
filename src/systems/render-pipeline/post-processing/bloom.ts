@@ -75,8 +75,9 @@ const bloom: PostProcessingEffect = {
   name: "bloom",
   // Optional: the threshold pass falls back to the color chain without it.
   outputs: ["emissive"],
-  declare({ cameraEntity, viewport, textures, samplers, pass }) {
-    const postProcessing = cameraEntity.postProcessing!;
+  declare({ renderView, textures, samplers, pass }) {
+    const { viewport } = renderView;
+    const postProcessing = renderView.cameraEntity.postProcessing!;
     const component = postProcessing.bloom!;
 
     // 0 is the plain box filter, 1 the anti-flicker/tent pair.
@@ -90,7 +91,7 @@ const bloom: PostProcessingEffect = {
     const threshold = pass({
       name: "threshold",
       shader: thresholdShader,
-      size: [viewport[2]! / 2, viewport[3]! / 2],
+      size: [viewport[2] / 2, viewport[3] / 2],
       // Reading the emissive target instead of the color one trades physicality
       // for artistic control: only what the artist marked emissive blooms.
       ...(fromEmissive && { source: null }),

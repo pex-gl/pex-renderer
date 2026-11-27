@@ -202,7 +202,8 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
   // and takes the first one whose inputs exist.
   const declared = new WeakSet();
 
-  const declare = (textures) => {
+  const declare = (context) => {
+    const { textures, renderView, samplers, pass } = context;
     if (!settings.enabled || !textures || declared.has(textures)) return;
 
     const color = textures.get("color");
@@ -218,7 +219,6 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
 
     declared.add(textures);
 
-    const { renderView } = textures;
     const camera = renderView.camera;
     const viewId = renderView.cameraEntity.id;
     const width = renderView.viewport[2];
@@ -261,12 +261,6 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     frame++;
     accumulate = true;
 
-    const pass = (options) =>
-      renderPipeline.declareFullscreenPass(
-        { renderView, textures, prefix: "ssr" },
-        options,
-      );
-
     // ── Hierarchical depth ──
     // Declared with addPass rather than through the fullscreen helper: each of
     // these draws into one mip level of the texture the previous one wrote,
@@ -286,13 +280,13 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     // One stable descriptor object per shader, from the pipeline's own variant
     // cache: pex-gpu keys compiled pipelines by identity, so building one per
     // frame recompiles per frame.
-    const hiZCopyPipeline = renderPipeline.getPostProcessingPipeline(
+    const hiZCopyPipeline = renderPipeline.getPassPipeline(
       "ssr.hiZ.copy",
       hiZCopyShader,
       NO_DEFINES,
       {},
     );
-    const hiZReducePipeline = renderPipeline.getPostProcessingPipeline(
+    const hiZReducePipeline = renderPipeline.getPassPipeline(
       "ssr.hiZ.reduce",
       hiZReduceShader,
       NO_DEFINES,
@@ -344,7 +338,11 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
       format: frameGraph.describe(color).format,
       mipLevelCount: levels,
     });
-    pass({ name: "colorPyramid", shader: copyShader, target: colorPyramid });
+    pass({
+      name: "ssr.colorPyramid",
+      shader: copyShader,
+      target: colorPyramid,
+    });
     frameGraph.addPass({
       name: `ssr.colorPyramid.mips.${viewId}`,
       // Opens its own render passes on the frame's encoder, so the graph is
@@ -358,7 +356,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
 
     // ── Trace, resolve, accumulate ──
     const trace = pass({
-      name: "trace",
+      name: "ssr.trace",
       shader: ssrTraceShader,
       size: [halfWidth, halfHeight],
       // No colour to sample: the trace only records where a ray landed.
@@ -375,7 +373,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     });
 
     const resolve = pass({
-      name: "resolve",
+      name: "ssr.resolve",
       shader: ssrResolveShader,
       // A pipeline variant per value, so the toggle is a compiled-out branch
       // rather than a runtime one.
@@ -386,7 +384,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
         uSSR,
         uTraceTexture: trace,
         uColorTexture: colorPyramid,
-        uColorTextureSampler: renderPipeline.samplers.linear,
+        uColorTextureSampler: samplers.linear,
         uDepthTexture: depth,
         uNormalTexture: normal,
         uMaterialTexture: material,
@@ -406,7 +404,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     });
 
     const temporal = pass({
-      name: "temporal",
+      name: "ssr.temporal",
       shader: ssrTemporalShader,
       size: [halfWidth, halfHeight],
       source: null,
@@ -414,7 +412,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
         uSSR,
         uResolveTexture: resolve,
         uHistoryTexture: history,
-        uHistoryTextureSampler: renderPipeline.samplers.linear,
+        uHistoryTextureSampler: samplers.linear,
         uDepthTexture: depth,
       },
     });
@@ -424,10 +422,15 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     // the usage it was created with changes — which is what alternating between
     // being read and being written every other frame would do, silently
     // throwing away the history it exists to keep.
-    pass({ name: "history", shader: copyShader, source: temporal, target: history });
+    pass({
+      name: "ssr.history",
+      shader: copyShader,
+      source: temporal,
+      target: history,
+    });
 
     pass({
-      name: "composite",
+      name: "ssr.composite",
       shader: ssrCompositeShader,
       uniforms: {
         uSSR,
@@ -448,15 +451,17 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
   // position, not a stage, and every pass is an injection point under its own
   // name — so the pipeline declares nothing for this, and the transparent and
   // transmission passes, which resolve their attachment from the register when
-  // they declare, draw into the image this produced.
-  frameGraph.afterPass(`opaque.${cameraEntity.id}`, ({ renderView }) => {
+  // they declare, draw into the image this produced. The context is the
+  // "opaque" stage's, the one this pass was declared in.
+  frameGraph.afterPass(`opaque.${cameraEntity.id}`, (_declaration, context) => {
     // Not under MSAA: the scene passes are still drawing into the multisampled
     // attachment, which no single-sample image can be loaded back into, so
     // republishing here is reported and ignored. The stage below runs after the
     // resolve, where every reader and writer of the image is single-sample.
-    if (renderView.cameraEntity.postProcessing?.msaa?.sampleCount > 1) return;
-
-    declare(frameGraph.blackboard.get(`renderTextures.${renderView.cameraEntity.id}`));
+    if (context.renderView.cameraEntity.postProcessing?.msaa?.sampleCount > 1) {
+      return;
+    }
+    declare(context);
   });
 
   // Whatever the anchor above could not serve: MSAA, or a frame where depth was

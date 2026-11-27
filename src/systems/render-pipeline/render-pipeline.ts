@@ -2,7 +2,9 @@ import { submit, createSampler, generateMipmaps, isGpuTexture } from "pex-gpu";
 import { toLinear } from "pex-color";
 
 import shadowMappingPipelineMethods from "./shadow-mapping.js";
-import postProcessingPipelineMethods from "./post-processing.js";
+import postProcessingPipelineMethods, {
+  POST_PROCESSING_STAGES,
+} from "./post-processing.js";
 import cullingPipelineMethods from "./culling.js";
 import createFullscreenGeometry from "../../fullscreen-geometry.js";
 import { SCENE_OUTPUT_MEMBERS } from "../../shaders/wgsl.js";
@@ -16,10 +18,13 @@ import type { RenderCommand, RenderPipeline } from "pex-gpu";
 import type {
   DrawMeshesOptions,
   Entity,
+  FrameContext,
   RendererPassOptions,
   RendererStage,
+  RenderPipelineStages,
   RenderPipelineUpdateOptions,
-  RenderView,
+  CameraRenderView,
+  RenderViewContext,
   SystemOptions,
 } from "../../types.js";
 import type {
@@ -33,6 +38,26 @@ const BLIT_PREMULTIPLIED_WGSL = blitShader(
   new Set(["USE_PREMULTIPLIED_ALPHA"]),
 );
 const GRAB_PASS_WGSL = grabPassShader();
+
+/**
+ * The stages the pipeline opens per view, in order, each just before the work
+ * it names. A stage marks a point in the frame, not the work after it, so it
+ * opens whether or not that work happens: `transparent` and `transmission`
+ * without such geometry, `postProcessing.<effect>` with the effect disabled,
+ * `blit` when the camera doesn't blit. `prePass` is the exception: it marks
+ * depth being complete before shading, which only a pre-pass produces.
+ */
+export const RENDER_PIPELINE_STAGES = [
+  "outputs",
+  "lights",
+  "prePass",
+  "opaque",
+  "transparent",
+  "transmission",
+  "postProcessing",
+  ...POST_PROCESSING_STAGES,
+  "blit",
+] as const;
 
 /**
  * Render pipeline system
@@ -248,12 +273,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
   // Nothing here touches the GPU: the graph only records declarations, and
   // execution happens after compile.
   update(entities: Entity[], options: RenderPipelineUpdateOptions = {}) {
-    const {
-      time = 0,
-      frameIndex = 0,
-      renderers = [],
-      drawToScreen = true,
-    } = options;
+    const { time = 0, frameIndex = 0, renderers = [] } = options;
 
     this.time = time;
     this.frameIndex = frameIndex;
@@ -271,11 +291,19 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       })();
 
     const { camera } = renderView;
-    const cameraEntity = renderView.cameraEntity!;
+    const { cameraEntity } = renderView;
     const width = renderView.viewport[2];
     const height = renderView.viewport[3];
     const postProcessing = cameraEntity.postProcessing;
     const viewId = cameraEntity.id;
+
+    const frame: FrameContext = {
+      ctx,
+      frameGraph,
+      time,
+      frameIndex,
+      samplers: this.samplers,
+    };
 
     // What the main pass produces, from three places: the pipeline's own
     // outputs, what the enabled post-processing effects declared they sample,
@@ -286,7 +314,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     for (const name of this.postProcessingOutputs(cameraEntity)) {
       outputs.add(name);
     }
-    frameGraph.stage("outputs", { outputs, renderView });
+    frameGraph.stage("outputs", { ...frame, outputs, renderView });
 
     // Temporal antialiasing supersedes multisampling: it resolves geometric
     // aliasing across frames rather than within one, and the two cannot be
@@ -301,7 +329,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     const sampleCount = requestedSampleCount > 1 ? 4 : 1;
     const msaa = sampleCount > 1;
 
-    const renderPassView: RenderView = {
+    const renderPassView: CameraRenderView = {
       ...renderView,
       viewport: [0, 0, width, height],
     };
@@ -444,6 +472,21 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     const layer = cameraEntity.layer;
 
+    // One per view, handed to every stage after "outputs" and, with `pass` and
+    // `compute` scoped to the effect, to every effect declared at one.
+    const context: RenderViewContext = {
+      ...frame,
+      renderView: renderPassView,
+      textures,
+      pass: (options) =>
+        this.declareFullscreenPass(
+          { renderView: renderPassView, textures },
+          options,
+        ),
+      compute: (options) =>
+        this.declareComputePass({ renderView: renderPassView }, options),
+    };
+
     /**
      * A stage boundary. Every stage is an anchor, not just "postProcessing",
      * which is what lets an effect declare its passes mid-frame and still read
@@ -454,13 +497,9 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
      */
     const effectsByStage = this.postProcessingEffectsByStage(cameraEntity);
 
-    const stage = (name: string) => {
-      frameGraph.stage(name, textures);
-      this.renderPostProcessing({
-        renderView: renderPassView,
-        textures,
-        effects: effectsByStage.get(name),
-      });
+    const stage = (name: Exclude<keyof RenderPipelineStages, "outputs">) => {
+      frameGraph.stage(name, context);
+      this.renderPostProcessing(name, context, effectsByStage.get(name));
       // Consumed, so whatever is left at the end named a stage this frame never
       // opened.
       effectsByStage.delete(name);
@@ -653,14 +692,15 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       (entity) => entity.material?.transmission,
     );
 
+    stage("transparent");
+
     if (hasTransparent) {
-      stage("transparent");
       scenePass("transparent", { ...drawMeshOptions, transparent: true });
     }
 
-    if (hasTransmitted) {
-      stage("transmission");
+    stage("transmission");
 
+    if (hasTransmitted) {
       const mipLevelCount = 1 + Math.floor(Math.log2(Math.max(width, height)));
       const hasBackTransmitted = entitiesInView.some(
         (entity) =>
@@ -756,10 +796,10 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // }
     stage("postProcessing");
 
-    stage("present");
+    stage("blit");
 
-    // Silent otherwise: "transparent" and "transmission" open only if the scene
-    // has such geometry, and "outputs" is raised before the register exists.
+    // Silent otherwise: "prePass" stays closed when the view has no depth to
+    // write, and "outputs" is raised before the register exists.
     for (const [name, effects] of effectsByStage) {
       const effectNames = effects
         .map((effect) => `"${effect.name}"`)
@@ -771,7 +811,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     const color = textures.require("color")!;
 
-    if (drawToScreen !== false) {
+    if (renderView.camera.blit !== false) {
       // Pointing the presented image at an intermediate leaves everything that
       // only fed the original output unreferenced, so the graph culls it.
       //
@@ -846,7 +886,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     // Descriptors, not GPU objects: pex-gpu holds the compiled pipelines in a
     // WeakMap keyed by these, so releasing them is what lets those go.
-    this.postProcessingPipelines.clear();
+    this.passPipelines.clear();
     this.depthResolvePipelines.clear();
   },
 });

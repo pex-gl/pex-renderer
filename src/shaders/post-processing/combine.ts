@@ -6,7 +6,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 // Where the frame stops being scene-referred: everything above the tonemap
 // works in linear HDR radiance, everything below it in display-referred sRGB.
@@ -90,7 +90,7 @@ export const combineShader = (defines: Set<string> = new Set()): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 struct Combine {
   viewMatrix: mat4x4f,

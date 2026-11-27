@@ -6,7 +6,7 @@ import {
   fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 // The passes the `depthOfField` chunk describes: optional autofocus, prefilter
 // and its mip chain, tile reduction and dilation, one gather producing both
@@ -48,7 +48,7 @@ export const dofFocusShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.depthRead}
 ${SHADERS.depthOfField.common}
 ${SHADERS.depthOfField.depth}
@@ -79,7 +79,7 @@ export const dofPrefilterShader = (
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.saturate}
 ${SHADERS.luma}
 ${SHADERS.threshold}
@@ -133,7 +133,7 @@ export const dofDownsampleShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.saturate}
 ${SHADERS.depthOfField.downsample}
 
@@ -159,7 +159,7 @@ export const dofTileMaxXShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.depthOfField.tiles}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
@@ -174,7 +174,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var tile = vec4f(0.0, 0.0, -DOF_TILE_ABSENT, -DOF_TILE_ABSENT);
 
   for (var i: i32 = 0; i < DOF_TILE_SIZE; i++) {
-    let uv = vec2f(f32(base + i) + 0.5, row) * uPostProcessing.sourceTexelSize;
+    let uv = vec2f(f32(base + i) + 0.5, row) * uPass.sourceTexelSize;
     tile = max(tile, dofTileCoC(textureSampleLevel(uTexture, uTextureSampler, uv, 0.0).a));
   }
 
@@ -188,7 +188,7 @@ export const dofTileMaxYShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.depthOfField.tiles}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
@@ -203,7 +203,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var tile = vec4f(0.0, 0.0, -DOF_TILE_ABSENT, -DOF_TILE_ABSENT);
 
   for (var i: i32 = 0; i < DOF_TILE_SIZE; i++) {
-    let uv = vec2f(column, f32(base + i) + 0.5) * uPostProcessing.sourceTexelSize;
+    let uv = vec2f(column, f32(base + i) + 0.5) * uPass.sourceTexelSize;
     tile = max(tile, textureSampleLevel(uTexture, uTextureSampler, uv, 0.0));
   }
 
@@ -224,7 +224,7 @@ export const dofTileDilateShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.depthOfField.tiles}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
@@ -242,7 +242,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
         continue;
       }
 
-      let uv = input.texCoord0 + vec2f(f32(x), f32(y)) * uPostProcessing.sourceTexelSize;
+      let uv = input.texCoord0 + vec2f(f32(x), f32(y)) * uPass.sourceTexelSize;
       tile = max(tile, textureSampleLevel(uTexture, uTextureSampler, uv, 0.0));
     }
   }
@@ -263,7 +263,7 @@ export const dofGatherShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.PI}
 ${SHADERS.math.TWO_PI}
 ${SHADERS.math.saturate}
@@ -330,7 +330,7 @@ export const dofPostFilterShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.luma}
 ${SHADERS.depthOfField.postFilter}
 
@@ -360,7 +360,7 @@ fn fragmentMain(input: VertexOutput) -> FragmentOutput {
     uNearTexture,
     uNearTextureSampler,
     input.texCoord0,
-    uPostProcessing.sourceTexelSize
+    uPass.sourceTexelSize
   );
   return output;
 }
@@ -385,7 +385,7 @@ export const dofCoCResolveShader = (
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.depthRead}
 ${SHADERS.depthOfField.common}
 ${SHADERS.depthOfField.depth}
@@ -466,7 +466,7 @@ export const dofCompositeShader = (
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.saturate}
 ${SHADERS.depthRead}
 ${SHADERS.depthOfField.common}

@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 // Motion blur in the tile framework of McGuire et al. 2012 with the
 // reconstruction filter of Guertin et al. 2014: reduce the velocity buffer to a
@@ -40,7 +40,7 @@ export const motionBlurTileMaxXShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.math.saturate}
 ${SHADERS.depthRead}
@@ -62,7 +62,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var longest = 0.0;
 
   for (var i: i32 = 0; i < MOTION_BLUR_TILE_SIZE; i++) {
-    let uv = vec2f(f32(base + i) + 0.5, row) * uPostProcessing.sourceTexelSize;
+    let uv = vec2f(f32(base + i) + 0.5, row) * uPass.sourceTexelSize;
     let v = motionBlurVelocity(uTexture, uTextureSampler, uv, uMotionBlur);
     let magnitude = length(v);
 
@@ -82,7 +82,7 @@ export const motionBlurTileMaxYShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
 
@@ -99,7 +99,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var longest = 0.0;
 
   for (var i: i32 = 0; i < MOTION_BLUR_TILE_SIZE; i++) {
-    let uv = vec2f(column, f32(base + i) + 0.5) * uPostProcessing.sourceTexelSize;
+    let uv = vec2f(column, f32(base + i) + 0.5) * uPass.sourceTexelSize;
     let v = textureSampleLevel(uTexture, uTextureSampler, uv, 0.0).xy;
     let magnitude = length(v);
 
@@ -124,7 +124,7 @@ export const motionBlurNeighborMaxShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.math.saturate}
 ${SHADERS.depthRead}
@@ -141,7 +141,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
       uTexture,
       uTextureSampler,
       input.texCoord0,
-      uPostProcessing.sourceTexelSize
+      uPass.sourceTexelSize
     ),
     0.0,
     1.0
@@ -155,7 +155,7 @@ export const motionBlurShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${SHADERS.math.saturate}
 ${SHADERS.depthRead}

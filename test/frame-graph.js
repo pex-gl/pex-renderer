@@ -284,6 +284,23 @@ const state = createGraphState();
     duplicate = true;
   }
   check("duplicate pass names throw", duplicate, true);
+
+  // What a caller publishing a pass' outputs relies on to leave them alone.
+  resetGraphState(state);
+  const api3 = createSetup(state, new Map([["Dropped", () => null]]));
+  check(
+    "addPass reports a pass an override dropped",
+    [
+      api3.addPass({ name: "Dropped", execute: noop }),
+      api3.addPass({ name: "Kept", execute: noop }),
+    ],
+    [false, true],
+  );
+  check(
+    "a dropped pass never enters the graph",
+    state.passes.map(({ name }) => name),
+    ["Kept"],
+  );
 }
 
 // ─── Write-after-read ordering ───────────────────────────────────────────────

@@ -35,9 +35,9 @@ const motionBlur: PostProcessingEffect = {
   // The same buffer temporal antialiasing reads, and the reason this could be
   // built at all: what moved, per pixel, from the geometry that moved it.
   outputs: ["velocity"],
-  declare({ cameraEntity, renderView, samplers, textures, pass }) {
-    const camera = cameraEntity.camera!;
-    const component = cameraEntity.postProcessing!.motionBlur!;
+  declare({ renderView, samplers, textures, pass }) {
+    const camera = renderView.camera;
+    const component = renderView.cameraEntity.postProcessing!.motionBlur!;
 
     // Both are structural: without motion there is nothing to smear along, and
     // the filter weights every sample by how the depths compare.

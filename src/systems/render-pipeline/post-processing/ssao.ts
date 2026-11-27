@@ -9,10 +9,8 @@ import {
 
 import type { Mat4 } from "pex-math";
 import type { ResourceHandle } from "../../../frame-graph/index.js";
-import type {
-  PostProcessingContext,
-  PostProcessingEffect,
-} from "../post-processing.js";
+import type { RenderViewContext } from "../../../types.js";
+import type { PostProcessingEffect } from "../post-processing.js";
 
 /** Pixels one workgroup covers: 8x8 threads, each handling a 2x2 block. */
 const DEPTH_PYRAMID_TILE = 16;
@@ -20,7 +18,7 @@ const DEPTH_PYRAMID_TILE = 16;
 const GTAO_DENOISE_DISABLED_BETA = 1e4;
 
 /** What both estimators need beyond the effect's own context. */
-interface EstimatorScope extends PostProcessingContext {
+interface EstimatorScope extends RenderViewContext {
   /** The scene's depth buffer, as the pre-pass left it. */
   depth: ResourceHandle;
   /** View-space normals, encoded to [0, 1]. */
@@ -28,11 +26,12 @@ interface EstimatorScope extends PostProcessingContext {
 }
 
 /** Everything both estimators derive from the camera and the viewport. */
-function getEstimatorScope({ cameraEntity, viewport }: EstimatorScope) {
-  const [width, height] = [viewport[2]!, viewport[3]!];
+function getEstimatorScope({ renderView }: EstimatorScope) {
+  const { camera, viewport } = renderView;
+  const [width, height] = [viewport[2], viewport[3]];
   return {
-    camera: cameraEntity.camera!,
-    component: cameraEntity.postProcessing!.ssao!,
+    camera,
+    component: renderView.cameraEntity.postProcessing!.ssao!,
     width,
     height,
     viewportSize: [width, height],
@@ -82,13 +81,13 @@ function declareDepthPyramid(
   params: DepthPyramidParams,
   rotatedGrid = false,
 ) {
-  const { cameraEntity, compute, createTexture, depth } = scope;
+  const { renderView, frameGraph, compute, depth } = scope;
   const { width, height } = getEstimatorScope(scope);
 
   // r32uint holding bitcast floats — see the chunk's depthPyramidLoad for why
   // the pyramid is neither r16float nor r32float.
-  const depthMips = createTexture({
-    label: `ssao.depthMips.${cameraEntity.id}`,
+  const depthMips = frameGraph.createTexture({
+    label: `ssao.depthMips.${renderView.cameraEntity.id}`,
     width,
     height,
     format: "r32uint",
@@ -123,8 +122,8 @@ function declareDepthPyramid(
  * a linear view-space pyramid, estimate against it, denoise.
  */
 function declareGTAO(scope: EstimatorScope) {
-  const { cameraEntity, frameIndex, textures, pass, createTexture, normal } =
-    scope;
+  const { renderView, frameGraph, frameIndex, textures, pass, normal } = scope;
+  const cameraEntity = renderView.cameraEntity;
   const { camera, component, width, height, viewportSize, viewportPixelSize } =
     getEstimatorScope(scope);
 
@@ -183,7 +182,7 @@ function declareGTAO(scope: EstimatorScope) {
   const format: GPUTextureFormat = bentNormals ? "rgba8unorm" : "r8unorm";
 
   const edges = denoisePasses
-    ? createTexture({
+    ? frameGraph.createTexture({
         label: `ssao.edges.${cameraEntity.id}`,
         width,
         height,
@@ -365,7 +364,6 @@ function declareSAO(scope: EstimatorScope) {
 const ssao: PostProcessingEffect = {
   name: "ssao",
   outputs: ["normal"],
-  stage: "prePass",
   declare(context) {
     // Both estimators reconstruct view-space position from depth and read the
     // view-space normal target.
@@ -375,7 +373,7 @@ const ssao: PostProcessingEffect = {
 
     const scope: EstimatorScope = { ...context, depth, normal };
 
-    if (context.cameraEntity.postProcessing!.ssao!.type === "gtao") {
+    if (context.renderView.cameraEntity.postProcessing!.ssao!.type === "gtao") {
       declareGTAO(scope);
     } else {
       declareSAO(scope);

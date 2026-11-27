@@ -14,16 +14,15 @@ import type {
   GpuContext,
   PostProcessingMethods,
   RenderPipelineSystem,
-  RenderView,
-  Samplers,
+  CameraRenderView,
+  RenderViewContext,
+  SystemOptions,
 } from "../../types.js";
 import type { RenderTextures } from "./render-textures.js";
 import type {
-  FrameGraph,
   PassUniforms,
   ResourceHandle,
   SubResourceView,
-  TextureDescriptor,
 } from "../../frame-graph/index.js";
 
 /** One entry in the built-in chain: what turns it on, and how to fetch it. */
@@ -31,28 +30,42 @@ interface EffectEntry {
   /** Component key that switches the effect on, and its register prefix. */
   name: string;
   /**
+   * Frame graph stage the effect declares its passes at: `"postProcessing"`,
+   * after the scene is fully drawn, unless it has to run earlier — ambient
+   * occlusion consumed as a lighting input rather than a post-hoc multiply is
+   * the case this exists for. Nothing else changes: it still reads and
+   * publishes through the same register, so anything downstream picks up its
+   * output by name without knowing when it ran.
+   *
+   * On the entry rather than the module, so the slot of an effect that is
+   * switched off, and so never loaded, is still known.
+   */
+  stage: string;
+  /**
    * Separate from the effect itself so a scene without bloom never downloads or
    * parses the bloom shaders. Written as a literal specifier rather than a
    * template, so a bundler can follow each one to exactly one chunk.
    */
   load: () => Promise<{ default: PostProcessingEffect }>;
   /**
-   * Declared with no component key of its own. Exposure, the tonemap and the
+   * Part of the chain itself, so it has no component key of its own and runs
+   * whenever the camera has post-processing. Exposure, the tonemap and the
    * output opacity are not optional effects, they are what makes an image.
    */
-  unconditional?: boolean;
+  required?: boolean;
 }
 
 /**
  * The built-in chain, in the order effects run _within a stage_ — which stage
- * an effect runs at is its own (see `PostProcessingEffect.stage`).
+ * an effect runs at is its entry's.
  *
  * Closed, and deliberately so. The order is fixed because the image chain
  * genuinely is sequential — bloom feeds combine, combine feeds smaa, smaa feeds
- * final — and an effect from outside does not need a slot here: the frame graph
- * already positions passes, and the pipeline's `declareFullscreenPass` gives an
- * injected pass the same ergonomics a built-in gets. See that method for where
- * to hook.
+ * final — and an effect from outside does not need an entry here: every effect
+ * anchored at `"postProcessing"` opens a stage of its own just before it (see
+ * {@link POST_PROCESSING_STAGES}), and the context handed to a stage callback
+ * declares passes the way a built-in effect does. A stage per slot rather than
+ * per sub-pass: the slots are fixed, the sub-passes are each effect's own.
  *
  * The middle of it is Unity HDRP's: resolve, then defocus, then smear, then
  * glare. What fixes the two depth-driven effects against each other is that
@@ -61,44 +74,89 @@ interface EffectEntry {
  * does. Motion blur only compares depths along its sample line, which survives
  * a defocused image far better.
  */
-const EFFECT_ORDER: readonly EffectEntry[] = [
-  { name: "ssao", load: () => import("./post-processing/ssao.js") },
-  { name: "taa", load: () => import("./post-processing/taa.js") },
-  { name: "dof", load: () => import("./post-processing/dof.js") },
+const EFFECT_ORDER = [
+  {
+    name: "ssao",
+    stage: "prePass",
+    load: () => import("./post-processing/ssao.js"),
+  },
+  {
+    name: "taa",
+    stage: "postProcessing",
+    load: () => import("./post-processing/taa.js"),
+  },
+  {
+    name: "dof",
+    stage: "postProcessing",
+    load: () => import("./post-processing/dof.js"),
+  },
   {
     name: "motionBlur",
+    stage: "postProcessing",
     load: () => import("./post-processing/motion-blur.js"),
   },
-  { name: "bloom", load: () => import("./post-processing/bloom.js") },
-  { name: "lensFlare", load: () => import("./post-processing/lens-flare.js") },
+  {
+    name: "bloom",
+    stage: "postProcessing",
+    load: () => import("./post-processing/bloom.js"),
+  },
+  {
+    name: "lensFlare",
+    stage: "postProcessing",
+    load: () => import("./post-processing/lens-flare.js"),
+  },
   {
     name: "combine",
+    stage: "postProcessing",
     load: () => import("./post-processing/combine.js"),
-    unconditional: true,
+    required: true,
   },
-  { name: "smaa", load: () => import("./post-processing/smaa.js") },
+  {
+    name: "smaa",
+    stage: "postProcessing",
+    load: () => import("./post-processing/smaa.js"),
+  },
   {
     name: "final",
+    stage: "postProcessing",
     load: () => import("./post-processing/final.js"),
-    unconditional: true,
+    required: true,
   },
-];
+] as const satisfies readonly EffectEntry[];
 
-/** Where an effect runs unless it names another stage: after the whole scene. */
-const DEFAULT_STAGE = "postProcessing";
+const EFFECT_ENTRIES = new Map<string, EffectEntry>(
+  EFFECT_ORDER.map((entry) => [entry.name, entry]),
+);
 
-/** An effect's stage, resolved for one camera. */
-const resolveStage = (
-  effect: PostProcessingEffect,
-  cameraEntity: Entity,
-): string =>
-  (typeof effect.stage === "function"
-    ? effect.stage(cameraEntity)
-    : effect.stage) ?? DEFAULT_STAGE;
+type PostProcessingStageName = `postProcessing.${Extract<
+  (typeof EFFECT_ORDER)[number],
+  { stage: "postProcessing" }
+>["name"]}`;
+
+/**
+ * The stage opened just before each effect anchored at `"postProcessing"`,
+ * keyed by effect. Opened whether or not the effect is enabled, so a custom
+ * effect can take the slot of a built-in one switched off.
+ */
+const EFFECT_STAGES = new Map(
+  EFFECT_ORDER.flatMap(({ name, stage }) =>
+    stage === "postProcessing" ? [[name, `${stage}.${name}`]] : [],
+  ),
+) as Map<string, PostProcessingStageName>;
+
+/** The per-effect stages, in chain order. */
+export const POST_PROCESSING_STAGES = [...EFFECT_STAGES.values()];
+
+/** Prefixes `name` with an effect's, when declared from inside one. */
+const scopedName = (prefix: string | undefined, name: string) =>
+  prefix ? `${prefix}.${name}` : name;
 
 /** One fullscreen pass, in the terms `PassDeclaration` already uses. */
-export interface PostProcessingPassOptions {
-  /** Unique within the effect. Published as `"<effect>.<name>"`. */
+export interface FullscreenPassOptions {
+  /**
+   * Unique within the effect, published as `"<effect>.<name>"`; from a stage
+   * callback, the register key itself.
+   */
   name: string;
   /** WGSL generator, same contract as the renderer shaders. */
   shader: (defines: Set<string>) => string;
@@ -168,8 +226,11 @@ export interface PostProcessingPassOptions {
 }
 
 /** One dispatch, in the terms `PassDeclaration` already uses. */
-export interface PostProcessingComputePassOptions {
-  /** Unique within the effect. Names the pass as `"<effect>.<name>"`. */
+export interface ComputePassOptions {
+  /**
+   * Unique within the effect, naming the pass `"<effect>.<name>"`; from a stage
+   * callback, the name itself.
+   */
   name: string;
   /** WGSL generator, same contract as the fullscreen shaders. */
   shader: (defines: Set<string>) => string;
@@ -194,62 +255,12 @@ export interface PostProcessingComputePassOptions {
   views?: Record<string, { handle: ResourceHandle } & SubResourceView>;
 }
 
-export interface PostProcessingContext {
-  ctx: GpuContext;
-  cameraEntity: Entity;
-  renderView: RenderView;
-  viewport: number[];
-  time: number;
-  /**
-   * Frames rendered. What a temporal effect indexes its sequence by, and how it
-   * tells a continuous frame from the first one after a gap.
-   */
-  frameIndex: number;
-  samplers: Samplers;
-  /**
-   * The frame's images. `get("color")` is the current end of the chain — what a
-   * pass reads unless it names a source — alongside the main pass outputs under
-   * `"depth"`, `"normal"` and `"emissive"` and every pass output so far under
-   * `"<effect>.<name>"`. Anything it does not hand back was not asked for or
-   * cannot be bound, so an effect needing it returns without declaring.
-   */
-  textures: RenderTextures;
-  /**
-   * Declare one fullscreen pass and return what it wrote, for the next pass to
-   * read. A handle rather than a name: intra-effect wiring is a variable, and
-   * only what other effects consume needs to go through the register.
-   */
-  pass: (options: PostProcessingPassOptions) => ResourceHandle;
-  /**
-   * Declare one compute dispatch. Separate from `pass` rather than a flag on
-   * it: a dispatch has no attachments, no target to allocate and no image to
-   * chain, so all it shares is the pipeline cache and the uniform block.
-   */
-  compute: (options: PostProcessingComputePassOptions) => void;
-  /**
-   * A texture for the effect to own for the frame, for what `pass` cannot
-   * allocate on its own — a mip chain, or a storage target a dispatch writes.
-   */
-  createTexture: (descriptor: TextureDescriptor) => ResourceHandle;
-}
-
 export interface PostProcessingEffect {
   /**
    * Must match the entry's name: it is both the component key that switches the
    * effect on and the prefix its outputs are published under.
    */
   name: string;
-  /**
-   * Frame graph stage this effect declares its passes at. Defaults to
-   * `"postProcessing"`, after the scene is fully drawn.
-   *
-   * An effect that has to run earlier names an earlier stage instead — ambient
-   * occlusion consumed as a lighting input rather than a post-hoc multiply is
-   * the case this exists for. Nothing else changes: it still reads and
-   * publishes through the same register, so anything downstream picks up its
-   * output by name without knowing when it ran.
-   */
-  stage?: string | ((cameraEntity: Entity) => string);
   /**
    * Main pass outputs this effect samples, beyond the color chain — `"normal"`,
    * `"emissive"`, and whatever later ones exist.
@@ -269,7 +280,7 @@ export interface PostProcessingEffect {
    * without declaring any is how an effect sits the frame out — its inputs are
    * missing, or its settings amount to a no-op.
    */
-  declare: (context: PostProcessingContext) => void;
+  declare: (context: RenderViewContext) => void;
   /** Fetch assets the effect needs beyond its module. See `SystemLoad`. */
   load?: (ctx: GpuContext) => Promise<unknown> | undefined;
 }
@@ -279,8 +290,8 @@ function* enabledEffectEntries(cameraEntity: Entity): Generator<EffectEntry> {
     Record<string, unknown> | undefined;
   if (!component) return;
 
-  for (const entry of EFFECT_ORDER) {
-    if (entry.unconditional || component[entry.name]) {
+  for (const entry of EFFECT_ENTRIES.values()) {
+    if (entry.required || component[entry.name]) {
       yield entry;
     }
   }
@@ -307,14 +318,17 @@ const shaderId = (shader: object) =>
  * the working set is one per sub-pass of every enabled effect, and the point is
  * to bound a slider dragged through its range, not to ration normal use.
  */
-const POST_PROCESSING_PIPELINE_LIMIT = 128;
+const PASS_PIPELINE_LIMIT = 128;
 
 /** Where a pass draws and what it is called. */
 export interface FullscreenPassScope {
-  renderView: RenderView;
+  renderView: CameraRenderView;
   textures: RenderTextures;
-  /** Prefixes the pass name and the register key. An effect uses its own name. */
-  prefix: string;
+  /**
+   * Prefixes the pass name and the register key: the effect's name, inside
+   * one.
+   */
+  prefix?: string;
   /** Allocate display-referred targets rather than HDR ones. */
   srgb?: boolean;
 }
@@ -331,14 +345,11 @@ export interface FullscreenPassScope {
 export default ({
   ctx,
   frameGraph,
-}: {
-  ctx: GpuContext;
-  frameGraph: FrameGraph;
   // eslint-disable-next-line sonarjs/no-useless-intersection -- ThisType types `this`, it has no members by design
-}): PostProcessingMethods & ThisType<RenderPipelineSystem> => ({
+}: SystemOptions): PostProcessingMethods & ThisType<RenderPipelineSystem> => ({
   postProcessingEffects: new Map<string, PostProcessingEffect | null>(),
   postProcessingLoading: new Map<string, Promise<void>>(),
-  postProcessingPipelines: new Map<string, RenderPipeline | ComputePipeline>(),
+  passPipelines: new Map<string, RenderPipeline | ComputePipeline>(),
 
   /**
    * Fetch an effect module once. A failed import is remembered as null so a
@@ -403,7 +414,7 @@ export default ({
    * per value. pex-gpu holds its compiled pipelines in a WeakMap keyed by the
    * descriptor, so dropping the oldest here is what makes them collectable.
    */
-  getPostProcessingPipeline(
+  getPassPipeline(
     key: string,
     shader: (defines: Set<string>) => string,
     defines: Set<string>,
@@ -416,12 +427,12 @@ export default ({
     // function is part of the identity, not just the name it was declared under.
     const variantKey = `${key}|${shaderId(shader)}|${definesKey(defines)}|${constantsKey(constants)}|${blend ? JSON.stringify(blend) : ""}`;
 
-    const existing = this.postProcessingPipelines.get(variantKey);
+    const existing = this.passPipelines.get(variantKey);
     if (existing) {
       // Re-inserting moves it to the end: a Map iterates in insertion order, so
       // the first key is the least recently used.
-      this.postProcessingPipelines.delete(variantKey);
-      this.postProcessingPipelines.set(variantKey, existing);
+      this.passPipelines.delete(variantKey);
+      this.passPipelines.set(variantKey, existing);
       return existing;
     }
 
@@ -443,38 +454,21 @@ export default ({
           ...(blend && { blend }),
         };
 
-    this.postProcessingPipelines.set(variantKey, variant);
-    if (this.postProcessingPipelines.size > POST_PROCESSING_PIPELINE_LIMIT) {
-      const oldest = this.postProcessingPipelines.keys().next().value!;
-      this.postProcessingPipelines.delete(oldest);
+    this.passPipelines.set(variantKey, variant);
+    if (this.passPipelines.size > PASS_PIPELINE_LIMIT) {
+      const oldest = this.passPipelines.keys().next().value!;
+      this.passPipelines.delete(oldest);
     }
     return variant;
   },
 
   /**
-   * Declare one fullscreen pass, returning what it wrote.
+   * Declare one fullscreen pass, returning what it wrote: `context.pass`, for
+   * built-in effects and stage callbacks alike, so an injected pass costs no
+   * more to write than a built-in one.
    *
-   * The helper the built-in effects get through `context.pass`, and a method on
-   * the pipeline rather than a private function so anything joining the frame
-   * from outside reaches it the same way — an injected pass then costs no more
-   * to write than a built-in one, and the graph, not a registry, decides where
-   * it goes:
-   *
-   * ```js
-   * const pipeline = renderEngine.systems.find(
-   *   (system) => system.type === "render-pipeline-system",
-   * );
-   * // Before every built-in post effect, or after all of them:
-   * frameGraph.on("postProcessing", (textures) => {
-   *   pipeline.declareFullscreenPass({ renderView: textures.renderView, textures, prefix: "myEffect" }, { ... });
-   * });
-   * // Or against one pass, wherever it lands:
-   * frameGraph.afterPass(`combine.main.${cameraId}`, ...);
-   * ```
-   *
-   * `overridePass` and `disablePass` take it from there for replacing or
-   * dropping one. Publishing the result as `"color"` (via `chain`) is what
-   * splices it into the image; nothing downstream has to be told it exists.
+   * Publishing the result as `"color"` (via `chain`) is what splices it into
+   * the image; nothing downstream has to be told it exists.
    */
   declareFullscreenPass(
     { renderView, textures, prefix, srgb }: FullscreenPassScope,
@@ -495,10 +489,10 @@ export default ({
       uniforms,
       clearValue,
       chain,
-    }: PostProcessingPassOptions,
+    }: FullscreenPassOptions,
   ): ResourceHandle {
-    const viewId = renderView.cameraEntity!.id;
-    const key = `${prefix}.${name}`;
+    const viewId = renderView.cameraEntity.id;
+    const key = scopedName(prefix, name);
     const mipped = !!mipLevelCount && mipLevelCount > 1;
 
     const output =
@@ -536,7 +530,7 @@ export default ({
         uTexture: input,
         uTextureSampler: this.samplers.linear,
       }),
-      uPostProcessing: {
+      uPass: {
         viewportSize: targetSize,
         texelSize: [1 / targetSize[0]!, 1 / targetSize[1]!],
         sourceTexelSize: [1 / sourceSize[0]!, 1 / sourceSize[1]!],
@@ -545,7 +539,7 @@ export default ({
       ...uniforms,
     };
 
-    const variant = this.getPostProcessingPipeline(
+    const variant = this.getPassPipeline(
       key,
       shader,
       defines,
@@ -553,7 +547,7 @@ export default ({
       blend,
     );
 
-    frameGraph.addPass({
+    const declared = frameGraph.addPass({
       name: `${key}.${viewId}`,
       color: [
         {
@@ -582,9 +576,14 @@ export default ({
       },
     });
 
+    // Dropped by an override: publishing would point readers, `"color"`
+    // included, at a texture nothing writes, where the override meant the
+    // image to carry on from whatever was published before.
+    if (!declared) return output;
+
     textures.set(key, output);
     for (const target of targets ?? []) {
-      textures.set(`${prefix}.${target.name}`, target.texture);
+      textures.set(scopedName(prefix, target.name), target.texture);
     }
     if (chain) textures.set("color", output);
 
@@ -612,13 +611,13 @@ export default ({
       writes,
       uniforms,
       views,
-    }: PostProcessingComputePassOptions,
+    }: ComputePassOptions,
   ): void {
-    const viewId = renderView.cameraEntity!.id;
-    const key = `${prefix}.${name}`;
+    const viewId = renderView.cameraEntity.id;
+    const key = scopedName(prefix, name);
     const viewport = renderView.viewport;
 
-    const variant = this.getPostProcessingPipeline(
+    const variant = this.getPassPipeline(
       key,
       shader,
       defines,
@@ -632,7 +631,7 @@ export default ({
       type: "compute",
       ...(writes && { writes }),
       uniforms: {
-        uPostProcessing: {
+        uPass: {
           viewportSize: [viewport[2], viewport[3]],
           texelSize: [1 / viewport[2], 1 / viewport[3]],
           sourceTexelSize: [1 / viewport[2], 1 / viewport[3]],
@@ -713,46 +712,47 @@ export default ({
   ): Map<string, PostProcessingEffect[]> {
     const byStage = new Map<string, PostProcessingEffect[]>();
     for (const effect of this.enabledPostProcessingEffects(cameraEntity)) {
-      const stage = resolveStage(effect, cameraEntity);
+      const { stage } = EFFECT_ENTRIES.get(effect.name)!;
       byStage.getOrInsertComputed(stage, () => []).push(effect);
     }
     return byStage;
   },
 
-  /** Declare `effects`, in order, at the point in the frame reached now. */
-  renderPostProcessing({
-    renderView,
-    textures,
-    effects,
-  }: {
-    renderView: RenderView;
-    textures: RenderTextures;
-    effects: PostProcessingEffect[] | undefined;
-  }): void {
-    if (!effects?.length) return;
+  /**
+   * Declare the effects anchored at `stage`, in chain order, at the point in
+   * the frame reached now. Opens each effect's own stage just before it, so
+   * external callbacks there run before the effect and see the image it is
+   * about to read.
+   */
+  renderPostProcessing(
+    stage: string,
+    context: RenderViewContext,
+    effects: PostProcessingEffect[] | undefined,
+  ): void {
+    const { renderView, textures } = context;
 
-    const cameraEntity = renderView.cameraEntity!;
+    // `effects` is in chain order too, so one cursor walks both.
+    let next = 0;
+    for (const entry of EFFECT_ORDER) {
+      if (entry.stage !== stage) continue;
 
-    for (const effect of effects) {
+      const effectStage = EFFECT_STAGES.get(entry.name);
+      if (effectStage) frameGraph.stage(effectStage, context);
+
+      const effect = effects?.[next];
+      if (effect?.name !== entry.name) continue;
+      next++;
+
       const scope: FullscreenPassScope = {
         renderView,
         textures,
         prefix: effect.name,
         ...(effect.srgb !== undefined && { srgb: effect.srgb }),
       };
-
       effect.declare({
-        ctx,
-        cameraEntity,
-        renderView,
-        viewport: renderView.viewport,
-        time: this.time,
-        frameIndex: this.frameIndex,
-        samplers: this.samplers,
-        textures,
+        ...context,
         pass: (options) => this.declareFullscreenPass(scope, options),
         compute: (options) => this.declareComputePass(scope, options),
-        createTexture: (descriptor) => frameGraph.createTexture(descriptor),
       });
     }
   },

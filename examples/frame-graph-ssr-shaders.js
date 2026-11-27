@@ -1,6 +1,6 @@
 import { shaders } from "pex-renderer";
 
-const { fullscreenVertex, postProcessingStruct } = shaders.postProcessing;
+const { fullscreenVertex, passStruct } = shaders.postProcessing;
 
 // WGSL for the screen-space reflections the frame-graph example injects. See
 // frame-graph-ssr.js for what each pass is and where it joins the frame.
@@ -198,7 +198,7 @@ fn edgeFade(texCoord: vec2f) -> f32 {
 // Declared with addPass rather than the pipeline's fullscreen helper: each pass
 // draws into one mip level of the texture the previous one wrote, which is a
 // sub-resource write the helper has no vocabulary for. No uniform block either,
-// so bindings start at 0 rather than after uPostProcessing.
+// so bindings start at 0 rather than after uPass.
 
 /**
  * Depth into mip 0 of the pyramid.
@@ -276,7 +276,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) u32 {
  * resolve pass treat a neighbour's ray as one of its own.
  */
 export const ssrTraceShader = () => /* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${ssrStruct}
 
 @group(0) @binding(2) var uHiZTexture: texture_2d<u32>;
@@ -457,7 +457,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
  * is worth to this pixel rather than an equal share.
  */
 export const ssrResolveShader = () => /* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${ssrStruct}
 
 @group(0) @binding(2) var uTraceTexture: texture_2d<f32>;
@@ -591,7 +591,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
  * clamp is what keeps that a little extra noise instead of a smear.
  */
 export const ssrTemporalShader = () => /* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${ssrStruct}
 
 @group(0) @binding(2) var uResolveTexture: texture_2d<f32>;
@@ -691,7 +691,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
  * the same shader serves a copy at size and one that scales.
  */
 export const copyShader = () => /* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 @group(0) @binding(1) var uTexture: texture_2d<f32>;
 @group(0) @binding(2) var uTextureSampler: sampler;
@@ -717,7 +717,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
  * exactly as it was.
  */
 export const ssrCompositeShader = () => /* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${ssrStruct}
 
 @group(0) @binding(2) var uTexture: texture_2d<f32>;

@@ -84,6 +84,8 @@ export interface GraphState {
   persistentNames: Set<string>;
   /** Handle already handed out for a physical resource this frame. */
   importedResources: Map<PhysicalResource, ResourceHandle>;
+  /** Context of the last stage opened, handed to pass hooks and overrides. */
+  stageContext: unknown;
   phase: GraphPhase;
 }
 
@@ -93,6 +95,7 @@ export const createGraphState = (): GraphState => ({
   passNames: new Set(),
   persistentNames: new Set(),
   importedResources: new Map(),
+  stageContext: undefined,
   phase: "idle",
 });
 
@@ -102,6 +105,7 @@ export const resetGraphState = (state: GraphState): void => {
   state.passNames.clear();
   state.persistentNames.clear();
   state.importedResources.clear();
+  state.stageContext = undefined;
   state.phase = "idle";
 };
 

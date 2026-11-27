@@ -196,24 +196,35 @@ export interface PassDeclaration {
 
 /**
  * Intercepts a pass before it enters the graph. Returns a replacement, the
- * original, or null to drop it.
+ * original, or null to drop it. `context` is that of the stage the pass is
+ * declared in, as for {@link PassHook}.
  */
-export type PassOverride = (
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- see StageCallback
+export type PassOverride<Context = any> = (
   declaration: PassDeclaration,
+  context: Context,
 ) => PassDeclaration | null;
 
 /**
  * Work run right after a named pass enters the graph, to declare passes at that
  * point in the frame. Synchronous: `addPass` is, and everything at declaration
  * time is.
+ *
+ * `context` is that of the last stage opened, the one the pass is declared in:
+ * declaration order is execution order, so it is where the frame stands.
+ * `undefined` before any stage this frame.
  */
-export type PassHook = (declaration: PassDeclaration) => void;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- see StageCallback
+export type PassHook<Context = any> = (
+  declaration: PassDeclaration,
+  context: Context,
+) => void;
 
 /**
  * Work registered at a named stage, run with whatever that stage publishes and
  * the name of the stage running, for a callback registered on several.
  *
- * The graph never looks inside the payload: what it holds, and whether mutating
+ * The graph never looks inside the context: what it holds, and whether mutating
  * it means anything, is the contract of whoever calls `stage()`.
  */
 // `any` rather than `unknown`: one stage name holds every callback registered on

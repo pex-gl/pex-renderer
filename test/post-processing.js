@@ -237,16 +237,29 @@ function declareFrame(
     if (resolveDepth)
       textures.set("depth", target("depthResolve", "depth32float"));
 
+    const context = {
+      ctx,
+      frameGraph: graph,
+      time: system.time,
+      frameIndex,
+      samplers: system.samplers,
+      renderView,
+      textures,
+      pass: (options) =>
+        system.declareFullscreenPass({ renderView, textures }, options),
+      compute: (options) => system.declareComputePass({ renderView }, options),
+    };
     const byStage = system.postProcessingEffectsByStage.call(
       system,
       cameraEntity,
     );
-    for (const stage of ["prePass", "opaque", "postProcessing", "present"]) {
-      system.renderPostProcessing.call(system, {
-        renderView,
-        textures,
-        effects: byStage.get(stage),
-      });
+    for (const stage of ["prePass", "opaque", "postProcessing", "blit"]) {
+      system.renderPostProcessing.call(
+        system,
+        stage,
+        context,
+        byStage.get(stage),
+      );
       byStage.delete(stage);
     }
 
@@ -1074,7 +1087,7 @@ const bloomComponent = (extra) => ({
   const DRIVER_KEYS = ["viewportSize", "texelSize", "sourceTexelSize", "time"];
 
   const members = (wgsl) =>
-    /struct PostProcessing \{([^}]*)\}/
+    /struct Pass \{([^}]*)\}/
       .exec(wgsl)?.[1]
       .split(",")
       .map((line) => line.split(":")[0].trim())
@@ -1098,7 +1111,7 @@ const bloomComponent = (extra) => ({
     "smaa edges": shaders.smaaEdgesShader(new Set(["SMAA_EDGES_COLOR"])),
   };
 
-  console.log("\nPostProcessing uniform block matches what the driver writes");
+  console.log("\nPass uniform block matches what the driver writes");
   for (const [name, wgsl] of Object.entries(variants)) {
     check(name, members(wgsl), DRIVER_KEYS);
   }
@@ -1131,9 +1144,7 @@ const bloomComponent = (extra) => ({
   ]) {
     check(
       name,
-      /texCoord0(LeftUp|Down) = .*uPostProcessing\.texelSize/.test(
-        variants[name],
-      ),
+      /texCoord0(LeftUp|Down) = .*uPass\.texelSize/.test(variants[name]),
       false,
     );
   }

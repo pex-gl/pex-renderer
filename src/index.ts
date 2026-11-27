@@ -8,6 +8,8 @@ export {
 } from "./entity.js";
 export {
   /** Create a render engine eg. a collection of systems for default rendering */ default as renderEngine,
+  /** Every stage a frame opens, in order. */
+  RENDER_ENGINE_STAGES,
 } from "./render-engine.js";
 
 /** All components as a function returning a component with default values. */
@@ -29,14 +31,14 @@ export * from "./frame-graph/index.js";
 
 /**
  * The register of named images a view has produced so far, published by the
- * render pipeline and handed to every `frameGraph.stage()` callback: what a
- * pass injected into the frame reads from and publishes to.
+ * render pipeline on every per-view stage context: what a pass injected into
+ * the frame reads from and publishes to.
  */
 export {
   RenderTextures,
   type TextureRequirements,
 } from "./systems/render-pipeline/render-textures.js";
 
-export type { BakesStage } from "./types.js";
+export type * from "./types.js";
 
 export * as utils from "./utils.js";

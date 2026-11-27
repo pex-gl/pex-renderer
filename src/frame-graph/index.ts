@@ -43,8 +43,17 @@ const DECLARE_HINT = "Declare resources and passes inside frameGraph.setup().";
  * whose lifetimes don't overlap.
  *
  * Nothing is private: the phase guards, not visibility, protect the invariants.
+ *
+ * `Stages` maps each stage name to the context its callbacks receive. The graph
+ * never reads either: whoever opens the stages supplies the map, so `on()` and
+ * `stage()` are checked against it without the graph learning any names.
  */
-export class FrameGraph {
+export class FrameGraph<
+  // `any` by default: a graph used without a stage map accepts any name and
+  // context, as `StageCallback` does.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  Stages extends Record<string, unknown> = Record<string, any>,
+> {
   ctx: GpuContext;
   /** Everything declared this frame, plus the phase the graph is in. */
   state: GraphState;
@@ -194,7 +203,11 @@ export class FrameGraph {
     return handle;
   }
 
-  addPass(declaration: PassDeclaration): void {
+  /**
+   * Declare a pass. False when an override dropped it, so a caller publishing
+   * its outputs knows nothing will write them.
+   */
+  addPass(declaration: PassDeclaration): boolean {
     const { state } = this;
     requirePhase(
       state,
@@ -205,8 +218,8 @@ export class FrameGraph {
 
     const override = this.overrides.get(declaration.name);
     if (override) {
-      const replaced = override(declaration);
-      if (!replaced) return;
+      const replaced = override(declaration, state.stageContext);
+      if (!replaced) return false;
       declaration = replaced;
     }
 
@@ -294,29 +307,35 @@ export class FrameGraph {
 
     // Last, so a hook sees the pass complete and its own passes land after it.
     const hooks = this.passHooks.get(pass.name);
-    if (hooks) for (const hook of hooks) hook(declaration);
+    if (hooks) for (const hook of hooks) hook(declaration, state.stageContext);
+
+    return true;
   }
 
   // ─── Extensibility ─────────────────────────────────────────────────────────
 
   /**
    * Run everything registered at this injection point, in registration order,
-   * handing each callback the payload the caller publishes for this stage.
+   * handing each callback the context the caller publishes for this stage.
    *
-   * The payload is how a callback learns what exists at this point in the frame
+   * The context is how a callback learns what exists at this point in the frame
    * and how it hands something back — the graph passes it through untouched, so
    * the vocabulary stays with the caller rather than becoming graph API. See
-   * `RenderTextures`, the payload the render pipeline publishes: a callback
-   * reads the frame's images by name from it and publishes its own the same
-   * way, which is what splices its passes into the frame.
+   * `RenderViewContext`, the context the render pipeline publishes: a callback
+   * reads the frame's images by name from its `textures` and publishes its own
+   * the same way, which is what splices its passes into the frame.
    *
    * Callbacks are sync: declaration runs inside the caller's frame segment, and
    * yielding past a browser present destroys the swapchain texture it acquired,
    * which fails the submit for the whole frame. Fetch outside the frame and use
    * what has arrived, as post-processing does with its effect modules.
    */
-  stage<T>(name: string, context?: T): void {
+  stage<K extends keyof Stages & string>(name: K, context: Stages[K]): void {
     requirePhase(this.state, "declaring", `stage("${name}")`, DECLARE_HINT);
+
+    // In effect until the next stage opens, for the pass hooks and overrides
+    // firing in between.
+    this.state.stageContext = context;
 
     const callbacks = this.stages.get(name);
     if (!callbacks) return;
@@ -324,7 +343,10 @@ export class FrameGraph {
   }
 
   /** Register work at a named stage. Persists across frames. */
-  on<T>(name: string, callback: StageCallback<T>): () => void {
+  on<K extends keyof Stages & string>(
+    name: K,
+    callback: StageCallback<Stages[K]>,
+  ): () => void {
     const callbacks = this.stages.getOrInsertComputed(name, () => new Set());
     callbacks.add(callback);
     return () => callbacks.delete(callback);
@@ -335,24 +357,34 @@ export class FrameGraph {
    * the frame.
    *
    * Every pass is an injection point this way, so positioning work relative to
-   * one costs the caller nothing: no `stage()` to add, and no set of stage
-   * names shadowing the pass list. Named stages remain for the boundaries no
-   * single pass marks — a phase that exists whether or not the pass before it
-   * was declared — and for the payload that comes with them.
+   * one costs the caller nothing: no `stage()` to add. Named stages are for the
+   * boundaries no single pass marks — a phase that exists whether or not the
+   * pass before it was declared, such as the slot of an effect that is switched
+   * off — and they set the context every hook receives until the next one. A
+   * stage per pass would only shadow the pass list.
    *
    * The hook runs after the pass and its edges are recorded, and after any
    * override, so a dropped pass fires nothing and a renamed one fires under its
-   * new name. Reading the frame's images from here is the register's job, keyed
-   * by the view on the declaration.
+   * new name.
    */
-  afterPass(name: string, hook: PassHook): () => void {
+  afterPass<Context extends Stages[keyof Stages] | undefined>(
+    name: string,
+    hook: PassHook<Context>,
+  ): () => void {
     const hooks = this.passHooks.getOrInsertComputed(name, () => new Set());
     hooks.add(hook);
     return () => hooks.delete(hook);
   }
 
-  /** Register a {@link PassOverride} for a pass name; null clears it. */
-  overridePass(name: string, transform: PassOverride | null): void {
+  /**
+   * Register a {@link PassOverride} for a pass name; null clears it. Persists
+   * across frames, like `on` and `afterPass`: `setup` clears the blackboard,
+   * not the overrides.
+   */
+  overridePass<Context extends Stages[keyof Stages] | undefined>(
+    name: string,
+    transform: PassOverride<Context> | null,
+  ): void {
     if (transform) this.overrides.set(name, transform);
     else this.overrides.delete(name);
   }

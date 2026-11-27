@@ -114,13 +114,12 @@ const smaa: PostProcessingEffect = {
     usesReprojection(cameraEntity) ? ["velocity"] : [],
   declare({
     ctx,
-    cameraEntity,
+    frameGraph,
     frameIndex,
     renderView,
     textures,
     samplers,
     pass,
-    createTexture: createFrameTexture,
   }) {
     // Skipped until the lookups have loaded rather than drawn with a
     // placeholder: one or two frames without anti-aliasing beats one with wrong
@@ -128,7 +127,8 @@ const smaa: PostProcessingEffect = {
     const { area, search } = getLookups(ctx);
     if (!area || !search) return;
 
-    const camera = cameraEntity.camera!;
+    const cameraEntity = renderView.cameraEntity;
+    const camera = renderView.camera;
     const component = cameraEntity.postProcessing!.smaa!;
     const usesDepth = component.edges === "depth";
     const predication = !usesDepth && !!component.predication;
@@ -237,7 +237,7 @@ const smaa: PostProcessingEffect = {
     const height = renderView.viewport[3];
     const parity = frameIndex % 2;
     const histories = createHistoryPair(
-      createFrameTexture,
+      frameGraph,
       "smaa.history",
       cameraEntity.id,
       { width, height, format: "rgba8unorm-srgb" },

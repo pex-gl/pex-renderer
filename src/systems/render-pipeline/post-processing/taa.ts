@@ -28,16 +28,9 @@ const taa: PostProcessingEffect = {
   // say that for anything that moved on its own — plus, from the same geometry,
   // which surfaces it could not answer for at all.
   outputs: ["velocity", "responsive"],
-  declare({
-    cameraEntity,
-    frameIndex,
-    renderView,
-    samplers,
-    textures,
-    pass,
-    createTexture,
-  }) {
-    const camera = cameraEntity.camera!;
+  declare({ frameGraph, frameIndex, renderView, samplers, textures, pass }) {
+    const cameraEntity = renderView.cameraEntity;
+    const camera = renderView.camera;
     const component = cameraEntity.postProcessing!.taa!;
 
     // Reprojection is the whole mechanism, and it reads depth.
@@ -65,7 +58,7 @@ const taa: PostProcessingEffect = {
       format: "rgba16float" as GPUTextureFormat,
     };
     const histories = createHistoryPair(
-      createTexture,
+      frameGraph,
       "taa.history",
       viewId,
       descriptor,
@@ -89,7 +82,7 @@ const taa: PostProcessingEffect = {
     const disocclusionTolerance = component.disocclusionTolerance ?? 0;
     const previousDepth =
       disocclusionTolerance > 0
-        ? createTexture({
+        ? frameGraph.createTexture({
             label: `taa.depthHistory.${viewId}`,
             width,
             height,
@@ -112,12 +105,7 @@ const taa: PostProcessingEffect = {
     const emissive = textures.get("emissive");
     const emissiveHistories =
       emissive &&
-      createHistoryPair(
-        createTexture,
-        "taa.emissiveHistory",
-        viewId,
-        descriptor,
-      );
+      createHistoryPair(frameGraph, "taa.emissiveHistory", viewId, descriptor);
 
     const defines = new Set([
       ...(velocity ? ["USE_TAA_VELOCITY"] : []),

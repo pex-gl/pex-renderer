@@ -32,12 +32,13 @@ import type { FrameGraph, ResourceHandle } from "./frame-graph/index.js";
 import type createFullscreenGeometry from "./fullscreen-geometry.js";
 import type { LightKind } from "./systems/render-pipeline/shadow-mapping.js";
 import type {
+  ComputePassOptions,
+  FullscreenPassOptions,
   FullscreenPassScope,
-  PostProcessingComputePassOptions,
   PostProcessingEffect,
-  PostProcessingPassOptions,
 } from "./systems/render-pipeline/post-processing.js";
 import type { RenderTextures } from "./systems/render-pipeline/render-textures.js";
+import type { RENDER_PIPELINE_STAGES } from "./systems/render-pipeline/render-pipeline.js";
 
 /** RGB or RGBA color, components in [0, 1]. */
 export type Color = number[];
@@ -415,6 +416,12 @@ export interface CameraComponentOptions {
   view?: CameraView;
   /** Region of the target this camera renders into. */
   viewport?: Viewport;
+  /**
+   * Draw the final image into `viewport` on the canvas. Off for a camera whose
+   * image is only read back, e.g. sampled as a texture: `render()` returns it
+   * either way. Default: true.
+   */
+  blit?: boolean;
   // Runtime, maintained every frame by the camera system.
   /** From `view.totalSize`, else from the viewport. */
   aspect?: number;
@@ -1826,7 +1833,7 @@ export type PipelineShaderBuilder = (
 // System
 export interface SystemOptions {
   ctx: GpuContext;
-  frameGraph: FrameGraph;
+  frameGraph: FrameGraph<RenderEngineStages>;
 }
 /**
  * Per-frame values the caller threads to systems that need them. Open because
@@ -1862,14 +1869,8 @@ export interface RenderEngineOptions {
   width?: number;
   height?: number;
   renderers?: RendererSystem[];
-  drawToScreen?: boolean;
   /** Overrides the engine's accumulated time for this render call. */
   time?: number;
-}
-/** Payload of the `bakes` stage. */
-export interface BakesStage {
-  /** Set when a callback declares a bake, so the frame flushes it. */
-  declared: boolean;
 }
 /** Resolves to each camera's output textures, keyed by name. */
 export type RenderEngineRender = (
@@ -1987,8 +1988,7 @@ export interface RenderPipelineUpdateOptions {
   time?: number | undefined;
   frameIndex?: number | undefined;
   renderers?: RendererSystem[] | undefined;
-  renderView?: RenderView | undefined;
-  drawToScreen?: boolean | undefined;
+  renderView?: CameraRenderView | undefined;
 }
 // render-pipeline.ts's own state and top-level orchestration methods.
 export interface RenderPipelineCore {
@@ -2091,7 +2091,7 @@ export interface PostProcessingMethods {
   /** `null` marks an effect whose module failed to load, so it is not retried. */
   postProcessingEffects: Map<string, PostProcessingEffect | null>;
   postProcessingLoading: Map<string, Promise<void>>;
-  postProcessingPipelines: Map<string, RenderPipeline | ComputePipeline>;
+  passPipelines: Map<string, RenderPipeline | ComputePipeline>;
   loadPostProcessingEffect(entry: {
     name: string;
     load: () => Promise<{ default: PostProcessingEffect }>;
@@ -2105,7 +2105,7 @@ export interface PostProcessingMethods {
     cameraEntity: Entity,
     pending?: Promise<unknown>[],
   ): Promise<unknown>[] | undefined;
-  getPostProcessingPipeline(
+  getPassPipeline(
     key: string,
     shader: (defines: Set<string>) => string,
     defines: Set<string>,
@@ -2113,19 +2113,15 @@ export interface PostProcessingMethods {
     blend?: GPUBlendState,
     compute?: boolean,
   ): RenderPipeline | ComputePipeline;
-  /**
-   * Declare one fullscreen pass and publish it under `"<prefix>.<name>"`. The
-   * helper built-in effects get as `context.pass`, on the pipeline so anything
-   * injecting a pass from outside reaches it too.
-   */
+  /** {@link RenderViewContext.pass}, for the view and effect in `scope`. */
   declareFullscreenPass(
     scope: FullscreenPassScope,
-    options: PostProcessingPassOptions,
+    options: FullscreenPassOptions,
   ): ResourceHandle;
-  /** The same, for one compute dispatch — `context.compute`. */
+  /** {@link RenderViewContext.compute}, for the view and effect in `scope`. */
   declareComputePass(
     scope: Pick<FullscreenPassScope, "renderView" | "prefix">,
-    options: PostProcessingComputePassOptions,
+    options: ComputePassOptions,
   ): void;
   enabledPostProcessingEffects(
     cameraEntity: Entity,
@@ -2134,19 +2130,38 @@ export interface PostProcessingMethods {
   postProcessingEffectsByStage(
     cameraEntity: Entity,
   ): Map<string, PostProcessingEffect[]>;
-  renderPostProcessing(args: {
-    renderView: RenderView;
-    textures: RenderTextures;
-    effects: PostProcessingEffect[] | undefined;
-  }): void;
+  renderPostProcessing(
+    stage: string,
+    context: RenderViewContext,
+    effects: PostProcessingEffect[] | undefined,
+  ): void;
+}
+
+// Stages
+/** What every stage callback receives, whichever stage it is. */
+export interface FrameContext {
+  ctx: GpuContext;
+  frameGraph: FrameGraph<RenderEngineStages>;
+  time: number;
+  /**
+   * Frames rendered. What a temporal effect indexes its sequence by, and how it
+   * tells a continuous frame from the first one after a gap.
+   */
+  frameIndex: number;
+  samplers: Samplers;
+}
+/** Context of the `bakes` stage, opened once per frame before any view. */
+export interface BakesContext extends FrameContext {
+  /** Set when a callback declares a bake, so the frame flushes it. */
+  declared: boolean;
 }
 /**
- * Payload of the `"outputs"` stage: what the main pass should produce for one
+ * Context of the `outputs` stage: what the main pass should produce for one
  * view, before any of it has been allocated.
  *
  * A module joins the frame at an injection point, but the attachments it wants
  * to read have to exist before the pass that writes them is declared — earlier
- * than any hook that hands over {@link RenderTextures}. Adding a name here is
+ * than any stage that hands over {@link RenderTextures}. Adding a name here is
  * how anything outside the pipeline asks for one.
  *
  * Union only: there is no way to withdraw a name another module asked for.
@@ -2154,11 +2169,53 @@ export interface PostProcessingMethods {
  * and recompiles every material pipeline — a requirement that flickers frame to
  * frame is far more expensive than one that is simply always on.
  */
-export interface OutputRequest {
+export interface OutputsContext extends FrameContext {
+  renderView: CameraRenderView;
   /** Add a name to request it. `"color"` and `"depth"` are always present. */
   outputs: Set<string>;
-  renderView: RenderView;
 }
+/**
+ * Context of every per-view stage after `outputs`, and what a built-in
+ * post-processing effect declares through.
+ *
+ * Inside an effect, `pass` and `compute` prefix names with the effect's own, so
+ * `"main"` publishes `"dof.main"`. From a stage callback, the name is the
+ * register key as given.
+ */
+export interface RenderViewContext extends FrameContext {
+  renderView: CameraRenderView;
+  /**
+   * The frame's images. `get("color")` is the current end of the chain — what a
+   * pass reads unless it names a source — alongside the main pass outputs under
+   * `"depth"`, `"normal"` and `"emissive"` and every pass output so far under
+   * `"<effect>.<name>"`. Anything it does not hand back was not asked for or
+   * cannot be bound, so an effect needing it returns without declaring.
+   */
+  textures: RenderTextures;
+  /**
+   * Declare one fullscreen pass and return what it wrote, for the next pass to
+   * read. A handle rather than a name: intra-effect wiring is a variable, and
+   * only what other effects consume needs to go through the register.
+   */
+  pass: (options: FullscreenPassOptions) => ResourceHandle;
+  /**
+   * Declare one compute dispatch. Separate from `pass` rather than a flag on
+   * it: a dispatch has no attachments, no target to allocate and no image to
+   * chain, so all it shares is the pipeline cache and the uniform block.
+   */
+  compute: (options: ComputePassOptions) => void;
+}
+/** Each render pipeline stage, with the context its callbacks receive. */
+export type RenderPipelineStages = {
+  [K in (typeof RENDER_PIPELINE_STAGES)[number]]: K extends "outputs"
+    ? OutputsContext
+    : RenderViewContext;
+};
+/** Each render engine stage, with the context its callbacks receive. */
+export type RenderEngineStages = RenderPipelineStages & {
+  bakes: BakesContext;
+};
+
 // Members culling.ts mixes into render-pipeline-system.
 export interface CullingMethods {
   cullEntities(entities: Entity[], camera: CameraComponentOptions): Entity[];
@@ -2198,13 +2255,20 @@ export interface World {
   dispose: WorldDispose;
 }
 
-/** A camera and the region of a target it renders into. */
 /** [x, y, width, height] region of a target. */
 export type Viewport = [number, number, number, number];
+/**
+ * A camera and the region of a target it renders into. `cameraEntity` is
+ * missing on a view built from a light's matrices, as shadow passes are.
+ */
 export interface RenderView {
   camera: CameraComponentOptions;
   cameraEntity?: Entity;
   viewport: Viewport;
+}
+/** A view rendered from a camera entity: every view the pipeline renders. */
+export interface CameraRenderView extends RenderView {
+  cameraEntity: Entity;
 }
 
 export type { GpuContext, GpuTexture, GpuBuffer };

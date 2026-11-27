@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 // The last pass: the effects that want the finished, display-referred image —
 // FXAA and film grain — plus the output opacity.
@@ -28,7 +28,7 @@ export const lumaShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
 
@@ -56,7 +56,7 @@ export const finalShader = (defines: Set<string> = new Set()): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 
 struct Final {
   subPixelQuality: f32,
@@ -107,7 +107,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     input.texCoord0Up,
     input.texCoord0Left,
     input.texCoord0Right,
-    uPostProcessing.texelSize,
+    uPass.texelSize,
     uFinal.subPixelQuality
   );`
       : "let uv = input.texCoord0;"
@@ -122,12 +122,12 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
       colorSRGB.rgb,
       readLumaTexture(uLumaTexture, uLumaTextureSampler, input.texCoord0),
       uv,
-      uPostProcessing.viewportSize,
+      uPass.viewportSize,
       uFinal.filmGrainSize,
       uFinal.filmGrainIntensity,
       uFinal.filmGrainColorIntensity,
       uFinal.filmGrainLuminanceIntensity,
-      floor(uPostProcessing.time * uFinal.filmGrainSpeed * 60.0)
+      floor(uPass.time * uFinal.filmGrainSpeed * 60.0)
     ),
     colorSRGB.a
   );`

@@ -3,19 +3,31 @@ import { flush } from "pex-gpu";
 import * as systems from "./systems/index.js";
 
 import FrameGraph from "./frame-graph/index.js";
+import { RENDER_PIPELINE_STAGES } from "./systems/render-pipeline/render-pipeline.js";
 import { getDefaultViewport, mapValues } from "./utils.js";
 
 import type {
-  BakesStage,
+  BakesContext,
   Entity,
   GpuContext,
   GpuTexture,
   RenderEngineOptions,
-  RenderView,
+  RenderEngineStages,
+  CameraRenderView,
   System,
   SystemOptions,
 } from "./types.js";
 import type { ResourceHandle } from "./frame-graph/index.js";
+
+/**
+ * Every stage a frame opens, in order: `bakes` once per frame before any view,
+ * then the render pipeline's once per view. See `RENDER_PIPELINE_STAGES` for
+ * the one that opens only when the frame needs it.
+ */
+export const RENDER_ENGINE_STAGES = [
+  "bakes",
+  ...RENDER_PIPELINE_STAGES,
+] as const;
 
 export default ({
   ctx,
@@ -24,7 +36,7 @@ export default ({
   ctx: GpuContext;
   debug?: boolean;
 }) => {
-  const frameGraph = new FrameGraph(ctx);
+  const frameGraph = new FrameGraph<RenderEngineStages>(ctx);
 
   const options: SystemOptions = { ctx, frameGraph };
 
@@ -174,7 +186,14 @@ export default ({
           reflectionProbeSystem.declareReflectionProbes(entities);
 
         // External bakes join here and set `declared`.
-        const bakes: BakesStage = { declared: skyBaked || probesBaked };
+        const bakes: BakesContext = {
+          ctx,
+          frameGraph,
+          time: options.time ?? this.time,
+          frameIndex: this.frameIndex,
+          samplers: renderPipelineSystem.samplers,
+          declared: skyBaked || probesBaked,
+        };
         frameGraph.stage("bakes", bakes);
 
         // Bakes clear needsBake when encoded: submit them on their own so a
@@ -192,7 +211,7 @@ export default ({
           const camera = cameraEntity.camera!;
 
           const viewport = camera.viewport || getDefaultViewport(ctx);
-          const renderView: RenderView = {
+          const renderView: CameraRenderView = {
             camera,
             cameraEntity,
             viewport,
@@ -210,7 +229,6 @@ export default ({
             frameIndex: this.frameIndex,
             renderers: options.renderers || this.renderers,
             renderView,
-            drawToScreen: options.drawToScreen,
             renderEngine: this,
           };
 

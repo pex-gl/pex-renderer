@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, postProcessingStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "./common.js";
 
 /**
  * The passes the `lensFlare` chunk describes: a bright pass, a streak seed, one
@@ -77,7 +77,7 @@ export const lensFlareBrightShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.TWO_PI}
 ${SHADERS.lensFlare.common}
 
@@ -132,7 +132,7 @@ export const lensFlareStreakSeedShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.TWO_PI}
 ${SHADERS.lensFlare.common}
 ${SHADERS.lensFlare.streak}
@@ -172,7 +172,7 @@ export const lensFlareStreakShader = (): string => {
   const alloc = createBindingAllocator(1);
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.TWO_PI}
 ${SHADERS.lensFlare.common}
 ${SHADERS.lensFlare.streak}
@@ -191,8 +191,8 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   // the atlas' scaled by the band count. Both axes are then the same distance
   // on screen, which is what lets a direction be a plain unit vector.
   let texel = vec2f(
-    uPostProcessing.texelSize.x,
-    uPostProcessing.texelSize.y * f32(LENS_FLARE_STREAK_DIRECTIONS)
+    uPass.texelSize.x,
+    uPass.texelSize.y * f32(LENS_FLARE_STREAK_DIRECTIONS)
   );
   let stride = lensFlareStreakDirection(band, uLensFlare) * uLensFlare.streakStride * texel;
 
@@ -241,7 +241,7 @@ export const lensFlareMainShader = (
   }
 
   return formatShader(/* wgsl */ `
-${postProcessingStruct}
+${passStruct}
 ${SHADERS.math.TWO_PI}
 ${SHADERS.lensFlare.common}
 ${useGhosts || useReversed || useWarped ? SHADERS.lensFlare.ghosts : ""}
