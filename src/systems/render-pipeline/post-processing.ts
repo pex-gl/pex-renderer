@@ -159,7 +159,10 @@ export interface FullscreenPassOptions {
    * a mip chain samples level N-1 of the handle it writes.
    */
   views?: Record<string, { handle: ResourceHandle } & SubResourceView>;
-  /** Format of the allocated target. Defaults to the working format. */
+  /**
+   * Format of the allocated target. A `chain` pass defaults to `"color"`'s, so
+   * the image keeps its encoding; any other pass to `"rgba16float"`.
+   */
   format?: GPUTextureFormat;
   uniforms?: PassUniforms;
   clearValue?: GPUColor;
@@ -379,23 +382,37 @@ export default ({
     const key = scopedName(prefix, name);
     const mipped = !!mipLevelCount && mipLevelCount > 1;
 
+    const describeTexture = (handle: ResourceHandle | undefined) => {
+      const descriptor = handle && frameGraph.describe(handle);
+      return descriptor && isTextureDescriptor(descriptor)
+        ? descriptor
+        : undefined;
+    };
+
+    // `-srgb` marks the display-referred image: a chained pass after the tone
+    // map must not turn it back into an HDR-looking one.
+    const defaultFormat = (): GPUTextureFormat => {
+      if (srgb) return "rgba8unorm-srgb";
+      if (chain)
+        return describeTexture(textures.get("color"))?.format ?? "rgba16float";
+      return "rgba16float";
+    };
+
     const output =
       target ??
       frameGraph.createTexture({
         label: `${key}_${viewId}`,
         width: Math.max(1, Math.trunc(size[0]!)),
         height: Math.max(1, Math.trunc(size[1]!)),
-        format: format ?? (srgb ? "rgba8unorm-srgb" : "rgba16float"),
+        format: format ?? defaultFormat(),
         ...(mipped && { mipLevelCount }),
       });
 
     const input = source === undefined ? textures.get("color") : source;
 
     const textureSize = (handle: ResourceHandle): number[] | undefined => {
-      const descriptor = frameGraph.describe(handle);
-      return descriptor && isTextureDescriptor(descriptor)
-        ? [descriptor.width, descriptor.height]
-        : undefined;
+      const descriptor = describeTexture(handle);
+      return descriptor && [descriptor.width, descriptor.height];
     };
 
     // From the graph: `size` only applies when this pass allocates.
