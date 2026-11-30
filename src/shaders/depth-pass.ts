@@ -237,11 +237,9 @@ export const depthPassShader = (
       ? `opacity *= textureSample(${varName}, ${varName}Sampler, (uMaterial.${key}TextureMatrix * vec3f(input.texCoord${tc(key)}, 1.0)).xy).${channel};`
       : "";
 
-  return /* wgsl */ `
-${frameStruct({ extraFields: useLinearDepth ? "far: f32," : "" })}
-${
-  useAlphaTest || useDisplacement
-    ? `struct Material {
+  let materialDeclaration = "";
+  if (useAlphaTest || useDisplacement) {
+    materialDeclaration = /* wgsl */ `struct Material {
   ${useAlphaTest ? "baseColor: vec4f," : ""}
   ${textureMatrixField("baseColorTexture", baseColorTextureBinding)}
   ${textureMatrixField("alphaTexture", alphaTextureBinding)}
@@ -252,9 +250,12 @@ ${
 ${bindingDeclaration(2, 0, "uMaterial", "Material", "uniform")}
 ${textureSamplerDeclaration(2, baseColorTextureBinding, "uBaseColorTexture")}
 ${textureSamplerDeclaration(2, alphaTextureBinding, "uAlphaTexture")}
-${textureSamplerDeclaration(2, displacementTextureBinding, "uDisplacementTexture")}`
-    : ""
-}
+${textureSamplerDeclaration(2, displacementTextureBinding, "uDisplacementTexture")}`;
+  }
+
+  return /* wgsl */ `
+${frameStruct({ extraFields: useLinearDepth ? "far: f32," : "" })}
+${materialDeclaration}
 ${hookBindingsDeclaration(2, materialBindings, hooks.bindings)}
 
 ${modelStruct({

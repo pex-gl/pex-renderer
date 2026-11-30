@@ -196,8 +196,7 @@ export interface PassDeclaration {
 
 /**
  * Intercepts a pass before it enters the graph. Returns a replacement, the
- * original, or null to drop it. `context` is that of the stage the pass is
- * declared in, as for {@link PassHook}.
+ * original, or null to drop it. `context` as for {@link PassHook}.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see StageCallback
 export type PassOverride<Context = any> = (
@@ -210,9 +209,7 @@ export type PassOverride<Context = any> = (
  * point in the frame. Synchronous: `addPass` is, and everything at declaration
  * time is.
  *
- * `context` is that of the last stage opened, the one the pass is declared in:
- * declaration order is execution order, so it is where the frame stands.
- * `undefined` before any stage this frame.
+ * `context` is the last entered stage's, `undefined` before the first.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see StageCallback
 export type PassHook<Context = any> = (

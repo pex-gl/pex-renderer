@@ -1,6 +1,6 @@
 import type { Entity } from "./types.js";
 
-export let entityCount = 0;
+let entityCount = 0;
 
 export default <T extends object = object>(
   components: T = {} as T,

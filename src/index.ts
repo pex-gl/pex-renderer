@@ -8,7 +8,7 @@ export {
 } from "./entity.js";
 export {
   /** Create a render engine eg. a collection of systems for default rendering */ default as renderEngine,
-  /** Every stage a frame opens, in order. */
+  /** Every stage a frame enters, in order. */
   RENDER_ENGINE_STAGES,
 } from "./render-engine.js";
 

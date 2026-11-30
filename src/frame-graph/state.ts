@@ -84,7 +84,7 @@ export interface GraphState {
   persistentNames: Set<string>;
   /** Handle already handed out for a physical resource this frame. */
   importedResources: Map<PhysicalResource, ResourceHandle>;
-  /** Context of the last stage opened, handed to pass hooks and overrides. */
+  /** Context of the last stage entered, handed to pass hooks and overrides. */
   stageContext: unknown;
   phase: GraphPhase;
 }

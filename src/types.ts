@@ -417,8 +417,7 @@ export interface CameraComponentOptions {
   /** Region of the target this camera renders into. */
   viewport?: Viewport;
   /**
-   * Draw the final image into `viewport` on the canvas. Off for a camera whose
-   * image is only read back, e.g. sampled as a texture: `render()` returns it
+   * Draw the final image into `viewport` on the canvas. `render()` returns it
    * either way. Default: true.
    */
   blit?: boolean;
@@ -2138,19 +2137,18 @@ export interface PostProcessingMethods {
 }
 
 // Stages
-/** What every stage callback receives, whichever stage it is. */
+/** What every stage callback receives. */
 export interface FrameContext {
   ctx: GpuContext;
   frameGraph: FrameGraph<RenderEngineStages>;
   time: number;
   /**
-   * Frames rendered. What a temporal effect indexes its sequence by, and how it
-   * tells a continuous frame from the first one after a gap.
+   * Frames rendered. Indexes temporal sequences and detects a gap.
    */
   frameIndex: number;
   samplers: Samplers;
 }
-/** Context of the `bakes` stage, opened once per frame before any view. */
+/** Context of the `bakes` stage, entered once per frame before any view. */
 export interface BakesContext extends FrameContext {
   /** Set when a callback declares a bake, so the frame flushes it. */
   declared: boolean;
@@ -2175,33 +2173,24 @@ export interface OutputsContext extends FrameContext {
   outputs: Set<string>;
 }
 /**
- * Context of every per-view stage after `outputs`, and what a built-in
- * post-processing effect declares through.
- *
- * Inside an effect, `pass` and `compute` prefix names with the effect's own, so
- * `"main"` publishes `"dof.main"`. From a stage callback, the name is the
- * register key as given.
+ * Context of every per-view stage after `outputs`, and of each built-in
+ * effect. Inside an effect, `pass` and `compute` prefix names with its own:
+ * `"main"` publishes `"dof.main"`.
  */
 export interface RenderViewContext extends FrameContext {
   renderView: CameraRenderView;
   /**
-   * The frame's images. `get("color")` is the current end of the chain — what a
-   * pass reads unless it names a source — alongside the main pass outputs under
-   * `"depth"`, `"normal"` and `"emissive"` and every pass output so far under
-   * `"<effect>.<name>"`. Anything it does not hand back was not asked for or
-   * cannot be bound, so an effect needing it returns without declaring.
+   * The frame's images: `"color"`, the main pass outputs (`"depth"`,
+   * `"normal"`, `"emissive"`) and every `"<effect>.<name>"` so far.
    */
   textures: RenderTextures;
   /**
    * Declare one fullscreen pass and return what it wrote, for the next pass to
-   * read. A handle rather than a name: intra-effect wiring is a variable, and
-   * only what other effects consume needs to go through the register.
+   * read.
    */
   pass: (options: FullscreenPassOptions) => ResourceHandle;
   /**
-   * Declare one compute dispatch. Separate from `pass` rather than a flag on
-   * it: a dispatch has no attachments, no target to allocate and no image to
-   * chain, so all it shares is the pipeline cache and the uniform block.
+   * Declare one compute dispatch.
    */
   compute: (options: ComputePassOptions) => void;
 }
@@ -2266,7 +2255,7 @@ export interface RenderView {
   cameraEntity?: Entity;
   viewport: Viewport;
 }
-/** A view rendered from a camera entity: every view the pipeline renders. */
+/** A view rendered from a camera entity. */
 export interface CameraRenderView extends RenderView {
   cameraEntity: Entity;
 }

@@ -40,12 +40,9 @@ const BLIT_PREMULTIPLIED_WGSL = blitShader(
 const GRAB_PASS_WGSL = grabPassShader();
 
 /**
- * The stages the pipeline opens per view, in order, each just before the work
- * it names. A stage marks a point in the frame, not the work after it, so it
- * opens whether or not that work happens: `transparent` and `transmission`
- * without such geometry, `postProcessing.<effect>` with the effect disabled,
- * `blit` when the camera doesn't blit. `prePass` is the exception: it marks
- * depth being complete before shading, which only a pre-pass produces.
+ * The stages the pipeline enters per view, in order. Each is entered whether
+ * or not the work after it happens, except `prePass`: depth complete before
+ * shading only exists with a pre-pass.
  */
 export const RENDER_PIPELINE_STAGES = [
   "outputs",
@@ -70,7 +67,6 @@ export const RENDER_PIPELINE_STAGES = [
 export default ({ ctx, frameGraph }: SystemOptions) => ({
   type: "render-pipeline-system",
   time: 0,
-  /** Frames rendered, from the engine. Indexes every per-frame sequence. */
   frameIndex: 0,
   debug: false,
   debugRender: "",
@@ -78,9 +74,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
   fullscreen: createFullscreenGeometry(ctx),
 
-  // Every filtering state the pipeline and its effects sample with. One object
-  // per state rather than one per call site: pex-gpu keys its bind group cache
-  // by sampler identity, so two equal-but-distinct samplers are two entries.
   samplers: {
     linear: createSampler(ctx, { filter: "linear" }),
     nearest: createSampler(ctx, { filter: "nearest" }),
@@ -89,19 +82,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       addressMode: "repeat",
     }),
   },
-  /**
-   * Premultiply on the way out, as a canvas configured `alphaMode:
-   * "premultiplied"` requires. Follows the context, and settable for a caller
-   * presenting somewhere else.
-   *
-   * Getting it wrong shows only where alpha is neither 0 nor 1 — a faded
-   * output, or the soft edges of blended geometry — which is why it follows the
-   * one place that knows rather than being repeated per app.
-   */
   premultipliedAlpha: ctx.alphaMode === "premultiplied",
 
-  // One stable descriptor object per variant: pex-gpu keys compiled pipelines
-  // by identity, so swapping fields on a shared object recompiles every frame.
   blitPipeline: {
     shader: BLIT_WGSL,
     depthWriteEnabled: false,
@@ -115,16 +97,10 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     depthWriteEnabled: false,
   },
   /**
-   * Resolve the depth buffer under MSAA so it can be sampled. Off means
-   * anything reading depth — ambient occlusion, depth of field, fog, SMAA's
-   * depth edges — sits out the frame instead, and `render()` hands back the
-   * multisampled buffer, which `RenderTextures.get` will refuse to hand to a
-   * reader.
-   *
-   * Off by default only because MSAA itself currently hangs the GPU in the
-   * multisampled scene pass; the resolve was measured innocent of that and can
-   * go back on once it is fixed.
+   * Resolve the depth buffer under MSAA so it can be sampled. Off, depth
+   * readers sit out the frame.
    */
+  // TODO(dmnsgn): default to true once the MSAA scene pass GPU hang is fixed.
   depthResolve: false,
   depthResolvePipelines: new Map<number, RenderPipeline>(),
 
@@ -142,29 +118,17 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
   },
 
   /**
-   * Costs a second geometry pass, and buys two things: fragments that end up
-   * hidden are rejected before the expensive shader runs, and geometry exists
-   * before lighting, which is what ambient occlusion needs to be an input to
-   * shading rather than a multiply over the result.
-   *
-   * Off by default — for a scene with little overdraw and a cheap shader the
-   * extra pass is a net loss.
+   * Rejects hidden fragments before shading, and lets ambient occlusion be a
+   * shading input. Off by default: a net loss with little overdraw.
    */
   depthPrePass: false,
 
   /** Always produced. Effects add to it — "normal", "emissive". */
   outputs: new Set(["color", "depth"]),
   colorFormat: "rgba16float" as GPUTextureFormat,
-  /**
-   * Float, for reversed-Z to have precision to spend near 0. `depth24plus` may
-   * be a 24-bit integer, which reversing gains nothing on.
-   */
+  /** Float, so reversed-Z has precision near 0. */
   depthFormat: "depth32float" as GPUTextureFormat,
-  /**
-   * Outputs whose contents are not colour, and so want neither the working
-   * colour format nor its channel count. Motion vectors are a screen-space
-   * offset: two channels, and signed, which rules out the UNORM formats.
-   */
+  /** Non-colour outputs. Motion vectors are signed, so not UNORM. */
   outputFormats: {
     velocity: "rg16float",
     responsive: "r8unorm",
@@ -201,9 +165,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     reflectionProbe,
   }: DrawMeshesOptions) {
     const options = {
-      // Every pass of a frame draws with the same hook uniform values, which
-      // is what keeps a displaced vertex in the same place in all of them
-      // (see getHookUniforms in systems/renderer/base.ts).
       frameIndex: this.frameIndex,
       outputs: colorTextures ?? {},
       // Two different things, and conflating them hides one: whether the
@@ -213,11 +174,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       multisampled: msaa,
       msaa: this.reversibleToneMap && msaa,
       textures,
-      // Which probe lights a camera is a question about what that camera
-      // sees, so the pipeline resolves it per view.
       reflectionProbe,
-      // Which of a light's shadow records this view shades with: a light
-      // without a layer has one per layer, fitted to that layer's casters.
       shadowScope,
     };
 
@@ -231,8 +188,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       }
     };
 
-    // Before the cull: a shadow map is rendered from the light, so the camera
-    // frustum says nothing about which casters it needs.
     if (shadowMappingLight) {
       return draw("renderShadow", entitiesInView, {
         ...options,
@@ -245,8 +200,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     if (prePass) {
       return draw("renderPrePass", visible, {
-        // Its own attachments, not the main pass's: the only one it can write
-        // is the normal target, and only when it is taking it over.
         outputs: colorTextures ?? {},
         // Decides whether a cutout resolves as coverage, so it has to reach the
         // pass that lays the depth down, not just the one that shades it.
@@ -258,7 +211,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     if (transparent) return draw("renderTransparent", visible, options);
 
     draw("renderOpaque", visible, { ...options, transmitted, cullMode });
-    // A transmission pass draws over an image that already has its background.
     if (!transmitted) draw("renderBackground", entitiesInView, options);
   },
 
@@ -270,8 +222,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     return pending && Promise.allSettled(pending);
   },
 
-  // Nothing here touches the GPU: the graph only records declarations, and
-  // execution happens after compile.
   update(entities: Entity[], options: RenderPipelineUpdateOptions = {}) {
     const { time = 0, frameIndex = 0, renderers = [] } = options;
 
@@ -305,21 +255,16 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       samplers: this.samplers,
     };
 
-    // What the main pass produces, from three places: the pipeline's own
-    // outputs, what the enabled post-processing effects declared they sample,
-    // and whatever anything else asks for at the "outputs" stage. Effects are
-    // asked directly rather than through the stage because the pipeline owns
-    // them; everything outside it joins here, before any of this is allocated.
+    // The pipeline's own, what enabled effects sample, and what the "outputs"
+    // stage adds before anything is allocated.
     const outputs = new Set<string>(this.outputs);
     for (const name of this.postProcessingOutputs(cameraEntity)) {
       outputs.add(name);
     }
     frameGraph.stage("outputs", { ...frame, outputs, renderView });
 
-    // Temporal antialiasing supersedes multisampling: it resolves geometric
-    // aliasing across frames rather than within one, and the two cannot be
-    // stacked anyway — the accumulated image is single-sample and WebGPU has no
-    // way to load it back into a multisampled attachment.
+    // TAA supersedes MSAA: its history is single-sample and WebGPU can't load
+    // it back into a multisampled attachment.
     const useTAA = !!postProcessing?.taa;
 
     // WebGPU only guarantees 1 and 4; anything else fails texture creation and
@@ -347,18 +292,13 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       );
     }
 
-    // Ordered by `SCENE_OUTPUT_MEMBERS`, not by which effect asked for what: the
-    // shaders number their `@location`s from that list, and a location selects
-    // the attachment at the same index. Ordering by the asking effect instead
-    // puts each buffer's contents in the next buffer along as soon as two
-    // effects contribute — silently, wherever the formats happen to be
-    // component-compatible.
+    // Ordered by `SCENE_OUTPUT_MEMBERS`: shaders number `@location`s from it,
+    // and a location selects the attachment at the same index.
     const sceneOutputs = SCENE_OUTPUT_MEMBERS.map(({ name }) => name);
     const colorOutputs = [
       "color",
       ...sceneOutputs.filter((name) => outputs.has(name)),
-      // Whatever the "outputs" stage added: a renderer from outside numbers its
-      // own locations, and an unknown name has no slot here to claim.
+      // Added at the "outputs" stage: an external renderer numbers its own.
       ...outputs.difference(new Set(["color", "depth", ...sceneOutputs])),
     ];
 
@@ -385,10 +325,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       }
     }
 
-    // WebGPU has no depth resolve — GPURenderPassDepthStencilAttachment has no
-    // resolveTarget — so under MSAA the depth buffer stays multisampled and is
-    // what gets handed back. Anything wanting single-sample depth needs an
-    // explicit resolve pass of its own.
+    // WebGPU has no depth resolve target: under MSAA this stays multisampled.
     let depthTexture: ResourceHandle | undefined;
     if (outputs.has("depth")) {
       depthTexture = frameGraph.createTexture({
@@ -403,15 +340,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     frameGraph.blackboard.set(`renderTextures.${viewId}`, textures);
 
-    /**
-     * Resolved per pass, not captured once, so a pass injected mid-scene can
-     * republish an image and have the passes after it draw into that one.
-     *
-     * MSAA cannot: WebGPU has no way to load a single-sample image back into
-     * the multisampled attachment its resolve target came from. Reads still
-     * work — the resolve runs at the end of every pass declaring it — but a
-     * replacement has nowhere to go, so it is reported rather than dropped.
-     */
+    // Resolved per pass so a mid-scene republish is drawn into. Not under MSAA:
+    // a single-sample image can't be loaded back into the multisampled one.
     const colorTarget = (name: string): ColorAttachmentDeclaration => {
       const published = textures.get(name) ?? colorTextures[name]!;
       if (!msaa) return { texture: published };
@@ -430,18 +360,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       texture: depthTexture!,
     });
 
-    /**
-     * Republishes the depth buffer as something readers can bind.
-     *
-     * WebGPU has no depth resolve, so under MSAA the depth buffer stays
-     * multisampled and `textures.get("depth")` rightly refuses to hand it back
-     * — which is enough to make ambient occlusion, depth of field, fog and
-     * SMAA's depth edges all sit out. One fullscreen pass over the samples is
-     * what lets them run with MSAA on at all.
-     *
-     * Declared where depth is first complete, since an effect anchored at the
-     * pre-pass stage reads it there.
-     */
+    // Single-sample depth for readers under MSAA, declared where depth is first
+    // complete.
     const declareDepthResolve = () => {
       if (!msaa || !depthTexture || !this.depthResolve) return;
 
@@ -464,16 +384,12 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         },
       });
 
-      // A newer version under the same name: readers asking for "depth" get
-      // this one, and the multisampled original stays reachable for anything
-      // that explicitly accepts it.
+      // The multisampled original stays reachable for readers accepting it.
       textures.set("depth", resolved);
     };
 
     const layer = cameraEntity.layer;
 
-    // One per view, handed to every stage after "outputs" and, with `pass` and
-    // `compute` scoped to the effect, to every effect declared at one.
     const context: RenderViewContext = {
       ...frame,
       renderView: renderPassView,
@@ -487,25 +403,20 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         this.declareComputePass({ renderView: renderPassView }, options),
     };
 
-    /**
-     * A stage boundary. Every stage is an anchor, not just "postProcessing",
-     * which is what lets an effect declare its passes mid-frame and still read
-     * and publish through the same register as the rest.
-     *
-     * External callbacks run before the effects anchored there, so an effect
-     * sees what they published.
-     */
+    // Callbacks run before the effects anchored there, so effects see what they
+    // published.
     const effectsByStage = this.postProcessingEffectsByStage(cameraEntity);
 
-    const stage = (name: Exclude<keyof RenderPipelineStages, "outputs">) => {
+    const enterStage = (
+      name: Exclude<keyof RenderPipelineStages, "outputs">,
+    ) => {
       frameGraph.stage(name, context);
       this.renderPostProcessing(name, context, effectsByStage.get(name));
-      // Consumed, so whatever is left at the end named a stage this frame never
-      // opened.
+      // What is left at the end names a stage never entered.
       effectsByStage.delete(name);
     };
 
-    stage("lights");
+    enterStage("lights");
 
     // An entity without a layer belongs to every view; a camera with one sees
     // only those plus its own.
@@ -564,19 +475,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       reflectionProbe,
     };
 
-    /**
-     * One pass of scene geometry, differing only in what it draws and where.
-     *
-     * `outputs` is both the attachment list and what the renderers declare
-     * their fragment outputs from — the shaders number their `@location()`s
-     * from it, so the two can never be allowed to disagree.
-     *
-     * A renderer names the images it samples through `inputs` — the frame's
-     * ambient occlusion, the grabbed background — rather than the pipeline
-     * threading one parameter per texture down to it. Resolving them here is
-     * what makes the ask a real read edge; a name nothing published is simply
-     * absent from the map the renderer receives.
-     */
+    // `outputs` is both the attachment list and what shaders number their
+    // `@location`s from. Renderer `inputs` resolve here to become read edges.
     const scenePass = (
       name: string,
       passOptions: Omit<DrawMeshesOptions, "colorTextures" | "textures">,
@@ -627,14 +527,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       });
     };
 
-    // An effect anchored at "prePass" is asking for a pre-pass, not just for a
-    // place in the frame — ambient occlusion consumed as a lighting input only
-    // exists if the geometry it reads was drawn first.
-    //
-    // Temporal antialiasing is not one of them: it reads depth, which the main
-    // pass writes either way, and motion vectors, which the main pass writes
-    // because the background needs them too. A pre-pass is a cost/benefit call
-    // about overdraw, so it stays with `depthPrePass`.
+    // An effect at "prePass" needs geometry drawn first. TAA doesn't: the main
+    // pass writes depth and motion vectors either way.
     const usePrePass =
       (this.depthPrePass || effectsByStage.has("prePass")) && !!depthTexture;
 
@@ -669,10 +563,10 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
       declareDepthResolve();
 
-      stage("prePass");
+      enterStage("prePass");
     }
 
-    stage("opaque");
+    enterStage("opaque");
 
     scenePass("opaque", drawMeshOptions, {
       outputs: mainOutputs,
@@ -692,13 +586,13 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       (entity) => entity.material?.transmission,
     );
 
-    stage("transparent");
+    enterStage("transparent");
 
     if (hasTransparent) {
       scenePass("transparent", { ...drawMeshOptions, transparent: true });
     }
 
-    stage("transmission");
+    enterStage("transmission");
 
     if (hasTransmitted) {
       const mipLevelCount = 1 + Math.floor(Math.log2(Math.max(width, height)));
@@ -794,18 +688,18 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     //   });
     //   textures.set("color", inverseToneMapped);
     // }
-    stage("postProcessing");
+    enterStage("postProcessing");
 
-    stage("blit");
+    enterStage("blit");
 
-    // Silent otherwise: "prePass" stays closed when the view has no depth to
-    // write, and "outputs" is raised before the register exists.
+    // Only "prePass" can be skipped. "outputs" is entered before the register
+    // exists.
     for (const [name, effects] of effectsByStage) {
       const effectNames = effects
         .map((effect) => `"${effect.name}"`)
         .join(", ");
       textures.report(
-        `${effectNames} declared at the "${name}" stage, which this frame never opened, so nothing was drawn for them.`,
+        `${effectNames} declared at the "${name}" stage, which this frame never entered, so nothing was drawn for them.`,
       );
     }
 
@@ -814,12 +708,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     if (renderView.camera.blit !== false) {
       // Pointing the presented image at an intermediate leaves everything that
       // only fed the original output unreferenced, so the graph culls it.
-      //
-      // The picker takes any name on the register, so what comes back has to be
-      // checked rather than assumed: the blit samples `texture_2d<f32>` with a
-      // filtering sampler, and "depth" is a name a caller will reach for first.
-      // Reporting and falling back to the frame's image beats failing
-      // validation somewhere further down.
+      // `debugRender` can name anything, "depth" included: report and fall
+      // back rather than fail validation.
       const presented =
         (this.debugRender &&
           textures.require(this.debugRender, { filterableFloat: true })) ||
@@ -850,16 +740,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       });
     }
 
-    // What each name holds at the end of the frame, not what the main pass
-    // wrote into it: an output a later pass republished — the temporally
-    // resolved emissive buffer — is the version every reader inside the frame
-    // saw, and handing the caller the superseded one under the same name would
-    // be a different image.
-    //
-    // "depth" is the case that has no choice: it is an advertised output, so
-    // under MSAA what comes back has to be the resolve rather than the
-    // multisampled buffer nothing can bind. The cost is that the resolve is
-    // never culled while MSAA is on.
+    // Latest version of each name, as readers in the frame saw it. Keeps the
+    // depth resolve from being culled under MSAA.
     const outputTextures: Record<string, ResourceHandle> = {
       ...mapValues(
         colorTextures,

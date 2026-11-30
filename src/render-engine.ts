@@ -20,9 +20,8 @@ import type {
 import type { ResourceHandle } from "./frame-graph/index.js";
 
 /**
- * Every stage a frame opens, in order: `bakes` once per frame before any view,
- * then the render pipeline's once per view. See `RENDER_PIPELINE_STAGES` for
- * the one that opens only when the frame needs it.
+ * Every stage a frame enters, in order: `bakes` once per frame, then
+ * `RENDER_PIPELINE_STAGES` per view.
  */
 export const RENDER_ENGINE_STAGES = [
   "bakes",

@@ -125,27 +125,23 @@ Extensibility is four distinct mechanisms, deliberately not one:
   since `addPass` is. The hook gets `(declaration, context)`.
 - `stage(name, context)` — the boundaries no single pass marks (a phase that
   exists whether or not the pass before it was declared), and what sets the
-  context. Each stage opens just before the work it names, and its context
-  stays in effect until the next one opens: `afterPass` hooks and `overridePass`
-  transforms receive the context of the stage their pass is declared in
-  (`undefined` before the first). The graph only passes it through, so it is
-  typed as the union of the stage contexts; a hook narrows it. The render
-  engine opens `bakes` once per frame, before any camera: a view-independent
+  context. Each stage is entered just before the work it names, and its
+  context stays in effect until the next one is entered: `afterPass` hooks and
+  `overridePass` transforms receive the context of the stage their pass is
+  declared in (`undefined` before the first). The graph only passes it
+  through, so it is typed as the union of the stage contexts; a hook narrows
+  it. The render
+  engine enters `bakes` once per frame, before any camera: a view-independent
   bake declares its passes there, clears its dirty flag in `execute`, and sets
-  `declared` on the context so the frame flushes it. The pipeline opens, per
+  `declared` on the context so the frame flushes it. The pipeline enters, per
   camera and in order: `outputs` (before anything is allocated, to add to the
   main pass' outputs), `lights`, `prePass`, `opaque`, `transparent`,
   `transmission`, `postProcessing`, then `postProcessing.<effect>` before each
-  effect anchored there (`taa` … `final`), then `blit`. A stage marks a point
-  in the frame, not the work after it, so it opens whether or not that work
-  happens: `transparent` and `transmission` without such geometry, `blit` when
-  the camera doesn't blit, and the per-effect stages with their effect
-  disabled, so a custom effect can take the slot of a built-in one switched
-  off. `prePass` is the one exception: it marks depth complete before shading,
-  which only a pre-pass produces, so it opens only when something asked for one
-  — an effect anchored at a stage the frame never opened is reported rather
-  than silently dropped. The per-effect stages are per chain slot, never per
-  sub-pass, which would only shadow the pass list. The ordered list is exported as `RENDER_ENGINE_STAGES`, and
+  effect anchored there (`taa` … `final`), then `blit`. Each is entered
+  whether or not the work after it happens, so a custom effect can take a
+  disabled built-in's slot. Except `prePass`, entered only with a pre-pass; an
+  effect anchored there without one is reported. The ordered list is exported
+  as `RENDER_ENGINE_STAGES`, and
   `FrameGraph<Stages>` checks names and contexts against `RenderEngineStages`.
   Contexts share `FrameContext` (`ctx`, `frameGraph`, `time`, `frameIndex`,
   `samplers`): `BakesContext` adds `declared`, `OutputsContext` the output name
@@ -156,10 +152,9 @@ Extensibility is four distinct mechanisms, deliberately not one:
 - `blackboard` — values shared between decoupled modules.
 - `overridePass(name, transform)` — replace, wrap or drop a pass by name. The
   transform gets `(declaration, context)` and returns a declaration or `null`.
-  `addPass` returns `false` for a dropped pass, and a post-processing pass
-  then publishes nothing, so `"color"` carries on from what was there before.
-  That is how a custom effect replaces a `required` one (`combine`, `final`):
-  declare at its `postProcessing.<effect>` stage, drop `<effect>.main.<viewId>`.
+  A dropped post-processing pass publishes nothing, so a `required` effect
+  (`combine`, `final`) is replaced by declaring at its stage and dropping
+  `<effect>.main.<viewId>`.
 
 Registrations (`on`, `afterPass`, `overridePass`) persist across frames;
 `setup` clears only the blackboard. Whether a camera draws to the canvas is

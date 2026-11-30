@@ -285,7 +285,6 @@ const state = createGraphState();
   }
   check("duplicate pass names throw", duplicate, true);
 
-  // What a caller publishing a pass' outputs relies on to leave them alone.
   resetGraphState(state);
   const api3 = createSetup(state, new Map([["Dropped", () => null]]));
   check(

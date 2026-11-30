@@ -44,13 +44,11 @@ const DECLARE_HINT = "Declare resources and passes inside frameGraph.setup().";
  *
  * Nothing is private: the phase guards, not visibility, protect the invariants.
  *
- * `Stages` maps each stage name to the context its callbacks receive. The graph
- * never reads either: whoever opens the stages supplies the map, so `on()` and
- * `stage()` are checked against it without the graph learning any names.
+ * `Stages` maps each stage name to its callback context, supplied by whoever
+ * enters the stages.
  */
 export class FrameGraph<
-  // `any` by default: a graph used without a stage map accepts any name and
-  // context, as `StageCallback` does.
+  // Without a stage map, any name and context, as for `StageCallback`.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Stages extends Record<string, unknown> = Record<string, any>,
 > {
@@ -204,8 +202,7 @@ export class FrameGraph<
   }
 
   /**
-   * Declare a pass. False when an override dropped it, so a caller publishing
-   * its outputs knows nothing will write them.
+   * Declare a pass. False when an override dropped it.
    */
   addPass(declaration: PassDeclaration): boolean {
     const { state } = this;
@@ -318,12 +315,8 @@ export class FrameGraph<
    * Run everything registered at this injection point, in registration order,
    * handing each callback the context the caller publishes for this stage.
    *
-   * The context is how a callback learns what exists at this point in the frame
-   * and how it hands something back — the graph passes it through untouched, so
-   * the vocabulary stays with the caller rather than becoming graph API. See
-   * `RenderViewContext`, the context the render pipeline publishes: a callback
-   * reads the frame's images by name from its `textures` and publishes its own
-   * the same way, which is what splices its passes into the frame.
+   * The graph passes the context through untouched, so its vocabulary stays
+   * with the caller. See `RenderViewContext`.
    *
    * Callbacks are sync: declaration runs inside the caller's frame segment, and
    * yielding past a browser present destroys the swapchain texture it acquired,
@@ -333,8 +326,7 @@ export class FrameGraph<
   stage<K extends keyof Stages & string>(name: K, context: Stages[K]): void {
     requirePhase(this.state, "declaring", `stage("${name}")`, DECLARE_HINT);
 
-    // In effect until the next stage opens, for the pass hooks and overrides
-    // firing in between.
+    // For the pass hooks and overrides until the next stage is entered.
     this.state.stageContext = context;
 
     const callbacks = this.stages.get(name);
@@ -358,10 +350,7 @@ export class FrameGraph<
    *
    * Every pass is an injection point this way, so positioning work relative to
    * one costs the caller nothing: no `stage()` to add. Named stages are for the
-   * boundaries no single pass marks — a phase that exists whether or not the
-   * pass before it was declared, such as the slot of an effect that is switched
-   * off — and they set the context every hook receives until the next one. A
-   * stage per pass would only shadow the pass list.
+   * boundaries no single pass marks, and set the context hooks receive.
    *
    * The hook runs after the pass and its edges are recorded, and after any
    * override, so a dropped pass fires nothing and a renamed one fires under its
@@ -378,8 +367,7 @@ export class FrameGraph<
 
   /**
    * Register a {@link PassOverride} for a pass name; null clears it. Persists
-   * across frames, like `on` and `afterPass`: `setup` clears the blackboard,
-   * not the overrides.
+   * across frames.
    */
   overridePass<Context extends Stages[keyof Stages] | undefined>(
     name: string,

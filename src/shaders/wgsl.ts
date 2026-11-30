@@ -290,8 +290,9 @@ export function vertexPreviousWorld({
     offset: previousInstancedOffset ? "input.previousOffset" : "input.offset",
   };
   // No previous normal: reuse this frame's offset.
+  const previousDisplacement = displacement ? " + displacement" : "";
   const local = previousPosition
-    ? `vec4f(input.previousPosition${displacement ? " + displacement" : ""}, 1.0)`
+    ? `vec4f(input.previousPosition${previousDisplacement}, 1.0)`
     : "position";
 
   if (!useSkin) {

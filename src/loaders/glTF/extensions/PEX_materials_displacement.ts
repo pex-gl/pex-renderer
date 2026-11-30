@@ -9,13 +9,12 @@ type Displacement = Pick<
   "displacementTexture" | "displacementScale" | "displacementMidlevel"
 >;
 
-interface PEX_materials_displacement {
+interface PexMaterialsDisplacementExtension {
   displacementTexture: GLTF.TextureInfo;
   displacementScale?: number;
   displacementMidlevel?: number;
 }
 
-/** See PEX_materials_displacement.md */
 export function resolveDisplacement(
   material: GLTF.Material,
   gltf: ResolvedGltf,
@@ -23,7 +22,7 @@ export function resolveDisplacement(
   samplerCache: Map<number, GPUSampler>,
 ): Displacement | null {
   const ext = material.extensions?.PEX_materials_displacement as
-    PEX_materials_displacement | undefined;
+    PexMaterialsDisplacementExtension | undefined;
   if (!ext) return null;
 
   return {
