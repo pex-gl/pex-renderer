@@ -170,14 +170,14 @@
 <li><a href="" aria-current="page">DEPTH_PASS_MATERIAL_FIELDS</a></li></ul>
 <h1>Variable DEPTH_PASS_MATERIAL_FIELDS<code class="tsd-tag">Const</code></h1></div>
 <div class="tsd-signature"><span class="tsd-kind-variable">DEPTH_PASS_MATERIAL_FIELDS</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <a href="../interfaces/systems_renderer_base.FeatureField.html" class="tsd-signature-type tsd-kind-interface">FeatureField</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol"> = ...</span></div>
-<div class="tsd-comment tsd-typography"><p>Material state the alpha test needs, and nothing else. It mirrors every term
-the main pass folds into <code>data.opacity</code> — base color alpha, its texture,
-KHR_materials_alpha's separate map, vertex/instance color — because the two
-have to agree exactly: a fragment kept here and discarded there leaves depth
-in front of nothing to shade.</p>
+<div class="tsd-comment tsd-typography"><p>Material state the alpha test and displacement need, and nothing else. The
+alpha test mirrors every term the main pass folds into <code>data.opacity</code> — base
+color alpha, its texture, KHR_materials_alpha's separate map, vertex/instance
+color — because the two have to agree exactly: a fragment kept here and
+discarded there leaves depth in front of nothing to shade.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/shaders/depth-pass.ts#L89">pex-renderer/src/shaders/depth-pass.ts:89</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/shaders/depth-pass.ts#L99">shaders/depth-pass.ts:99</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

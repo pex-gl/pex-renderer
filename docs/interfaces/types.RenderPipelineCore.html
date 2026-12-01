@@ -171,7 +171,7 @@
 <h1>Interface RenderPipelineCore</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">RenderPipelineCore</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#blitpipeline">blitPipeline</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderPipeline</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#blitpremultipliedpipeline">blitPremultipliedPipeline</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderPipeline</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#colorformat">colorFormat</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">GPUTextureFormat</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#debug">debug</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#debugrender">debugRender</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#depthformat">depthFormat</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">GPUTextureFormat</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#depthprepass">depthPrePass</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#depthresolve">depthResolve</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#depthresolvepipelines">depthResolvePipelines</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Map</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">RenderPipeline</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#frameindex">frameIndex</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#fullscreen">fullscreen</a><span class="tsd-signature-symbol">:</span> <a href="fullscreen-geometry.FullscreenGeometry.html" class="tsd-signature-type tsd-kind-interface">FullscreenGeometry</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#grabpipeline">grabPipeline</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderPipeline</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#load">load</a><span class="tsd-signature-symbol">:</span> <a href="../types/types.SystemLoad.html" class="tsd-signature-type tsd-kind-type-alias">SystemLoad</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#outputformats">outputFormats</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Record</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">GPUTextureFormat</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#outputs">outputs</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Set</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#premultipliedalpha">premultipliedAlpha</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#reversibletonemap">reversibleToneMap</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#samplers">samplers</a><span class="tsd-signature-symbol">:</span> <a href="types.Samplers.html" class="tsd-signature-type tsd-kind-interface">Samplers</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#time">time</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#type">type</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#dispose-1">dispose</a><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">entities</span><span class="tsd-signature-symbol">:</span> <a href="types.Entity.html" class="tsd-signature-type tsd-kind-interface">Entity</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#drawfullscreen-1">drawFullscreen</a><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">command</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderCommand</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#drawmeshes-1">drawMeshes</a><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">:</span> <a href="types.DrawMeshesOptions.html" class="tsd-signature-type tsd-kind-interface">DrawMeshesOptions</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#getdepthresolvepipeline-1">getDepthResolvePipeline</a><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">sampleCount</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderPipeline</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#update-1">update</a><span class="tsd-signature-symbol">(</span><br/>        <span class="tsd-kind-parameter">entities</span><span class="tsd-signature-symbol">:</span> <a href="types.Entity.html" class="tsd-signature-type tsd-kind-interface">Entity</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>        <span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <a href="types.RenderPipelineUpdateOptions.html" class="tsd-signature-type tsd-kind-interface">RenderPipelineUpdateOptions</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Record</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <a href="frame-graph_types.ResourceHandle.html" class="tsd-signature-type tsd-kind-interface">ResourceHandle</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1985">pex-renderer/src/types.ts:1985</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L1993">types.ts:1993</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -215,112 +215,112 @@
 <h3 class="tsd-anchor-link" id="blitpipeline"><span>blit<wbr/>Pipeline</span><a href="#blitpipeline" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">blitPipeline</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderPipeline</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1999">pex-renderer/src/types.ts:1999</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2007">types.ts:2007</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="blitpremultipliedpipeline"><span>blit<wbr/>Premultiplied<wbr/>Pipeline</span><a href="#blitpremultipliedpipeline" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">blitPremultipliedPipeline</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderPipeline</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2000">pex-renderer/src/types.ts:2000</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2008">types.ts:2008</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="colorformat"><span>color<wbr/>Format</span><a href="#colorformat" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">colorFormat</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">GPUTextureFormat</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2007">pex-renderer/src/types.ts:2007</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2015">types.ts:2015</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="debug"><span>debug</span><a href="#debug" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">debug</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1990">pex-renderer/src/types.ts:1990</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L1998">types.ts:1998</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="debugrender"><span>debug<wbr/>Render</span><a href="#debugrender" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">debugRender</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1991">pex-renderer/src/types.ts:1991</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L1999">types.ts:1999</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="depthformat"><span>depth<wbr/>Format</span><a href="#depthformat" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">depthFormat</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">GPUTextureFormat</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2008">pex-renderer/src/types.ts:2008</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2016">types.ts:2016</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="depthprepass"><span>depth<wbr/>Pre<wbr/>Pass</span><a href="#depthprepass" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">depthPrePass</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>Draw depth (+ normal) before shading. See render-pipeline.ts.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1994">pex-renderer/src/types.ts:1994</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2002">types.ts:2002</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="depthresolve"><span>depth<wbr/>Resolve</span><a href="#depthresolve" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">depthResolve</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>Resolve the depth buffer under MSAA so effects can sample it.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2003">pex-renderer/src/types.ts:2003</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2011">types.ts:2011</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="depthresolvepipelines"><span>depth<wbr/>Resolve<wbr/>Pipelines</span><a href="#depthresolvepipelines" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">depthResolvePipelines</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Map</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">RenderPipeline</span><span class="tsd-signature-symbol">&gt;</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2004">pex-renderer/src/types.ts:2004</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2012">types.ts:2012</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="frameindex"><span>frame<wbr/>Index</span><a href="#frameindex" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">frameIndex</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Frames rendered, from the engine. Indexes every per-frame sequence.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1989">pex-renderer/src/types.ts:1989</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L1997">types.ts:1997</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="fullscreen"><span>fullscreen</span><a href="#fullscreen" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">fullscreen</span><span class="tsd-signature-symbol">:</span> <a href="fullscreen-geometry.FullscreenGeometry.html" class="tsd-signature-type tsd-kind-interface">FullscreenGeometry</a></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1997">pex-renderer/src/types.ts:1997</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2005">types.ts:2005</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="grabpipeline"><span>grab<wbr/>Pipeline</span><a href="#grabpipeline" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">grabPipeline</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">RenderPipeline</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2001">pex-renderer/src/types.ts:2001</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2009">types.ts:2009</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="load"><span>load</span><a href="#load" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">load</span><span class="tsd-signature-symbol">:</span> <a href="../types/types.SystemLoad.html" class="tsd-signature-type tsd-kind-type-alias">SystemLoad</a></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2018">pex-renderer/src/types.ts:2018</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2026">types.ts:2026</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="outputformats"><span>output<wbr/>Formats</span><a href="#outputformats" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">outputFormats</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Record</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">GPUTextureFormat</span><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>Per-output format overrides, for outputs that do not hold colour.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2010">pex-renderer/src/types.ts:2010</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2018">types.ts:2018</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="outputs"><span>outputs</span><a href="#outputs" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">outputs</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Set</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2006">pex-renderer/src/types.ts:2006</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2014">types.ts:2014</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="premultipliedalpha"><span>premultiplied<wbr/>Alpha</span><a href="#premultipliedalpha" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">premultipliedAlpha</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>Set when the canvas is configured <code>alphaMode: &quot;premultiplied&quot;</code>.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1996">pex-renderer/src/types.ts:1996</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2004">types.ts:2004</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="reversibletonemap"><span>reversible<wbr/>Tone<wbr/>Map</span><a href="#reversibletonemap" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">reversibleToneMap</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1992">pex-renderer/src/types.ts:1992</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2000">types.ts:2000</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="samplers"><span>samplers</span><a href="#samplers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">samplers</span><span class="tsd-signature-symbol">:</span> <a href="types.Samplers.html" class="tsd-signature-type tsd-kind-interface">Samplers</a></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1998">pex-renderer/src/types.ts:1998</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2006">types.ts:2006</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="time"><span>time</span><a href="#time" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">time</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1987">pex-renderer/src/types.ts:1987</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L1995">types.ts:1995</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="type"><span>type</span><a href="#type" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">type</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L1986">pex-renderer/src/types.ts:1986</a></li></ul></aside></section></section></details>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L1994">types.ts:1994</a></li></ul></aside></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -336,7 +336,7 @@
 <li><span><span class="tsd-kind-parameter">entities</span>: <a href="types.Entity.html" class="tsd-signature-type tsd-kind-interface">Entity</a><span class="tsd-signature-symbol">[]</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2019">pex-renderer/src/types.ts:2019</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2027">types.ts:2027</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="drawfullscreen"><span>draw<wbr/>Fullscreen</span><a href="#drawfullscreen" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -349,7 +349,7 @@
 <li><span><span class="tsd-kind-parameter">command</span>: <span class="tsd-signature-type">RenderCommand</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2013">pex-renderer/src/types.ts:2013</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2021">types.ts:2021</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="drawmeshes"><span>draw<wbr/>Meshes</span><a href="#drawmeshes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -362,7 +362,7 @@
 <li><span><span class="tsd-kind-parameter">options</span>: <a href="types.DrawMeshesOptions.html" class="tsd-signature-type tsd-kind-interface">DrawMeshesOptions</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2012">pex-renderer/src/types.ts:2012</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2020">types.ts:2020</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getdepthresolvepipeline"><span>get<wbr/>Depth<wbr/>Resolve<wbr/>Pipeline</span><a href="#getdepthresolvepipeline" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -375,7 +375,7 @@
 <li><span><span class="tsd-kind-parameter">sampleCount</span>: <span class="tsd-signature-type">number</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">RenderPipeline</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2005">pex-renderer/src/types.ts:2005</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2013">types.ts:2013</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="update"><span>update</span><a href="#update" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -389,7 +389,7 @@
 <li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">options</span>: <a href="types.RenderPipelineUpdateOptions.html" class="tsd-signature-type tsd-kind-interface">RenderPipelineUpdateOptions</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Record</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <a href="frame-graph_types.ResourceHandle.html" class="tsd-signature-type tsd-kind-interface">ResourceHandle</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/types.ts#L2014">pex-renderer/src/types.ts:2014</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/types.ts#L2022">types.ts:2022</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

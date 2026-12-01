@@ -190,7 +190,8 @@ bunching. Because frag_depth is written explicitly, rasterizer depth bias no
 longer applies — bias is done in the light shader's compare instead.</p>
 <p>USE_ALPHA_CUTOFF adds the fragment stage's other job: recompute opacity the
 way the main pass does and discard below the cutoff. It composes with either
-variant above, and is the only reason this pass binds material state at all.</p>
+variant above.</p>
+<p>USE_DISPLACEMENT_TEXTURE moves the vertex as the main pass does.</p>
 <p>USE_ALPHA_TO_COVERAGE resolves that cutout as a coverage mask instead, for a
 multisampled pre-pass. It needs the normal output: the mask comes from the
 alpha at location 0, which a depth-only pass has no target for.</p>
@@ -202,7 +203,7 @@ alpha at location 0, which a depth-only pass has no target for.</p>
 <li><span><span class="tsd-kind-parameter">options</span>: <a href="../interfaces/types.PipelineShaderOptions.html" class="tsd-signature-type tsd-kind-interface">PipelineShaderOptions</a><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">string</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/5d78f9d100df7ee7c1a792936cdd0ff573dd6caf/src/shaders/depth-pass.ts#L142">pex-renderer/src/shaders/depth-pass.ts:142</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/pex-gl/pex-renderer/blob/052023f1fe135ed5e33930b494581831c1303a4c/src/shaders/depth-pass.ts#L161">shaders/depth-pass.ts:161</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

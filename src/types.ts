@@ -2142,9 +2142,7 @@ export interface FrameContext {
   ctx: GpuContext;
   frameGraph: FrameGraph<RenderEngineStages>;
   time: number;
-  /**
-   * Frames rendered. Indexes temporal sequences and detects a gap.
-   */
+  /** Frames rendered. Indexes temporal sequences and detects a gap. */
   frameIndex: number;
   samplers: Samplers;
 }
@@ -2173,9 +2171,9 @@ export interface OutputsContext extends FrameContext {
   outputs: Set<string>;
 }
 /**
- * Context of every per-view stage after `outputs`, and of each built-in
- * effect. Inside an effect, `pass` and `compute` prefix names with its own:
- * `"main"` publishes `"dof.main"`.
+ * Context of every per-view stage after `outputs`, and of each built-in effect.
+ * Inside an effect, `pass` and `compute` prefix names with its own: `"main"`
+ * publishes `"dof.main"`.
  */
 export interface RenderViewContext extends FrameContext {
   renderView: CameraRenderView;
@@ -2189,9 +2187,7 @@ export interface RenderViewContext extends FrameContext {
    * read.
    */
   pass: (options: FullscreenPassOptions) => ResourceHandle;
-  /**
-   * Declare one compute dispatch.
-   */
+  /** Declare one compute dispatch. */
   compute: (options: ComputePassOptions) => void;
 }
 /** Each render pipeline stage, with the context its callbacks receive. */

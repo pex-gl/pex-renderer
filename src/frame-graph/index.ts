@@ -201,9 +201,7 @@ export class FrameGraph<
     return handle;
   }
 
-  /**
-   * Declare a pass. False when an override dropped it.
-   */
+  /** Declare a pass. False when an override dropped it. */
   addPass(declaration: PassDeclaration): boolean {
     const { state } = this;
     requirePhase(

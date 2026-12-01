@@ -809,8 +809,8 @@ export default ({
    * Defines and material uniforms for one depth-pass draw.
    *
    * Position-affecting features always; everything else only when the material
-   * alpha tests or displaces. `texCoords` mirrors what the main pass resolved so
-   * both sample the same UV set.
+   * alpha tests or displaces. `texCoords` mirrors what the main pass resolved
+   * so both sample the same UV set.
    */
   getDepthPassMaterial(entity: Entity): DepthPassMaterial {
     const { attributes } = entity._geometry!;

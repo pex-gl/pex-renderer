@@ -40,8 +40,8 @@ const BLIT_PREMULTIPLIED_WGSL = blitShader(
 const GRAB_PASS_WGSL = grabPassShader();
 
 /**
- * The stages the pipeline enters per view, in order. Each is entered whether
- * or not the work after it happens, except `prePass`: depth complete before
+ * The stages the pipeline enters per view, in order. Each is entered whether or
+ * not the work after it happens, except `prePass`: depth complete before
  * shading only exists with a pre-pass.
  */
 export const RENDER_PIPELINE_STAGES = [

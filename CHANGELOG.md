@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+# [6.0.0-alpha.7](https://github.com/pex-gl/pex-renderer/compare/v6.0.0-alpha.6...v6.0.0-alpha.7) (2026-12-01)
+
+### Features
+
+* add per-effect stages, stage contexts and camera.blit ([cddd55a](https://github.com/pex-gl/pex-renderer/commit/cddd55a1cabdbd47b761d2a7c70bc547e050fab7))
+* add PEX_materials_displacement glTF extension ([9212e19](https://github.com/pex-gl/pex-renderer/commit/9212e1920a87aa25337529bbdd272b357fcfb544))
+* add standard material displacement ([2dc9c29](https://github.com/pex-gl/pex-renderer/commit/2dc9c29368159dd4f20df153b9d0ebfd3d4b344d))
+* preserve chain-ed pass texture format ([503485c](https://github.com/pex-gl/pex-renderer/commit/503485c74bf3d7d4ba706a793bbdba8bc9c99408))
+
+### BREAKING CHANGES
+
+* the `present` stage is renamed `blit`. Stage callbacks receive a context instead of `RenderTextures`; the register is now `context.textures`. `drawToScreen` is removed in favour of `camera.blit`. `declareFullscreenPass` is replaced by `context.pass()`. `PostProcessingContext` is replaced by `RenderViewContext`, which no longer has `cameraEntity`, `viewport` or `createTexture`. `BakesStage` is now `BakesContext`. Shaders bind `uPass` instead of `uPostProcessing`.
+
 # [6.0.0-alpha.6](https://github.com/pex-gl/pex-renderer/compare/v6.0.0-alpha.5...v6.0.0-alpha.6) (2026-11-13)
 
 ### Features
