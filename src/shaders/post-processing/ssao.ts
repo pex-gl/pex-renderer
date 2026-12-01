@@ -224,7 +224,7 @@ ${fullscreenVertex()}
 
 // Fragment includes
 ${SHADERS.depthRead}
-${SHADERS.blur}
+${SHADERS.blurBilateral}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
