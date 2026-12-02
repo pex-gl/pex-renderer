@@ -388,7 +388,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       textures.set("depth", resolved);
     };
 
-    const layer = cameraEntity.layer;
+    const layer = cameraEntity._layer;
 
     const context: RenderViewContext = {
       ...frame,
@@ -422,8 +422,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // only those plus its own.
     const entitiesInView = entities.filter(
       layer
-        ? (entity) => !entity.layer || entity.layer === layer
-        : (entity) => !entity.layer,
+        ? (entity) => !entity._layer || entity._layer === layer
+        : (entity) => !entity._layer,
     );
 
     // Declared once per frame and shared by every camera looking at the same

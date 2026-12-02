@@ -216,9 +216,10 @@ export default ({
             viewport,
           };
 
-          const entitiesForCamera = cameraEntity.layer
+          const entitiesForCamera = cameraEntity._layer
             ? entities.filter(
-                (entity) => !entity.layer || entity.layer == cameraEntity.layer,
+                (entity) =>
+                  !entity._layer || entity._layer == cameraEntity._layer,
               )
             : entities;
 

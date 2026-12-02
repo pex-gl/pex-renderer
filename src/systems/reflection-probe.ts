@@ -532,7 +532,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         this.updatePrebakedReflectionProbeEntity(entity);
       } else {
         const skyboxEntity = skyboxEntities.find(
-          (s) => !entity.layer || entity.layer == s.layer,
+          (s) => !entity._layer || entity._layer == s._layer,
         );
         if (!skyboxEntity) continue;
 

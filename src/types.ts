@@ -146,6 +146,8 @@ export interface Entity {
   vertexHelper?: VertexHelperComponentOptions | VertexHelperComponentOptions[];
   /** Layer name used to filter entities per render view. */
   layer?: string | undefined;
+  /** `layer`, or the closest ancestor's, added by the layer system. */
+  _layer?: string | undefined;
   /** Cached transform state, added by the transform system. */
   _transform?: TransformCache;
   /** Cached geometry GPU resources, added by the geometry system. */
