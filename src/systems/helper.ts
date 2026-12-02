@@ -172,6 +172,54 @@ const getPyramidEdgePositions = ({
   [-sx, -sy, sz],
 ];
 
+// Splits each segment into dash/gap pairs, ending on a gap.
+const getDashedPositions = (positions: Vec3[], dashes: number) => {
+  const dashed: Vec3[] = [];
+  const parts = dashes * 2;
+
+  for (let i = 0; i < positions.length; i += 2) {
+    const a = positions[i]!;
+    const b = positions[i + 1]!;
+
+    for (let j = 0; j < parts; j += 2) {
+      dashed.push(
+        vec3.lerp([...a], b, j / parts),
+        vec3.lerp([...a], b, (j + 1) / parts),
+      );
+    }
+  }
+
+  return dashed;
+};
+
+// Model matrix without its scale, for extents already in world units: a light
+// range (as in the falloff), or a size taken from the scale itself.
+const UNSCALED_MATRIX = mat4.create();
+const getUnscaledMatrix = (modelMatrix?: Mat4) => {
+  if (!modelMatrix) return modelMatrix;
+
+  // Each basis vector's length is that axis' scale.
+  for (let i = 0; i < 3; i++) {
+    const scale = Math.hypot(
+      modelMatrix[i * 4]!,
+      modelMatrix[i * 4 + 1]!,
+      modelMatrix[i * 4 + 2]!,
+    );
+    TEMP_VEC3[i] = scale ? 1 / scale : 1;
+  }
+
+  return mat4.scale(mat4.set(UNSCALED_MATRIX, modelMatrix), TEMP_VEC3);
+};
+
+// Infinity or 0, as in the light system: there is no extent to draw, so the
+// helper falls back to a dashed unit gizmo sized by the transform scale.
+const isRangeBounded = (range?: number) => Number.isFinite(range) && range! > 0;
+
+const getLightRangeMatrix = (range?: number, modelMatrix?: Mat4) =>
+  isRangeBounded(range) ? getUnscaledMatrix(modelMatrix) : modelMatrix;
+
+const UNBOUNDED_DASHES = 4;
+
 // Lights
 const getDirectionalLight = ({ transform }: Entity) => {
   const size = vec3.length(transform!.scale!);
@@ -189,51 +237,51 @@ const getDirectionalLight = ({ transform }: Entity) => {
   );
 };
 
-// A gizmo has to be drawable, and an infinite range has no extent to draw.
-const HELPER_RANGE = 10;
-const helperRange = (range?: number) =>
-  Number.isFinite(range) ? range! : HELPER_RANGE;
-
 const getPointLight = (pointLight: PointLightComponentOptions) => {
-  const radius = helperRange(pointLight.range) / 2;
+  const bounded = isRangeBounded(pointLight.range);
+  const radius = bounded ? pointLight.range! : 1;
   const prismRadius = radius * 0.1;
 
+  // prettier-ignore
+  const rays: Vec3[] = [
+    [prismRadius, 0, 0], [radius, 0, 0],
+    [-prismRadius, 0, 0], [-radius, 0, 0],
+    [0, prismRadius, 0], [0, radius, 0],
+    [0, -prismRadius, 0], [0, -radius, 0],
+    [0, 0, prismRadius], [0, 0, radius],
+    [0, 0, -prismRadius], [0, 0, -radius],
+  ];
+
   return getPrismPositions({ radius: prismRadius }).concat(
-    // prettier-ignore
-    [
-      [prismRadius, 0, 0], [radius, 0, 0],
-      [-prismRadius, 0, 0], [-radius, 0, 0],
-      [0, prismRadius, 0], [0, radius, 0],
-      [0, -prismRadius, 0], [0, -radius, 0],
-      [0, 0, prismRadius], [0, 0, radius],
-      [0, 0, -prismRadius], [0, 0, -radius],
-    ],
+    bounded ? rays : getDashedPositions(rays, UNBOUNDED_DASHES),
   );
 };
 
 const spotLightCircleOptions = { steps: 32, axis: [0, 1] };
 
 const getSpotLight = (spotLight: SpotLightComponentOptions) => {
-  const distance = helperRange(spotLight.range);
+  const bounded = isRangeBounded(spotLight.range);
+  const distance = bounded ? spotLight.range! : 1;
   const radius = distance * Math.tan(spotLight.outerConeAngle!);
   const innerRadius = distance * Math.tan(spotLight.innerConeAngle!);
 
-  return getPyramidEdgePositions({
+  const edges = getPyramidEdgePositions({
     sx: radius * Math.sin(Math.PI / 4),
     sz: distance,
-  })
-    .concat(
-      pointsToLine(
-        getCirclePoints({
-          radius,
-          center: [0, 0, distance],
-          ...spotLightCircleOptions,
-        }),
-        true,
-      ),
-    )
-    .concat(
-      pointsToLine(
+  });
+  const circles = pointsToLine(
+    getCirclePoints({
+      radius,
+      center: [0, 0, distance],
+      ...spotLightCircleOptions,
+    }),
+    true,
+  );
+
+  // A zero inner cone would collapse into a dot at the cone's centre.
+  if (innerRadius > 0) {
+    circles.push(
+      ...pointsToLine(
         getCirclePoints({
           radius: innerRadius,
           center: [0, 0, distance],
@@ -242,16 +290,25 @@ const getSpotLight = (spotLight: SpotLightComponentOptions) => {
         true,
       ),
     );
+  }
+
+  if (bounded) return edges.concat(circles);
+
+  // One dash per circle step keeps the circles evenly dashed.
+  return getDashedPositions(edges, UNBOUNDED_DASHES).concat(
+    getDashedPositions(circles, 1),
+  );
 };
 
 const areaLightCircleOptions = { axis: [0, 1], radius: 0.5 };
 
-const getAreaLight = ({ areaLight, transform }: Entity) => {
-  const size = vec3.length(transform!.scale!);
+// The model matrix sizes the area, so the depth stays one unit along the
+// light's z axis and scales once, by scale z.
+const getAreaLight = ({ areaLight }: Entity) => {
   if (areaLight!.disk) {
     const steps = 16;
     const circlePoints = getCirclePoints({ ...areaLightCircleOptions, steps });
-    const z = [0, 0, size];
+    const z = [0, 0, 1];
 
     return pointsToLine(circlePoints, true)
       .concat(circlePoints.flatMap((p) => [[...p], vec3.add([...p], z)]))
@@ -263,7 +320,7 @@ const getAreaLight = ({ areaLight, transform }: Entity) => {
         ],
       );
   }
-  return getQuadPositions({ size });
+  return getQuadPositions({ size: 1 });
 };
 
 // Cameras
@@ -738,7 +795,7 @@ export default () => ({
             getDirectionalLight(entity),
             entity.directionalLight.color,
             lineWidth,
-            modelMatrix,
+            getUnscaledMatrix(modelMatrix),
           );
         }
         if (entity.pointLight) {
@@ -747,7 +804,7 @@ export default () => ({
             getPointLight(entity.pointLight),
             entity.pointLight.color,
             lineWidth,
-            modelMatrix,
+            getLightRangeMatrix(entity.pointLight.range, modelMatrix),
           );
         }
         if (entity.spotLight) {
@@ -756,7 +813,7 @@ export default () => ({
             getSpotLight(entity.spotLight),
             entity.spotLight.color,
             lineWidth,
-            modelMatrix,
+            getLightRangeMatrix(entity.spotLight.range, modelMatrix),
           );
         }
         if (entity.areaLight) {
