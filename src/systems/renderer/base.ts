@@ -1,4 +1,4 @@
-import { isGpuBuffer, isGpuTexture, pipelineFailed } from "pex-gpu";
+import { isGpuBuffer, isGpuTexture, hasPipelineFailed } from "pex-gpu";
 import { mat2x3, mat3, mat4 } from "pex-math";
 
 import {
@@ -638,7 +638,7 @@ export default ({ ctx }: Pick<SystemOptions, "ctx">): BaseRendererSystem => ({
     if (
       this.getErrorShader &&
       !ERROR_PIPELINES.has(pipeline) &&
-      pipelineFailed(ctx, pipeline)
+      hasPipelineFailed(ctx, pipeline)
     ) {
       pipeline = {
         shader: this.getErrorShader(

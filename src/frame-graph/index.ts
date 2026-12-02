@@ -1,5 +1,5 @@
 import { beginFrame, endFrame } from "pex-gpu";
-import { commandsState, frameState } from "pex-gpu/internals";
+import { getCommandsState, getFrameState } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
 import { createGraphState, requirePhase, resetGraphState } from "./state.js";
@@ -422,7 +422,7 @@ export class FrameGraph<
 
     // Before the frame's submit, and never awaited: the read depends on that
     // submit, so awaiting it here would stall what it is waiting for.
-    if (timing) this.profiler.end(frameState(this.ctx).encoder);
+    if (timing) this.profiler.end(getFrameState(this.ctx).encoder);
 
     this.state.phase = "idle";
   }
@@ -434,7 +434,7 @@ export class FrameGraph<
 
     // A caller already inside a segment keeps ownership of it, so anything it
     // draws afterwards shares this command buffer.
-    const ownsSegment = !commandsState(this.ctx).frame;
+    const ownsSegment = !getCommandsState(this.ctx).frame;
     if (ownsSegment) beginFrame(this.ctx);
     try {
       this.execute();

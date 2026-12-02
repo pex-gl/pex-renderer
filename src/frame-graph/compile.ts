@@ -1,4 +1,4 @@
-import { textureByteSize } from "pex-gpu/internals";
+import { getTextureByteSize } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
 import { isTextureDescriptor } from "./state.js";
@@ -187,7 +187,7 @@ export default function compile(
     firstUse: -1,
     lastUse: -1,
     bytes: isTextureDescriptor(entry.descriptor)
-      ? textureByteSize({
+      ? getTextureByteSize({
           ...entry.descriptor,
           mipLevelCount: ResourcePool.resolveMipLevelCount(entry.descriptor),
         })

@@ -1,5 +1,5 @@
 import { createBuffer, createTexture } from "pex-gpu";
-import { fullMipLevelCount, textureByteSize } from "pex-gpu/internals";
+import { getFullMipLevelCount, getTextureByteSize } from "pex-gpu/internals";
 
 import type { GpuBuffer, GpuContext, GpuTexture } from "../types.js";
 import type { BufferDescriptor, TextureDescriptor } from "./types.js";
@@ -63,7 +63,7 @@ export class ResourcePool {
     return (
       descriptor.mipLevelCount ??
       (descriptor.mipmap
-        ? fullMipLevelCount(descriptor.width, descriptor.height)
+        ? getFullMipLevelCount(descriptor.width, descriptor.height)
         : 1)
     );
   }
@@ -129,7 +129,7 @@ export class ResourcePool {
     let pooled = this.buckets.get(key)?.pop();
     if (!pooled) {
       const texture = this.allocate(descriptor, usage, mipLevelCount);
-      pooled = { texture, bytes: textureByteSize(texture), idleFrames: 0 };
+      pooled = { texture, bytes: getTextureByteSize(texture), idleFrames: 0 };
     }
 
     pooled.idleFrames = 0;
@@ -176,7 +176,7 @@ export class ResourcePool {
     }
 
     const texture = this.allocate(descriptor, combined, mipLevelCount);
-    const bytes = textureByteSize(texture);
+    const bytes = getTextureByteSize(texture);
     this.persistentBytes += bytes;
     this.persistent.set(name, { texture, key, bytes, usage: combined });
     return texture;

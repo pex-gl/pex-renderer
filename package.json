@@ -48,7 +48,7 @@
     "halton": "^1.1.0",
     "pex-color": "^2.3.0",
     "pex-geom": "^3.1.2",
-    "pex-gpu": "^0.0.6",
+    "pex-gpu": "^0.0.7",
     "pex-io": "^3.3.0",
     "pex-loaders": "^2.0.0-alpha.5",
     "pex-math": "^4.5.0",
@@ -68,7 +68,7 @@
     "grid-cells": "^2.0.0",
     "pex-context": "^4.1.0",
     "pex-gui": "^4.1.0",
-    "pex-random": "^2.1.2",
+    "pex-random": "^3.0.0",
     "primitive-geometry": "^3.3.1",
     "webgpu": "^0.6.2"
   },

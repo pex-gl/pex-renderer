@@ -1,5 +1,5 @@
 import { submit } from "pex-gpu";
-import { frameState } from "pex-gpu/internals";
+import { getFrameState } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
 import { isResourceHandle } from "./types.js";
@@ -285,7 +285,7 @@ export default function execute(
       // the frame's live encoder, or hands it to a pex-gpu helper that opens
       // its own passes on it (eg. generateMipmaps) — which couldn't run nested
       // inside a pass this loop already opened.
-      runSubPasses(pass, { encoder: frameState(ctx).encoder });
+      runSubPasses(pass, { encoder: getFrameState(ctx).encoder });
       continue;
     }
 
