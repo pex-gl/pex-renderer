@@ -43,6 +43,7 @@ const State = {
   smaa: false,
   fxaa: false,
   filmGrain: false,
+  dither: false,
 };
 
 const pixelRatio = 1; // devicePixelRatio;
@@ -208,6 +209,7 @@ const postProcessing = components.postProcessing({
     radius: 0.8,
     intensity: 0.2,
   }),
+  dither: components.postProcessing.dither({ temporal: true }),
   lut: components.postProcessing.lut({
     texture: await getTexture(
       ctx,
@@ -1108,6 +1110,11 @@ gui.addParam("Vignette intensity", postProcessing.vignette, "intensity", {
   max: 1,
 });
 
+gui.addParam("Dither", State, "dither", null, () => {
+  enablePostProPass("dither");
+});
+gui.addParam("Dither temporal", postProcessing.dither, "temporal");
+
 gui.addTab("Final");
 gui.addColumn("Options");
 gui.addParam("SMAA", State, "smaa", null, () => {
@@ -1202,6 +1209,7 @@ enablePostProPass("colorCorrection");
 enablePostProPass("smaa");
 enablePostProPass("fxaa");
 enablePostProPass("filmGrain");
+enablePostProPass("dither");
 
 // Events
 let debugOnce = false;

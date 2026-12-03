@@ -7,7 +7,8 @@ import {
   mapValues,
 } from "../../utils.js";
 import { isTextureDescriptor } from "../../frame-graph/state.js";
-import type { ComputePipeline, RenderPipeline } from "pex-gpu";
+import { resolvePassFormat } from "./render-textures.js";
+import type { ComputeCommand, ComputePipeline, RenderPipeline } from "pex-gpu";
 
 import type {
   Entity,
@@ -20,6 +21,7 @@ import type {
 } from "../../types.js";
 import type { RenderTextures } from "./render-textures.js";
 import type {
+  PassDeclaration,
   PassUniforms,
   ResourceHandle,
   SubResourceView,
@@ -126,15 +128,25 @@ export const POST_PROCESSING_STAGES = [...EFFECT_STAGES.values()];
 const scopedName = (prefix: string | undefined, name: string) =>
   prefix ? `${prefix}.${name}` : name;
 
-/** One fullscreen pass, in the terms `PassDeclaration` already uses. */
-export interface FullscreenPassOptions {
-  /** Published as `"<effect>.<name>"`, or as is from a stage callback. */
+/** What a fullscreen pass and a dispatch share. */
+export interface ShaderPassOptions {
+  /** Names the pass `"<effect>.<name>"`, or as is from a stage callback. */
   name: string;
   /** WGSL generator, same contract as the renderer shaders. */
   shader: (defines: Set<string>) => string;
   defines?: Set<string>;
   /** WGSL `override` values. Part of the pipeline variant key. */
   constants?: Record<string, number | boolean>;
+  uniforms?: PassUniforms;
+  /**
+   * Bindings resolved as a view of one mip or layer, not as read edges: filling
+   * a mip chain samples level N-1 of the handle it writes.
+   */
+  views?: Record<string, { handle: ResourceHandle } & SubResourceView>;
+}
+
+/** One fullscreen pass, in the terms `PassDeclaration` already uses. */
+export interface FullscreenPassOptions extends ShaderPassOptions {
   blend?: GPUBlendState;
   /**
    * Texture bound as `uTexture`. Defaults to `"color"`; `null` binds nothing,
@@ -155,16 +167,10 @@ export interface FullscreenPassOptions {
   /** Mip level of the target to draw into. Defaults to 0. */
   level?: number;
   /**
-   * Bindings resolved as a view of one mip or layer, not as read edges: filling
-   * a mip chain samples level N-1 of the handle it writes.
-   */
-  views?: Record<string, { handle: ResourceHandle } & SubResourceView>;
-  /**
    * Format of the allocated target. A `chain` pass defaults to `"color"`'s, so
    * the image keeps its encoding; any other pass to `"rgba16float"`.
    */
   format?: GPUTextureFormat;
-  uniforms?: PassUniforms;
   clearValue?: GPUColor;
   /**
    * Publish this output as `"color"`, the image later passes read by default.
@@ -174,23 +180,13 @@ export interface FullscreenPassOptions {
 }
 
 /** One dispatch, in the terms `PassDeclaration` already uses. */
-export interface ComputePassOptions {
-  /** Names the pass `"<effect>.<name>"`, or as is from a stage callback. */
-  name: string;
-  /** WGSL generator, same contract as the fullscreen shaders. */
-  shader: (defines: Set<string>) => string;
-  defines?: Set<string>;
-  constants?: Record<string, number | boolean>;
-  /** Workgroup counts. */
-  dispatch: [number, number?, number?];
+export interface ComputePassOptions extends ShaderPassOptions {
+  dispatch: ComputeCommand["dispatch"];
   /**
    * Resources written through storage bindings. Without them the pass is culled
    * and its targets lack `STORAGE_BINDING`.
    */
-  writes?: ResourceHandle[];
-  uniforms?: PassUniforms;
-  /** Bindings resolved as a view of one mip or layer, as storage views are. */
-  views?: Record<string, { handle: ResourceHandle } & SubResourceView>;
+  writes?: PassDeclaration["writes"];
 }
 
 export interface PostProcessingEffect {
@@ -389,22 +385,13 @@ export default ({
         : undefined;
     };
 
-    // `-srgb` marks the display-referred image: a chained pass after the tone
-    // map must not turn it back into an HDR-looking one.
-    const defaultFormat = (): GPUTextureFormat => {
-      if (srgb) return "rgba8unorm-srgb";
-      if (chain)
-        return describeTexture(textures.get("color"))?.format ?? "rgba16float";
-      return "rgba16float";
-    };
-
     const output =
       target ??
       frameGraph.createTexture({
         label: `${key}_${viewId}`,
         width: Math.max(1, Math.trunc(size[0]!)),
         height: Math.max(1, Math.trunc(size[1]!)),
-        format: format ?? defaultFormat(),
+        format: format ?? resolvePassFormat(textures, { srgb, chain }),
         ...(mipped && { mipLevelCount }),
       });
 

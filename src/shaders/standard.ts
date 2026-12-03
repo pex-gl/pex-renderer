@@ -998,6 +998,7 @@ ${
   ${SHADERS.depthUnpack}
   ${SHADERS.depthRead}
   ${SHADERS.normalPerturb}
+  ${SHADERS.noise.interleavedGradient}
   ${SHADERS.shadowing}
   ${shadowDispatchDecls}
   ${SHADERS.brdf}

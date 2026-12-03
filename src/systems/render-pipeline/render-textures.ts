@@ -203,4 +203,32 @@ export class RenderTextures implements InspectableRegister {
   }
 }
 
+/** What decides the format of a target allocated without one. */
+export interface PassFormatOptions {
+  srgb?: boolean | undefined;
+  chain?: boolean | undefined;
+}
+
+/**
+ * The format `pass()` allocates when given none: display-referred after the
+ * tone map, `"color"`'s own for a chained pass, HDR otherwise.
+ */
+export function resolvePassFormat(
+  textures: RenderTextures,
+  { srgb, chain }: PassFormatOptions,
+): GPUTextureFormat {
+  // `-srgb` marks the display-referred image: a chained pass after the tone
+  // map must not turn it back into an HDR-looking one.
+  if (srgb) return "rgba8unorm-srgb";
+  if (!chain) return "rgba16float";
+
+  const color = textures.get("color");
+  const descriptor = color && textures.frameGraph.describe(color);
+  return (
+    (descriptor && isTextureDescriptor(descriptor)
+      ? descriptor.format
+      : undefined) ?? "rgba16float"
+  );
+}
+
 export default RenderTextures;

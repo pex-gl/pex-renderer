@@ -42,7 +42,9 @@ const cameraEntity = createEntity({
     near: 0.1,
     far: 100,
   }),
-  postProcessing: components.postProcessing(),
+  postProcessing: components.postProcessing({
+    dither: components.postProcessing.dither(),
+  }),
   controls: components.controls.orbit(),
 });
 world.add(cameraEntity);

@@ -36,6 +36,8 @@ export * from "./frame-graph/index.js";
  */
 export {
   RenderTextures,
+  resolvePassFormat,
+  type PassFormatOptions,
   type TextureRequirements,
 } from "./systems/render-pipeline/render-textures.js";
 

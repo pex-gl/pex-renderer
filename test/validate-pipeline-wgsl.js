@@ -85,7 +85,7 @@ const HOOKS = {
   fragDeclarationsEnd: "const HOOK_MIX: f32 = 0.3;",
   fragEnd: `output.color = vec4f(
     mix(output.color.rgb, input.tint, HOOK_MIX) * input.noiseAmount *
-      textureSample(uNoiseTexture, uNoiseTextureSampler, vec2f(0.5)).rgb,
+      textureSample(noiseTexture, noiseTextureSampler, vec2f(0.5)).rgb,
     output.color.a
   );`,
 };
@@ -306,7 +306,8 @@ const postProcessingVariants = [
   { name: "combine [fog]", shader: postProcessing.combineShader, defines: new Set(["USE_FOG"]) },
   { name: "combine [bloom]", shader: postProcessing.combineShader, defines: new Set(["USE_BLOOM"]) },
   { name: "combine [grade]", shader: postProcessing.combineShader, defines: new Set(["USE_VIGNETTE", "USE_LUT", "USE_COLOR_CORRECTION"]) },
-  { name: "combine [everything]", shader: postProcessing.combineShader, defines: new Set(["USE_FOG", "USE_BLOOM", "USE_VIGNETTE", "USE_LUT", "USE_COLOR_CORRECTION"]) },
+  { name: "combine [dither]", shader: postProcessing.combineShader, defines: new Set(["USE_DITHER"]) },
+  { name: "combine [everything]", shader: postProcessing.combineShader, defines: new Set(["USE_FOG", "USE_BLOOM", "USE_VIGNETTE", "USE_LUT", "USE_COLOR_CORRECTION", "USE_DITHER"]) },
   // Every operator: only the selected one is included, so a broken source shows
   // up in its own variant and nowhere else.
   ...postProcessing.TONE_MAP_OPERATORS.map((operator) => ({

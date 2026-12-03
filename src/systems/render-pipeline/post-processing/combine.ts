@@ -3,7 +3,33 @@ import {
   TONE_MAP_DEFINE,
 } from "../../../shaders/post-processing/combine.js";
 
+import { resolvePassFormat } from "../render-textures.js";
+
+import type { DitherComponentOptions } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
+
+// `2^bits - 1` of the formats that round. Float targets are left undithered.
+const DITHER_LEVELS: Partial<Record<GPUTextureFormat, number>> = {
+  rgba8unorm: 255,
+  "rgba8unorm-srgb": 255,
+  rgb10a2unorm: 1023,
+};
+
+interface DitherSettings {
+  /** 0 when dithering is off or the format doesn't round. */
+  levels: number;
+  frame: number;
+}
+
+const getDitherSettings = (
+  dither: DitherComponentOptions | undefined,
+  format: GPUTextureFormat,
+  frameIndex: number,
+): DitherSettings => ({
+  levels: (dither && DITHER_LEVELS[format]) ?? 0,
+  // Wrapped so the offset it scales stays exact in f32.
+  frame: dither?.temporal ? frameIndex % 64 : 0,
+});
 
 /**
  * Composites the HDR chain and tonemaps it. Always declared: the tone map is
@@ -12,10 +38,10 @@ import type { PostProcessingEffect } from "../post-processing.js";
 const combine: PostProcessingEffect = {
   name: "combine",
   srgb: true,
-  declare({ renderView, textures, samplers, pass }) {
+  declare({ renderView, textures, samplers, frameIndex, pass }) {
     const camera = renderView.camera;
     const postProcessing = renderView.cameraEntity.postProcessing!;
-    const { fog, bloom, lensFlare, vignette, lut, colorCorrection } =
+    const { fog, bloom, lensFlare, vignette, lut, colorCorrection, dither } =
       postProcessing;
 
     const depth = textures.get("depth");
@@ -25,6 +51,13 @@ const combine: PostProcessingEffect = {
     const addsBloom = !!bloom && !!glare;
     const addsLensFlare = !!lensFlare && !!flare;
     const showsFog = !!fog && !!depth;
+
+    // The format `pass()` is about to allocate, so the dither matches it.
+    const ditherSettings = getDitherSettings(
+      dither,
+      resolvePassFormat(textures, { srgb: combine.srgb, chain: true }),
+      frameIndex,
+    );
 
     pass({
       name: "main",
@@ -42,6 +75,7 @@ const combine: PostProcessingEffect = {
         ...(vignette ? ["USE_VIGNETTE"] : []),
         ...(lut?.texture ? ["USE_LUT"] : []),
         ...(colorCorrection ? ["USE_COLOR_CORRECTION"] : []),
+        ...(ditherSettings.levels ? ["USE_DITHER"] : []),
       ]),
       uniforms: {
         uCombine: {
@@ -69,6 +103,8 @@ const combine: PostProcessingEffect = {
           contrast: colorCorrection?.contrast ?? 1,
           saturation: colorCorrection?.saturation ?? 1,
           hue: colorCorrection?.hue ?? 0,
+          ditherFrame: ditherSettings.frame,
+          ditherLevels: ditherSettings.levels,
         },
         ...(showsFog && {
           uDepthTexture: depth,

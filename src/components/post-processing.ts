@@ -1,6 +1,7 @@
 import type {
   BloomComponentOptions,
   ColorCorrectionComponentOptions,
+  DitherComponentOptions,
   DoFComponentOptions,
   FilmGrainComponentOptions,
   FogComponentOptions,
@@ -34,6 +35,7 @@ interface PostProcessingFactory {
   lut: (options?: LutComponentOptions) => object;
   colorCorrection: (options?: ColorCorrectionComponentOptions) => object;
   filmGrain: (options?: FilmGrainComponentOptions) => object;
+  dither: (options?: DitherComponentOptions) => object;
   lensFlare: (options?: LensFlareComponentOptions) => object;
 }
 
@@ -49,6 +51,7 @@ const postProcessing = ((options?: PostProcessingComponentOptions) => ({
   // lut
   // colorCorrection
   // filmGrain
+  // dither
   // Grading exposure, in stops, on top of the camera's — the image is already
   // exposed by the time it gets here, so this brightens the bloom and flare
   // that are in it rather than causing more of them.
@@ -307,6 +310,12 @@ postProcessing.lensFlare = (options?: LensFlareComponentOptions) => ({
 postProcessing.vignette = (options?: VignetteComponentOptions) => ({
   radius: 0.8,
   intensity: 0.2,
+  ...options,
+});
+
+/** Post Processing dither subcomponent */
+postProcessing.dither = (options?: DitherComponentOptions) => ({
+  temporal: true,
   ...options,
 });
 

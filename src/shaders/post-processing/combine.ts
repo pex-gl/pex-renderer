@@ -6,7 +6,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { FRAGMENT_COORD, fullscreenVertex, passStruct } from "./common.js";
 
 // Where the frame stops being scene-referred: everything above the tonemap
 // works in linear HDR radiance, everything below it in display-referred sRGB.
@@ -86,6 +86,7 @@ export const combineShader = (defines: Set<string> = new Set()): string => {
   const useVignette = defines.has("USE_VIGNETTE");
   const useLUT = defines.has("USE_LUT");
   const useColorCorrection = defines.has("USE_COLOR_CORRECTION");
+  const useDither = defines.has("USE_DITHER");
 
   const alloc = createBindingAllocator(1);
 
@@ -115,6 +116,8 @@ struct Combine {
   hue: f32,
   fogMaxOpacity: f32,
   fogInvCutoffDistance: f32,
+  ditherFrame: f32,
+  ditherLevels: f32,
 }
 @group(0) @binding(${alloc.next()}) var<uniform> uCombine: Combine;
 
@@ -135,6 +138,7 @@ ${useFog ? `${SHADERS.depthRead}\n${SHADERS.depthPosition}\n${SHADERS.fog}` : ""
 ${useVignette ? SHADERS.vignette : ""}
 ${useLUT ? SHADERS.lut : ""}
 ${useColorCorrection ? SHADERS.colorCorrection : ""}
+${useDither ? `${SHADERS.noise.interleavedGradient}\n${SHADERS.dither}` : ""}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
@@ -205,6 +209,11 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
       ? `colorSRGB = vec4f(brightnessContrastVec3(colorSRGB.rgb, uCombine.brightness, uCombine.contrast), colorSRGB.a);
   colorSRGB = vec4f(saturation(colorSRGB.rgb, uCombine.saturation), colorSRGB.a);
   colorSRGB = vec4f(hue(colorSRGB.rgb, uCombine.hue / 180.0 * PI), colorSRGB.a);`
+      : ""
+  }
+  ${
+    useDither
+      ? `colorSRGB = vec4f(dither(colorSRGB.rgb, ${FRAGMENT_COORD}, uCombine.ditherFrame, uCombine.ditherLevels), colorSRGB.a);`
       : ""
   }
 

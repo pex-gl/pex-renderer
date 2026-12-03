@@ -1456,6 +1456,15 @@ export interface FilmGrainComponentOptions {
   luminanceIntensity?: number;
   speed?: number;
 }
+/**
+ * Dithers the output where its format rounds (8 and 10-bit), hiding banding in
+ * smooth gradients. Leave off for an image meant for further editing: export
+ * the float image instead.
+ */
+export interface DitherComponentOptions {
+  /** Vary the pattern every frame so it averages out on screen. Off for a static one. */
+  temporal?: boolean;
+}
 export interface PostProcessingComponentOptions {
   ssao?: SSAOComponentOptions;
   dof?: DoFComponentOptions;
@@ -1470,6 +1479,7 @@ export interface PostProcessingComponentOptions {
   motionBlur?: MotionBlurComponentOptions;
   msaa?: MSAAComponentOptions;
   filmGrain?: FilmGrainComponentOptions;
+  dither?: DitherComponentOptions;
   lensFlare?: LensFlareComponentOptions;
   /**
    * Diaphragm blades. Under three the aperture is round.
