@@ -22,6 +22,8 @@ random.seed(2);
 const State = {
   autoRotate: true,
   msaa: true,
+  specularAntiAliasingVariance: 0.15,
+  specularAntiAliasingThreshold: 0.2,
 };
 
 const pixelRatio = devicePixelRatio;
@@ -244,15 +246,15 @@ const unitOptions = { min: 0, max: 1 };
 gui.addColumn("Capture");
 gui.addFPSMeeter();
 gui.addParam("Auto Rotate", State, "autoRotate");
-gui.addParam("MSAA", State, "msaa", null, () => {
-  if (State.msaa) {
-    cameraEntity.postProcessing ||= components.postProcessing();
-    cameraEntity.postProcessing.msaa = components.postProcessing.msaa();
-  } else {
-    delete cameraEntity.postProcessing?.msaa;
-  }
-  if (renderPassGraphViz.isRendered()) renderPassGraphViz.draw();
-});
+// gui.addParam("MSAA", State, "msaa", null, () => {
+//   if (State.msaa) {
+//     cameraEntity.postProcessing ||= components.postProcessing();
+//     cameraEntity.postProcessing.msaa = components.postProcessing.msaa();
+//   } else {
+//     delete cameraEntity.postProcessing?.msaa;
+//   }
+//   if (renderPassGraphViz.isRendered()) renderPassGraphViz.draw();
+// });
 const dummyTexture2D = gpu.createTexture(ctx, {
   name: "dummyTexture2D",
   width: 4,
@@ -305,6 +307,31 @@ gui.addRadioList(
 // renderEngine.renderers.find(
 //   (renderer) => renderer.type == "standard-renderer",
 // ).debugRender = "data.transmitted";
+
+gui.addColumn("Opaque");
+const updateSpecularAntiAliasing = () => {
+  for (const { material } of [torusEntity, sphereEntity]) {
+    material.specularAntiAliasingVariance = State.specularAntiAliasingVariance;
+    material.specularAntiAliasingThreshold =
+      State.specularAntiAliasingThreshold;
+  }
+};
+gui.addLabel("Specular Anti-Aliasing");
+gui.addParam(
+  "Variance",
+  State,
+  "specularAntiAliasingVariance",
+  unitOptions,
+  updateSpecularAntiAliasing,
+);
+gui.addParam(
+  "Threshold",
+  State,
+  "specularAntiAliasingThreshold",
+  unitOptions,
+  updateSpecularAntiAliasing,
+);
+gui.addParam("Torus Roughness", torusEntity.material, "roughness", unitOptions);
 
 gui.addColumn("Transparent");
 gui.addParam(

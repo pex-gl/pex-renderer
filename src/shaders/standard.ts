@@ -132,6 +132,8 @@ export const STANDARD_MATERIAL_LIT_FIELDS: readonly FeatureField[] = [
   { key: "metallic", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32", default: 0 },
   { key: "roughness", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32", default: 0.5 },
   { key: "ior", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32", default: 1.5 },
+  { key: "specularAntiAliasingVariance", wgslType: "f32", default: 0.15, runtime: true },
+  { key: "specularAntiAliasingThreshold", wgslType: "f32", default: 0.2, runtime: true },
 
   // OR-activated by either field sharing MATERIAL_DEFINE.specular.
   // `runtime: true` here (unlike clearcoat/sheen/etc.) still respects its
@@ -250,6 +252,7 @@ const PBR_DATA_STRUCT = /* wgsl */ `struct PBRData {
   emissive: vec3f,
   opacity: f32,
   roughness: f32, // roughness value, as authored by the model creator (input to shader)
+  refractionRoughness: f32, // unfiltered: the transmission blur already filters it
   metallic: f32, // metallic value at the surface
   linearRoughness: f32, // roughness mapped to a more linear change in the roughness (proposed by [2])
   f0: vec3f, // Reflectance at normal incidence, specular color
@@ -631,6 +634,7 @@ ${bindingDeclaration(1, lightBindings.next(), "uIrradianceCoefficients", irradia
   data.normalView = normalize(input.normalView) * frontFacingSign;
   ${vertexFlags.tangent ? "data.tangentView = normalize(input.tangentView) * frontFacingSign;" : ""}
   data.normalWorld = normalize(input.normalWorld) * frontFacingSign;
+  let kernelRoughness = computeKernelRoughness(data.normalWorld, uMaterial.specularAntiAliasingVariance, uMaterial.specularAntiAliasingThreshold);
   data.eyeDirView = normalize(-input.positionView);
   data.eyeDirWorld = (uFrame.inverseViewMatrix * vec4f(data.eyeDirView, 0.0)).xyz;
   data.indirectDiffuse = vec3f(0.0);
@@ -684,11 +688,15 @@ ${bindingDeclaration(1, lightBindings.next(), "uIrradianceCoefficients", irradia
       : ""
   }
 
+  data.refractionRoughness = data.roughness;
+  data.roughness = normalFiltering(kernelRoughness, data.roughness);
+
   ${alphaBlock()}
 
   if (USE_CLEARCOAT) {
   ${textures.clearcoatTexture ? `getClearcoatTextured(&data, uMaterial.clearcoat, uMaterial.clearcoatRoughness, uClearcoatTexture, uClearcoatTextureSampler, ${tc("clearcoat")}, uMaterial.clearcoatTextureMatrix);` : "getClearcoat(&data, uMaterial.clearcoat);"}
   ${clearcoatRoughnessCall}
+  data.clearcoatRoughness = normalFiltering(kernelRoughness, data.clearcoatRoughness);
   data.clearcoatLinearRoughness = data.clearcoatRoughness * data.clearcoatRoughness;
   data.f0 = mix(data.f0, f0ClearcoatToSurface(data.f0), data.clearcoat);
   data.roughness = max(data.roughness, data.clearcoatRoughness);
@@ -703,7 +711,7 @@ ${bindingDeclaration(1, lightBindings.next(), "uIrradianceCoefficients", irradia
   ${textures.sheenColorTexture ? `getSheenColorTextured(&data, uMaterial.sheenColor, uMaterial.sheenRoughness, uSheenColorTexture, uSheenColorTextureSampler, ${tc("sheenColor")}, uMaterial.sheenColorTextureMatrix);` : "getSheenColor(&data, uMaterial.sheenColor);"}
   ${sheenRoughnessCall}
   getSheenAlbedoScaling(&data);
-  data.sheenRoughness = max(data.sheenRoughness, MIN_ROUGHNESS);
+  data.sheenRoughness = max(normalFiltering(kernelRoughness, data.sheenRoughness), MIN_ROUGHNESS);
   data.sheenLinearRoughness = data.sheenRoughness * data.sheenRoughness;
   }
 
@@ -1020,6 +1028,7 @@ ${
   ${SHADERS.normal}
   ${SHADERS.metallicRoughness}
   ${SHADERS.specularGlossiness}
+  ${SHADERS.specularAntiAliasing}
 `
 }
 

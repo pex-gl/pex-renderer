@@ -692,6 +692,17 @@ export interface StandardMaterialComponentOptions extends StandardUnlitMaterialC
   metallic?: number;
   roughness?: number;
   ior?: number;
+  /**
+   * Screen-space variance of the specular anti-aliasing filter, in [0, 1].
+   * Higher removes more highlight flicker but roughens curved surfaces more. 0
+   * turns it off. Default: 0.15
+   */
+  specularAntiAliasingVariance?: number;
+  /**
+   * Cap on what specular anti-aliasing adds to the squared roughness, in [0,
+   * 1]. 0 turns it off. Default: 0.2
+   */
+  specularAntiAliasingThreshold?: number;
   specular?: number;
   specularTexture?: MaterialTexture;
   specularColor?: Color;
@@ -1462,7 +1473,10 @@ export interface FilmGrainComponentOptions {
  * the float image instead.
  */
 export interface DitherComponentOptions {
-  /** Vary the pattern every frame so it averages out on screen. Off for a static one. */
+  /**
+   * Vary the pattern every frame so it averages out on screen. Off for a static
+   * one.
+   */
   temporal?: boolean;
 }
 export interface PostProcessingComponentOptions {
