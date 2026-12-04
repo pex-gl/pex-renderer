@@ -1,4 +1,4 @@
-import { submit, createSampler, generateMipmaps, isGpuTexture } from "pex-gpu";
+import { submit, createSampler, isGpuTexture } from "pex-gpu";
 import { toLinear } from "pex-color";
 
 import shadowMappingPipelineMethods from "./shadow-mapping.js";
@@ -11,6 +11,12 @@ import { SCENE_OUTPUT_MEMBERS } from "../../shaders/wgsl.js";
 import { blitShader } from "../../shaders/blit.js";
 import { grabPassShader } from "../../shaders/grab-pass.js";
 import { depthResolveShader } from "../../shaders/depth-resolve.js";
+import {
+  GAUSSIAN_PYRAMID_RADIUS,
+  GAUSSIAN_PYRAMID_SIGMA,
+  gaussianBlurShader,
+} from "../../shaders/gaussian-pyramid.js";
+import { isTextureDescriptor } from "../../frame-graph/state.js";
 import { RenderTextures } from "./render-textures.js";
 import { getDefaultViewport, getSkyboxEnvMap, mapValues } from "../../utils.js";
 
@@ -37,7 +43,72 @@ const BLIT_WGSL = blitShader();
 const BLIT_PREMULTIPLIED_WGSL = blitShader(
   new Set(["USE_PREMULTIPLIED_ALPHA"]),
 );
-const GRAB_PASS_WGSL = grabPassShader();
+
+const levelSize = (size: number, level: number) => Math.max(1, size >> level);
+
+const BLUR_X = {
+  axis: [1, 0],
+  sigma: GAUSSIAN_PYRAMID_SIGMA,
+  radius: GAUSSIAN_PYRAMID_RADIUS,
+};
+const BLUR_Y = { ...BLUR_X, axis: [0, 1] };
+
+/**
+ * Fill levels 1+ of `texture` from level 0 with a Gaussian pyramid: each level
+ * is level N-1 blurred along x, then along y, downsampling as it goes. Unlike a
+ * box mip chain, a level does not snap to a 2^N grid, so it doesn't look blocky
+ * or shimmer as its content moves.
+ *
+ * `name` prefixes the pass names, which must be unique within the frame.
+ *
+ * Reference: Filament `PostProcessManager::generateGaussianMipmap`
+ * https://github.com/google/filament/blob/main/filament/src/PostProcessManager.cpp
+ */
+const declareGaussianPyramid = (
+  { frameGraph, samplers, pass }: RenderViewContext,
+  texture: ResourceHandle,
+  name: string,
+): void => {
+  const descriptor = frameGraph.describe(texture);
+  if (!descriptor || !isTextureDescriptor(descriptor)) return;
+
+  // pex-gpu's default, so the scratch matches what `texture` was allocated as.
+  const {
+    width,
+    height,
+    format = "rgba8unorm",
+    mipLevelCount = 1,
+  } = descriptor;
+
+  for (let level = 1; level < mipLevelCount; level++) {
+    // Scratch at the destination's width: the x pass downsamples x only.
+    const blurredX = pass({
+      name: `${name}.blurX[${level}]`,
+      shader: gaussianBlurShader,
+      // A view, not a read edge: the source is a level of the texture this
+      // chain writes. Ordering comes from the write-after-write on `texture`.
+      source: null,
+      size: [levelSize(width, level), levelSize(height, level - 1)],
+      format,
+      views: {
+        uTexture: { handle: texture, level: level - 1, levelCount: 1 },
+      },
+      uniforms: {
+        uTextureSampler: samplers.linear,
+        uGaussianBlur: BLUR_X,
+      },
+    });
+
+    pass({
+      name: `${name}.blurY[${level}]`,
+      shader: gaussianBlurShader,
+      source: blurredX,
+      target: texture,
+      level,
+      uniforms: { uGaussianBlur: BLUR_Y },
+    });
+  }
+};
 
 /**
  * The stages the pipeline enters per view, in order. Each is entered whether or
@@ -92,9 +163,19 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     shader: BLIT_PREMULTIPLIED_WGSL,
     depthWriteEnabled: false,
   },
-  grabPipeline: {
-    shader: GRAB_PASS_WGSL,
-    depthWriteEnabled: false,
+  grabPipelines: new Map<number, RenderPipeline>(),
+
+  getGrabPipeline(useDepth: boolean, orthographic: boolean) {
+    const key = Number(useDepth) | (Number(orthographic) << 1);
+    return this.grabPipelines.getOrInsertComputed(key, () => {
+      const defines = new Set<string>();
+      if (useDepth) defines.add("USE_DEPTH");
+      if (orthographic) defines.add("ORTHOGRAPHIC");
+      return {
+        shader: grabPassShader(defines),
+        depthWriteEnabled: false,
+      };
+    });
   },
   /**
    * Resolve the depth buffer under MSAA so it can be sampled. Off, depth
@@ -611,32 +692,31 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
           mipLevelCount,
         });
 
+        // Single-sample only: under MSAA without a depth resolve, refraction
+        // blurs as if the background were distant.
+        const depth = textures.get("depth");
+
         frameGraph.addPass({
           name: label,
           color: [{ texture: grab }],
-          uniforms: { uTexture: textures.get("color")! },
+          uniforms: {
+            uTexture: textures.get("color")!,
+            ...(depth && { uDepthTexture: depth }),
+          },
           renderView: renderPassView,
           execute: ({ uniforms }) => {
             this.drawFullscreen({
               label,
-              pipeline: this.grabPipeline,
+              pipeline: this.getGrabPipeline(
+                !!depth,
+                camera.projection === "orthographic",
+              ),
               uniforms,
             });
           },
         });
 
-        if (mipLevelCount > 1) {
-          frameGraph.addPass({
-            name: `${label}.mips`,
-            type: "raw",
-            writes: [
-              { handle: grab, usage: GPUTextureUsage.RENDER_ATTACHMENT },
-            ],
-            execute: ({ resolveTexture, encoder }) => {
-              generateMipmaps(ctx, resolveTexture(grab), { encoder: encoder! });
-            },
-          });
-        }
+        declareGaussianPyramid(context, grab, name);
 
         // Republished per grab, so the pass declared next picks up the image as
         // of that point rather than the one the previous grab left behind.

@@ -1,6 +1,7 @@
 import { shaders as SHADERS } from "pex-shaders";
 
 import { getRuntimeDefines, isFieldActive } from "../systems/renderer/base.js";
+import { GAUSSIAN_PYRAMID_SIGMA } from "./gaussian-pyramid.js";
 import {
   bindingDeclaration,
   createBindingAllocator,
@@ -769,7 +770,7 @@ ${bindingDeclaration(1, lightBindings.next(), "uIrradianceCoefficients", irradia
       ? ""
       : /* wgsl */ `
   if (USE_TRANSMISSION) {
-    EvaluateTransmission(&data, uCaptureTexture, uCaptureTextureSampler, uFrame.viewportSize, uModel.modelMatrix, uFrame.projectionMatrix, uFrame.viewMatrix);
+    EvaluateTransmission(&data, uCaptureTexture, uCaptureTextureSampler, ${GAUSSIAN_PYRAMID_SIGMA}, uFrame.viewportSize, uModel.modelMatrix, uFrame.projectionMatrix, uFrame.viewMatrix);
   }`
   }
 

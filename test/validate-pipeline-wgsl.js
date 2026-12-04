@@ -25,6 +25,8 @@ const {
   depthPass,
   depthResolve,
   error,
+  gaussianPyramid,
+  grabPass,
   line,
   overlay,
   sky,
@@ -382,6 +384,13 @@ for (const v of skyVariants) {
 for (const v of skyboxVariants) {
   await check(`skybox [${v.name}]`, skybox.skyboxShader(v.defines, v.options));
 }
+await check("gaussianPyramid", gaussianPyramid.gaussianBlurShader());
+await check("grabPass", grabPass.grabPassShader());
+await check("grabPass [depth]", grabPass.grabPassShader(new Set(["USE_DEPTH"])));
+await check(
+  "grabPass [depth + orthographic]",
+  grabPass.grabPassShader(new Set(["USE_DEPTH", "ORTHOGRAPHIC"])),
+);
 for (const v of postProcessingVariants) {
   await check(`postProcessing ${v.name}`, v.shader(v.defines));
 }
