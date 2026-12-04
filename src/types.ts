@@ -2231,21 +2231,27 @@ export type RenderEngineStages = RenderPipelineStages & {
 export interface CullingMethods {
   cullEntities(entities: Entity[], camera: CameraComponentOptions): Entity[];
 }
+// Members sorting.ts mixes into render-pipeline-system.
+export interface SortingMethods {
+  sortEntities(entities: Entity[], camera: CameraComponentOptions): Entity[];
+}
 /**
  * The render-pipeline-system object built in
  * systems/render-pipeline/render-pipeline.ts by spreading ShadowMappingMethods,
- * PostProcessingMethods and CullingMethods into one literal alongside
- * RenderPipelineCore. Declared once here rather than in any single one of those
- * files because each calls back into members another one contributes (a shadow
- * pass calls `drawMeshes`, post-processing reads `time`): a contributor types
- * its return as its own slice (e.g. `ShadowMappingMethods`) intersected with
- * `ThisType<RenderPipelineSystem>`, so `this` resolves across all of them
- * instead of being typed from that one file's own object literal alone.
+ * PostProcessingMethods, CullingMethods and SortingMethods into one literal
+ * alongside RenderPipelineCore. Declared once here rather than in any single
+ * one of those files because each calls back into members another one
+ * contributes (a shadow pass calls `drawMeshes`, post-processing reads `time`):
+ * a contributor types its return as its own slice (e.g.
+ * `ShadowMappingMethods`) intersected with `ThisType<RenderPipelineSystem>`, so
+ * `this` resolves across all of them instead of being typed from that one
+ * file's own object literal alone.
  */
 export type RenderPipelineSystem = RenderPipelineCore &
   ShadowMappingMethods &
   PostProcessingMethods &
-  CullingMethods;
+  CullingMethods &
+  SortingMethods;
 
 // World
 export interface WorldOptions {

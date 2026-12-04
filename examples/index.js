@@ -31,6 +31,7 @@
     "custom-material",
     "brdf",
     "transmission",
+    "transparency",
     "clearcoat",
     "point-size",
   ];

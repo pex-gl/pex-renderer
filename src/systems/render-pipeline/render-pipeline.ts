@@ -6,6 +6,7 @@ import postProcessingPipelineMethods, {
   POST_PROCESSING_STAGES,
 } from "./post-processing.js";
 import cullingPipelineMethods from "./culling.js";
+import sortingPipelineMethods from "./sorting.js";
 import createFullscreenGeometry from "../../fullscreen-geometry.js";
 import { SCENE_OUTPUT_MEMBERS } from "../../shaders/wgsl.js";
 import { blitShader } from "../../shaders/blit.js";
@@ -218,6 +219,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
   ...shadowMappingPipelineMethods({ frameGraph }),
   ...postProcessingPipelineMethods({ ctx, frameGraph }),
   ...cullingPipelineMethods(),
+  ...sortingPipelineMethods(),
 
   /** The fullscreen triangle, drawn by whatever the command asks for. */
   drawFullscreen(command: RenderCommand) {
@@ -289,9 +291,21 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       });
     }
 
-    if (transparent) return draw("renderTransparent", visible, options);
+    if (transparent) {
+      return draw(
+        "renderTransparent",
+        this.sortEntities(visible, renderView.camera),
+        options,
+      );
+    }
 
-    draw("renderOpaque", visible, { ...options, transmitted, cullMode });
+    draw(
+      "renderOpaque",
+      transmitted
+        ? this.sortEntities(visible, renderView.camera)
+        : visible,
+      { ...options, transmitted, cullMode },
+    );
     if (!transmitted) draw("renderBackground", entitiesInView, options);
   },
 
