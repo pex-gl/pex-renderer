@@ -575,6 +575,12 @@ export interface BasicMaterialComponentOptions {
    * material in the opaque pass rather than the transparent one.
    */
   blend?: BlendMode | GPUBlendState;
+  /**
+   * Draw order in the transparent and transmission passes, before depth: lower
+   * draws first. Also where transmission layers split.
+   * @defaultValue 0
+   */
+  renderOrder?: number;
   /** Default: `true` unless `blend` is set. */
   depthWriteEnabled?: boolean;
   /**
@@ -2026,6 +2032,7 @@ export interface RenderPipelineCore {
   reversibleToneMap: boolean;
   /** Draw depth (+ normal) before shading. See render-pipeline.ts. */
   depthPrePass: boolean;
+  transmissionLayers: number;
   /** Set when the canvas is configured `alphaMode: "premultiplied"`. */
   premultipliedAlpha: boolean;
   fullscreen: ReturnType<typeof createFullscreenGeometry>;

@@ -6,7 +6,7 @@ import postProcessingPipelineMethods, {
   POST_PROCESSING_STAGES,
 } from "./post-processing.js";
 import cullingPipelineMethods from "./culling.js";
-import sortingPipelineMethods from "./sorting.js";
+import sortingPipelineMethods, { getTransmissionLayers } from "./sorting.js";
 import createFullscreenGeometry from "../../fullscreen-geometry.js";
 import { SCENE_OUTPUT_MEMBERS } from "../../shaders/wgsl.js";
 import { blitShader } from "../../shaders/blit.js";
@@ -204,6 +204,12 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
    * shading input. Off by default: a net loss with little overdraw.
    */
   depthPrePass: false,
+
+  /**
+   * Grabs transmission is split into, so nearer glass refracts the glass behind
+   * it. Each costs a grab and a Gaussian pyramid.
+   */
+  transmissionLayers: 1,
 
   /** Always produced. Effects add to it — "normal", "emissive". */
   outputs: new Set(["color", "depth"]),
@@ -691,10 +697,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     if (hasTransmitted) {
       const mipLevelCount = 1 + Math.floor(Math.log2(Math.max(width, height)));
-      const hasBackTransmitted = entitiesInView.some(
-        (entity) =>
-          entity.material?.transmission && entity.material.cullMode === "none",
-      );
 
       const grabPass = (name: string) => {
         const label = `${name}.${viewId}`;
@@ -737,23 +739,45 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         textures.set("transmission.grab", grab);
       };
 
-      const transmitted = { ...drawMeshOptions, transmitted: true };
+      const layers = getTransmissionLayers(
+        this.sortEntities(
+          entitiesInView.filter((entity) => entity.material?.transmission),
+          camera,
+        ),
+        this.transmissionLayers,
+        camera,
+      );
 
-      grabPass("grab");
+      layers.forEach((layer, index) => {
+        const suffix = index ? `[${index}]` : "";
+        const transmitted = {
+          ...drawMeshOptions,
+          transmitted: true,
+          // Keeps lights and probes.
+          entitiesInView: entitiesInView.filter(
+            (entity) => !entity.material?.transmission || layer.includes(entity),
+          ),
+        };
+        const hasBackTransmitted = layer.some(
+          (entity) => entity.material!.cullMode === "none",
+        );
 
-      // Back faces first, against their own grab: a double-sided transmissive
-      // surface refracts what is behind it, which includes its own far side.
-      if (hasBackTransmitted) {
-        scenePass("transmissionBack", {
+        grabPass(`grab${suffix}`);
+
+        // Back faces first, against their own grab: a double-sided transmissive
+        // surface refracts what is behind it, which includes its own far side.
+        if (hasBackTransmitted) {
+          scenePass(`transmissionBack${suffix}`, {
+            ...transmitted,
+            cullMode: "front",
+          });
+          grabPass(`grabTransmissionBack${suffix}`);
+        }
+
+        scenePass(`transmissionFront${suffix}`, {
           ...transmitted,
-          cullMode: "front",
+          ...(hasBackTransmitted && { cullMode: "back" }),
         });
-        grabPass("grabTransmissionBack");
-      }
-
-      scenePass("transmissionFront", {
-        ...transmitted,
-        ...(hasBackTransmitted && { cullMode: "back" }),
       });
     }
 

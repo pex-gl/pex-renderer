@@ -32,10 +32,25 @@ gui.addButton("Toggle Render Pass Graph", () => {
   renderPassGraphViz.toggle();
 });
 
-const State = { orthographic: false };
+const State = { orthographic: false, transmissionLayers: 2 };
+
+const renderPipeline = renderEngine.systems.find(
+  (system) => system.type === "render-pipeline-system",
+);
+renderPipeline.transmissionLayers = State.transmissionLayers;
+gui.addParam(
+  "Transmission Layers",
+  State,
+  "transmissionLayers",
+  { min: 1, max: 4, step: 1 },
+  (transmissionLayers) => {
+    renderPipeline.transmissionLayers = transmissionLayers;
+  },
+);
+
 gui.addParam("Orthographic", State, "orthographic", null, (orthographic) => {
   const distance = Math.hypot(...controlledCamera.transform.position);
-  for (const { camera } of world.entities.filter((entity) => entity.camera)) {
+  for (const { camera } of cameraEntities) {
     camera.size = projection.halfHeightAtDistance(camera.fov, distance);
     camera.projection = orthographic ? "orthographic" : "perspective";
   }
@@ -126,7 +141,7 @@ const scenarioRows = [
     ],
   },
   {
-    "❌ Glass behind glass": [
+    "✅ Glass behind glass": [
       [[-0.25, 0, 0.5], glass(YELLOW)],
       [[0.25, 0, -0.5], glass(CYAN)],
     ],
@@ -201,6 +216,8 @@ for (let i = 0; i < nW * nH; i++) {
   }
 }
 
+const cameraEntities = world.entities.filter((entity) => entity.camera);
+
 // Sky
 const directionalLightEntity = createEntity({
   transform: components.transform({
@@ -267,10 +284,11 @@ globalThis.addEventListener("keydown", ({ key }) => {
 
 gpu.frame(ctx, () => {
   renderEngine.update(world.entities);
-  renderEngine.render(
-    world.entities,
-    world.entities.filter((entity) => entity.camera),
-  );
+  // Orthographic orbit zooms the camera, which children don't inherit.
+  for (const { camera } of cameraEntities) {
+    camera.zoom = controlledCamera.camera.zoom;
+  }
+  renderEngine.render(world.entities, cameraEntities);
 
   gpu.debug(ctx, debugOnce);
   debugOnce = false;
