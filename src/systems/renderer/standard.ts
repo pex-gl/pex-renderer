@@ -730,17 +730,13 @@ export default ({
 
     const uFrame = this.getFrameUniforms(renderView);
 
-    const renderableEntities = entities.filter((e) => {
-      if (!isStandardMesh(e)) return false;
-      const material = e.material!;
-      const matchesTransmission = transmitted
+    const renderableEntities = entities.filter((entity) => {
+      if (!isStandardMesh(entity)) return false;
+      const material = entity.material!;
+      return transmitted
         ? !!material.transmission &&
-          (cullMode !== "front" || material.cullMode === "none")
-        : !material.transmission;
-      return (
-        matchesTransmission &&
-        (transparent ? !!material.blend : !material.blend)
-      );
+            (cullMode !== "front" || material.cullMode === "none")
+        : !material.transmission && !!material.blend === !!transparent;
     });
 
     for (let i = 0; i < renderableEntities.length; i++) {
