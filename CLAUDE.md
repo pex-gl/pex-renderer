@@ -140,8 +140,10 @@ Extensibility is four distinct mechanisms, deliberately not one:
   effect anchored there (`taa` … `final`), then `blit`. Each is entered
   whether or not the work after it happens, so a custom effect can take a
   disabled built-in's slot. Except `prePass`, entered only with a pre-pass; an
-  effect anchored there without one is reported. The ordered list is exported
-  as `RENDER_ENGINE_STAGES`, and
+  effect anchored there without one is reported. `transparent` only precedes
+  the transparents behind every glass: those in front of a transmission layer
+  are drawn right after it, as `transparent[k]` inside `transmission`. The
+  list is exported as `RENDER_ENGINE_STAGES`, and
   `FrameGraph<Stages>` checks names and contexts against `RenderEngineStages`.
   Contexts share `FrameContext` (`ctx`, `frameGraph`, `time`, `frameIndex`,
   `samplers`): `BakesContext` adds `declared`, `OutputsContext` the output name

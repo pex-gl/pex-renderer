@@ -9,6 +9,7 @@ import * as gpu from "pex-gpu";
 import { loadHdr, loadUltraHdr } from "pex-loaders";
 import { quat } from "pex-math";
 import createGUI from "pex-gui";
+import { projection } from "cameras";
 
 import { sphere } from "primitive-geometry";
 
@@ -25,6 +26,7 @@ const State = {
   elevation: 47,
   azimuth: 0,
   progress: 0.5,
+  orthographic: false,
 };
 
 const pixelRatio = devicePixelRatio;
@@ -102,6 +104,14 @@ gui.addButton("Toggle Render Pass Graph", () => {
   renderPassGraphViz.toggle();
 });
 gui.addLabel("Camera");
+gui.addParam("Orthographic", State, "orthographic", null, (orthographic) => {
+  const { camera, transform } = cameraEntity;
+  camera.size = projection.halfHeightAtDistance(
+    camera.fov,
+    Math.hypot(...transform.position),
+  );
+  camera.projection = orthographic ? "orthographic" : "perspective";
+});
 gui.addParam(
   "Exposure Compensation",
   cameraEntity.camera,

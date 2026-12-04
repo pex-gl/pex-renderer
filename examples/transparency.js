@@ -112,11 +112,11 @@ const scenarioRows = [
       [[-0.2, 0, 0.5], glass()],
       [[0.3, 0, -0.5], transparent(RED)],
     ],
-    "❌ Transparent in front of glass": [
+    "✅ Transparent in front of glass": [
       [[0.3, 0, 0.5], transparent(RED)],
       [[-0.2, 0, -0.5], glass()],
     ],
-    "❌ Depth-writing transparent in front of glass": [
+    "✅ Depth-writing transparent in front of glass": [
       [[0.3, 0, 0.5], transparent(RED, { depthWriteEnabled: true })],
       [[-0.2, 0, -0.5], glass()],
     ],
@@ -159,7 +159,7 @@ const scenarioRows = [
 
 const cellScenarios = scenarioRows.flatMap((row) => {
   const entries = Object.entries(row);
-  return [...entries, ...Array(nW - entries.length).fill(undefined)];
+  return [...entries, ...Array.from({ length: nW - entries.length })];
 });
 
 // Meshes
@@ -253,8 +253,8 @@ const viewportToCanvasPosition = (viewport) => [
 ];
 
 const onResize = () => {
-  const width = globalThis.innerWidth;
-  const height = globalThis.innerHeight;
+  const width = innerWidth;
+  const height = innerHeight;
   gpu.resize(ctx, width, height, pixelRatio);
 
   const W = width * pixelRatio;
@@ -275,10 +275,10 @@ const onResize = () => {
     });
 };
 
-globalThis.addEventListener("resize", onResize);
+addEventListener("resize", onResize);
 onResize();
 
-globalThis.addEventListener("keydown", ({ key }) => {
+addEventListener("keydown", ({ key }) => {
   if (key === "d") debugOnce = true;
 });
 
@@ -295,5 +295,5 @@ gpu.frame(ctx, () => {
 
   gui.draw();
 
-  globalThis.dispatchEvent(new CustomEvent("screenshot"));
+  dispatchEvent(new CustomEvent("screenshot"));
 });

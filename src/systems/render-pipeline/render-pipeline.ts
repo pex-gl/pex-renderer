@@ -297,21 +297,9 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       });
     }
 
-    if (transparent) {
-      return draw(
-        "renderTransparent",
-        this.sortEntities(visible, renderView.camera),
-        options,
-      );
-    }
+    if (transparent) return draw("renderTransparent", visible, options);
 
-    draw(
-      "renderOpaque",
-      transmitted
-        ? this.sortEntities(visible, renderView.camera)
-        : visible,
-      { ...options, transmitted, cullMode },
-    );
+    draw("renderOpaque", visible, { ...options, transmitted, cullMode });
     if (!transmitted) draw("renderBackground", entitiesInView, options);
   },
 
@@ -680,22 +668,33 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // Without a pre-pass this is the first point depth is complete.
     if (!usePrePass) declareDepthResolve();
 
-    const hasTransparent = entitiesInView.some(
-      (entity) => entity.material?.blend,
+    // Sorted once: the transparent and transmission passes draw in list order.
+    const sorted = this.sortEntities(
+      this.cullEntities(entitiesInView, camera).filter(
+        (entity) => entity.material?.blend || entity.material?.transmission,
+      ),
+      camera,
     );
-    const hasTransmitted = entitiesInView.some(
-      (entity) => entity.material?.transmission,
-    );
+    const transmission = getTransmissionLayers(sorted, this.transmissionLayers);
+
+    // Lights, probes and the rest, which the renderers filter out of the draws.
+    const sortedSet = new Set(sorted);
+    const others = entitiesInView.filter((entity) => !sortedSet.has(entity));
+    const getPassEntities = (group: Entity[]) => [...others, ...group];
 
     enterStage("transparent");
 
-    if (hasTransparent) {
-      scenePass("transparent", { ...drawMeshOptions, transparent: true });
+    if (transmission.transparents.length) {
+      scenePass("transparent", {
+        ...drawMeshOptions,
+        transparent: true,
+        entitiesInView: getPassEntities(transmission.transparents),
+      });
     }
 
     enterStage("transmission");
 
-    if (hasTransmitted) {
+    if (transmission.layers.length) {
       const mipLevelCount = 1 + Math.floor(Math.log2(Math.max(width, height)));
 
       const grabPass = (name: string) => {
@@ -739,26 +738,14 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         textures.set("transmission.grab", grab);
       };
 
-      const layers = getTransmissionLayers(
-        this.sortEntities(
-          entitiesInView.filter((entity) => entity.material?.transmission),
-          camera,
-        ),
-        this.transmissionLayers,
-        camera,
-      );
-
-      layers.forEach((layer, index) => {
+      transmission.layers.forEach(({ transmitted, transparents }, index) => {
         const suffix = index ? `[${index}]` : "";
-        const transmitted = {
+        const layerOptions = {
           ...drawMeshOptions,
           transmitted: true,
-          // Keeps lights and probes.
-          entitiesInView: entitiesInView.filter(
-            (entity) => !entity.material?.transmission || layer.includes(entity),
-          ),
+          entitiesInView: getPassEntities(transmitted),
         };
-        const hasBackTransmitted = layer.some(
+        const hasBackTransmitted = transmitted.some(
           (entity) => entity.material!.cullMode === "none",
         );
 
@@ -768,16 +755,24 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         // surface refracts what is behind it, which includes its own far side.
         if (hasBackTransmitted) {
           scenePass(`transmissionBack${suffix}`, {
-            ...transmitted,
+            ...layerOptions,
             cullMode: "front",
           });
           grabPass(`grabTransmissionBack${suffix}`);
         }
 
         scenePass(`transmissionFront${suffix}`, {
-          ...transmitted,
+          ...layerOptions,
           ...(hasBackTransmitted && { cullMode: "back" }),
         });
+
+        if (transparents.length) {
+          scenePass(`transparent[${index + 1}]`, {
+            ...drawMeshOptions,
+            transparent: true,
+            entitiesInView: getPassEntities(transparents),
+          });
+        }
       });
     }
 

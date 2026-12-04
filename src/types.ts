@@ -577,8 +577,7 @@ export interface BasicMaterialComponentOptions {
   blend?: BlendMode | GPUBlendState;
   /**
    * Draw order in the transparent and transmission passes, before depth: lower
-   * draws first. Also where transmission layers split.
-   * @defaultValue 0
+   * draws first. Also where transmission layers split. Defaults to 0.
    */
   renderOrder?: number;
   /** Default: `true` unless `blend` is set. */
@@ -1726,6 +1725,8 @@ export interface TransformCache {
   hasPreviousModelMatrix: boolean;
   localModelMatrix: Mat4;
   worldPosition: Vec3;
+  /** World bounds of the entity's own geometry, without its descendants'. */
+  geometryWorldBounds: AABB;
 }
 // Draw-relevant fields (count/instanceCount/indices) are declared as always
 // present: they feed pex-gpu draw commands directly and may legitimately be
@@ -2242,6 +2243,13 @@ export interface CullingMethods {
 export interface SortingMethods {
   sortEntities(entities: Entity[], camera: CameraComponentOptions): Entity[];
 }
+/** Transmissive entities sharing one grab, and the transparents over them. */
+export interface TransmissionLayer {
+  transmitted: Entity[];
+  /** In front of `transmitted`, so the next layer's grab holds them. */
+  transparents: Entity[];
+}
+
 /**
  * The render-pipeline-system object built in
  * systems/render-pipeline/render-pipeline.ts by spreading ShadowMappingMethods,

@@ -114,6 +114,7 @@ export default () => ({
         hasPreviousModelMatrix: false,
         localModelMatrix: mat4.create(),
         worldPosition: vec3.create(),
+        geometryWorldBounds: aabb.create(),
       };
       isNotCached = true;
     }
@@ -142,6 +143,9 @@ export default () => ({
     updateModelMatrix(cached.localModelMatrix, transform);
   },
   updateBoundingBox(transform: TransformComponentOptions) {
+    const cached = transform.entity && this.cache[transform.entity.id];
+    if (cached) aabb.empty(cached.geometryWorldBounds);
+
     // Get worldBounds from geometry bound and transforming them to world space
     if (
       transform.entity &&
@@ -163,6 +167,7 @@ export default () => ({
         );
       }
       aabb.fromPoints(TEMP_AABB, TEMP_BOUNDS_POINTS);
+      if (cached) aabb.set(cached.geometryWorldBounds, TEMP_AABB);
       aabb.includeAABB(transform.worldBounds!, TEMP_AABB);
     }
     // TODO: what if transform is immutable?
