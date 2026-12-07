@@ -89,7 +89,7 @@ const bloom: PostProcessingEffect = {
     const fromEmissive = component.source === "emissive" && !!emissive;
 
     const [threshold] = addRenderPass({
-      name: "threshold",
+      name: "bloom.threshold",
       shader: thresholdShader,
       defines: new Set([
         ...(emissive ? ["USE_EMISSIVE_TEXTURE"] : []),
@@ -133,7 +133,7 @@ const bloom: PostProcessingEffect = {
     let source = threshold!;
     for (let level = 0; level < levels; level++) {
       [source] = addRenderPass({
-        name: `downsample[${level}]`,
+        name: `bloom.downsample[${level}]`,
         shader: downsampleShader,
         defines: quality,
         uniforms: {
@@ -163,7 +163,7 @@ const bloom: PostProcessingEffect = {
      */
     for (let level = levels - 1; level >= 0; level--) {
       addRenderPass({
-        name: `upsample[${level}]`,
+        name: `bloom.upsample[${level}]`,
         shader: upsampleShader,
         defines: quality,
         uniforms: {

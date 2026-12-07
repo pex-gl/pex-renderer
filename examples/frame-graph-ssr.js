@@ -16,7 +16,8 @@ import {
 //
 // The passes, in order:
 //
-//   ssr.hiZ          nearest-depth pyramid, one pass per mip level
+//   ssr.hiZ          nearest-depth pyramid: a copy, then one dispatch per mip
+//                    level
 //   ssr.colorPyramid the frame's image and its mip chain, for rough hits
 //   ssr.trace        one ray per half-res pixel, marched through the pyramid;
 //                    writes where it hit
@@ -162,8 +163,6 @@ function createNoiseTexture(ctx) {
   });
 }
 
-const NO_DEFINES = new Set();
-
 /**
  * Register the effect. Returns a handle for the settings that invalidate what
  * has been accumulated so far.
@@ -203,7 +202,8 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
   const declared = new WeakSet();
 
   const declare = (context) => {
-    const { textures, renderView, samplers, addRenderPass } = context;
+    const { textures, renderView, samplers, addRenderPass, addComputePass } =
+      context;
     if (!settings.enabled || !textures || declared.has(textures)) return;
 
     const color = textures.get("color");
@@ -262,13 +262,8 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     accumulate = true;
 
     // ── Hierarchical depth ──
-    // Declared with addPass rather than through the fullscreen helper: each of
-    // these draws into one mip level of the texture the previous one wrote,
-    // which is a sub-resource write the helper has no vocabulary for. The
-    // ordering is the graph's: level N writes after level N-1 wrote, because
-    // they write the same resource, and the level N-1 view is resolved inside
-    // execute — declaring it as a read would be reading and writing one handle
-    // in a single pass, which is exactly what is not allowed.
+    // Level 0 through plain addPass and execute, the others through
+    // addComputePass: the write-after-write on `hiZ` orders them.
     const hiZ = frameGraph.createTexture({
       label: `ssrHiZ_${viewId}`,
       width,
@@ -280,21 +275,12 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     // One stable descriptor object per shader, from the pipeline's own variant
     // cache: pex-gpu keys compiled pipelines by identity, so building one per
     // frame recompiles per frame.
-    const hiZCopyPipeline = renderPipeline.getPassPipeline(
-      "ssr.hiZ.copy",
-      hiZCopyShader,
-      NO_DEFINES,
-      {},
-    );
-    const hiZReducePipeline = renderPipeline.getPassPipeline(
-      "ssr.hiZ.reduce",
-      hiZReduceShader,
-      NO_DEFINES,
-      {},
-    );
+    const hiZCopyPipeline = renderPipeline.getPassPipeline("ssr.hiZ.copy", {
+      shader: hiZCopyShader,
+    });
 
     frameGraph.addPass({
-      name: `ssr.hiZ.0.${viewId}`,
+      name: `ssr.hiZ.copy.${viewId}`,
       colorAttachments: [{ texture: hiZ }],
       uniforms: { uDepthTexture: depth },
       renderView,
@@ -308,24 +294,24 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     });
 
     for (let level = 1; level < levels; level++) {
-      frameGraph.addPass({
-        name: `ssr.hiZ.${level}.${viewId}`,
-        colorAttachments: [
-          { texture: frameGraph.getTextureView(hiZ, { baseMipLevel: level }) },
-        ],
+      addComputePass({
+        name: `ssr.hiZ.reduce[${level}]`,
+        compute: hiZReduceShader,
         uniforms: {
           uPreviousLevelTexture: frameGraph.getTextureView(hiZ, {
             baseMipLevel: level - 1,
           }),
         },
-        renderView,
-        execute: ({ uniforms }) => {
-          renderPipeline.drawFullscreen({
-            label: "ssrHiZReduce",
-            pipeline: hiZReducePipeline,
-            uniforms,
-          });
-        },
+        writes: [
+          {
+            binding: "uLevel",
+            texture: frameGraph.getTextureView(hiZ, { baseMipLevel: level }),
+          },
+        ],
+        dispatch: [
+          Math.ceil(Math.max(1, width >> level) / 8),
+          Math.ceil(Math.max(1, height >> level) / 8),
+        ],
       });
     }
     textures.set("ssr.hiZ", hiZ);

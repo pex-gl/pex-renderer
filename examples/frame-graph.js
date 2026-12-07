@@ -32,10 +32,9 @@ import { copyShader, tintedCopyShader } from "./frame-graph-ssr-shaders.js";
 //   chain reads the opaque image and republishes it, so the scene passes after
 //   it draw into what it produced. It also registers at the "postProcessing"
 //   stage, which is what MSAA needs.
-// - the stage context's addRenderPass(), so an injected pass costs no more to write than
-//   a built-in effect's, and addPass directly where it doesn't fit: the depth
-//   pyramid writes one mip level per pass and resolves the level below inside
-//   execute.
+// - the stage context's addRenderPass() and addComputePass(), so an injected
+//   pass costs no more to write than a built-in effect's, and addPass directly
+//   with execute for the depth pyramid's first level.
 // - createTexture, pooled and mipped and persistent, and importTexture, all
 //   visible in the memory timeline below.
 //
@@ -374,31 +373,23 @@ gui.addParam("History weight", State.ssr, "historyWeight", {
 
 gui.addColumn("Overrides");
 // Replaces what the pipeline's grab pass draws while keeping its declaration:
-// same attachments, same uniforms. The refraction of the glass sphere is what
-// samples the result.
+// same attachments, same uniforms, its command with another pipeline. The
+// refraction of the glass sphere is what samples the result.
 gui.addParam("Tint grab pass", State, "tintedGrab", null, (enabled) => {
   frameGraph.overridePass(
     `grab.${cameraId}`,
     enabled
       ? (declaration) => ({
           ...declaration,
-          execute: ({ uniforms }) => {
-            renderPipeline.drawFullscreen({
-              label: "tintedGrabPassCopy",
-              pipeline: renderPipeline.getPassPipeline(
-                "tintedGrab",
-                tintedCopyShader,
-                new Set(),
-                {},
-              ),
-              uniforms: {
-                ...uniforms,
-                uTint: {
-                  color: State.tintColor,
-                  saturation: State.tintSaturation,
-                },
-              },
-            });
+          uniforms: {
+            ...declaration.uniforms,
+            uTint: { color: State.tintColor, saturation: State.tintSaturation },
+          },
+          command: {
+            ...declaration.command,
+            pipeline: renderPipeline.getPassPipeline("tintedGrab", {
+              shader: tintedCopyShader,
+            }),
           },
         })
       : null,

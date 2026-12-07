@@ -774,7 +774,7 @@ export function fragmentOutputStruct(
  *
  * A location means nothing on its own — it selects the pass attachment at the
  * same index — and the two lists are built in different files: the struct here,
- * the `color: [...]` attachments in the render pipeline. So both order by this
+ * the `colorAttachments` in the render pipeline. So both order by this
  * one list rather than by whatever asked for each output. Getting it wrong
  * passes validation whenever the mismatched formats happen to be
  * component-compatible, and then writes each buffer's contents into the next

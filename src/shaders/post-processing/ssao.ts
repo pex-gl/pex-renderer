@@ -6,7 +6,11 @@ import {
   fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { FRAGMENT_COORD, fullscreenVertex, passStruct } from "./common.js";
+import {
+  FRAGMENT_COORD,
+  fullscreenVertex,
+  passStruct,
+} from "../render-view-pass.js";
 
 // Screen-space ambient occlusion: two interchangeable estimators writing a
 // visibility buffer, the filter each needs to clean it up, and the mix back into

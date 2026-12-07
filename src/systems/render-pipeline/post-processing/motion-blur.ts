@@ -70,7 +70,7 @@ const motionBlur: PostProcessingEffect = {
     // Separable, so each invocation reads a row of a tile rather than all of
     // it: one pass of tileSize² reads would leave most of the machine idle.
     const [rows] = addRenderPass({
-      name: "tileMaxX",
+      name: "motionBlur.tileMaxX",
       shader: motionBlurTileMaxXShader,
       constants,
       uniforms: {
@@ -87,7 +87,7 @@ const motionBlur: PostProcessingEffect = {
     });
 
     const [tiles] = addRenderPass({
-      name: "tileMaxY",
+      name: "motionBlur.tileMaxY",
       shader: motionBlurTileMaxYShader,
       constants,
       uniforms: { uTexture: rows!, uTextureSampler: samplers.linear },
@@ -100,7 +100,7 @@ const motionBlur: PostProcessingEffect = {
     });
 
     const [neighborMax] = addRenderPass({
-      name: "neighborMax",
+      name: "motionBlur.neighborMax",
       shader: motionBlurNeighborMaxShader,
       uniforms: { uTexture: tiles!, uTextureSampler: samplers.linear },
       colorAttachments: [
@@ -112,7 +112,7 @@ const motionBlur: PostProcessingEffect = {
     });
 
     addRenderPass({
-      name: "main",
+      name: "motionBlur.main",
       shader: motionBlurShader,
       constants: { MOTION_BLUR_SAMPLES: component.samples ?? 35 },
       uniforms: {

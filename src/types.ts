@@ -31,12 +31,13 @@ import type { Vec2, Vec3, Quat, Mat3, Mat4, TypedArray } from "pex-math";
 import type { FrameGraph, ResourceHandle } from "./frame-graph/index.js";
 import type createFullscreenGeometry from "./fullscreen-geometry.js";
 import type { LightKind } from "./systems/render-pipeline/shadow-mapping.js";
+import type { PostProcessingEffect } from "./systems/render-pipeline/post-processing.js";
 import type {
   ComputePassOptions,
+  PassPipelineVariant,
   PassScope,
-  PostProcessingEffect,
   RenderPassOptions,
-} from "./systems/render-pipeline/post-processing.js";
+} from "./systems/render-pipeline/render-view-passes.js";
 import type { RenderTextures } from "./systems/render-pipeline/render-textures.js";
 import type { RENDER_PIPELINE_STAGES } from "./systems/render-pipeline/render-pipeline.js";
 
@@ -2036,15 +2037,11 @@ export interface RenderPipelineCore {
   transmissionLayers: number;
   /** Set when the canvas is configured `alphaMode: "premultiplied"`. */
   premultipliedAlpha: boolean;
-  fullscreen: ReturnType<typeof createFullscreenGeometry>;
   samplers: Samplers;
   blitPipeline: RenderPipeline;
   blitPremultipliedPipeline: RenderPipeline;
-  grabPipeline: RenderPipeline;
   /** Resolve the depth buffer under MSAA so effects can sample it. */
   depthResolve: boolean;
-  depthResolvePipelines: Map<number, RenderPipeline>;
-  getDepthResolvePipeline(sampleCount: number): RenderPipeline;
   /** Main pass attachments every view gets. `"color"` and `"depth"` always. */
   colorAttachments: Set<string>;
   colorFormat: GPUTextureFormat;
@@ -2053,7 +2050,6 @@ export interface RenderPipelineCore {
   colorAttachmentFormats: Record<string, GPUTextureFormat>;
 
   drawMeshes(options: DrawMeshesOptions): void;
-  drawFullscreen(command: RenderCommand): void;
   update(
     entities: Entity[],
     options?: RenderPipelineUpdateOptions,
@@ -2121,11 +2117,27 @@ export interface Samplers {
   linearRepeat: GPUSampler;
 }
 // Members post-processing.ts mixes into render-pipeline-system.
+// Members render-view-passes.ts mixes into render-pipeline-system.
+export interface RenderViewPassMethods {
+  fullscreen: ReturnType<typeof createFullscreenGeometry>;
+  passPipelines: Map<string, RenderPipeline | ComputePipeline>;
+  drawFullscreen(command: RenderCommand): void;
+  getPassPipeline(
+    key: string,
+    variant: PassPipelineVariant,
+  ): RenderPipeline | ComputePipeline;
+  /** {@link RenderViewContext.addRenderPass}, for the view in `scope`. */
+  addRenderPass(scope: PassScope, options: RenderPassOptions): ResourceHandle[];
+  /** {@link RenderViewContext.addComputePass}, for the view in `scope`. */
+  addComputePass(
+    scope: PassScope,
+    options: ComputePassOptions,
+  ): ResourceHandle[];
+}
 export interface PostProcessingMethods {
   /** `null` marks an effect whose module failed to load, so it is not retried. */
   postProcessingEffects: Map<string, PostProcessingEffect | null>;
   postProcessingLoading: Map<string, Promise<void>>;
-  passPipelines: Map<string, RenderPipeline | ComputePipeline>;
   loadPostProcessingEffect(entry: {
     name: string;
     load: () => Promise<{ default: PostProcessingEffect }>;
@@ -2139,21 +2151,6 @@ export interface PostProcessingMethods {
     cameraEntity: Entity,
     pending?: Promise<unknown>[],
   ): Promise<unknown>[] | undefined;
-  getPassPipeline(
-    key: string,
-    shader: (defines: Set<string>) => string,
-    defines: Set<string>,
-    constants: Record<string, number | boolean>,
-    blend?: RenderPipeline["blend"],
-    compute?: boolean,
-  ): RenderPipeline | ComputePipeline;
-  /** {@link RenderViewContext.addRenderPass}, for the view and effect in `scope`. */
-  addRenderPass(scope: PassScope, options: RenderPassOptions): ResourceHandle[];
-  /** {@link RenderViewContext.addComputePass}, for the view and effect in `scope`. */
-  addComputePass(
-    scope: PassScope,
-    options: ComputePassOptions,
-  ): ResourceHandle[];
   enabledPostProcessingEffects(
     cameraEntity: Entity,
   ): Generator<PostProcessingEffect>;
@@ -2202,11 +2199,7 @@ export interface ColorAttachmentsContext extends FrameContext {
   /** Add a name to request it. `"color"` and `"depth"` are always present. */
   colorAttachments: Set<string>;
 }
-/**
- * Context of every per-view stage after `colorAttachments`, and of each
- * built-in effect. Inside an effect, pass names are prefixed with its own:
- * `"main"` declares `"dof.main.<viewId>"`.
- */
+/** Context of every per-view stage after `colorAttachments`, and of each built-in effect. */
 export interface RenderViewContext extends FrameContext {
   renderView: CameraRenderView;
   /**
@@ -2250,8 +2243,9 @@ export interface TransmissionLayer {
 
 /**
  * The render-pipeline-system object built in
- * systems/render-pipeline/render-pipeline.ts by spreading ShadowMappingMethods,
- * PostProcessingMethods, CullingMethods and SortingMethods into one literal
+ * systems/render-pipeline/render-pipeline.ts by spreading RenderViewPassMethods,
+ * ShadowMappingMethods, PostProcessingMethods, CullingMethods and
+ * SortingMethods into one literal
  * alongside RenderPipelineCore. Declared once here rather than in any single
  * one of those files because each calls back into members another one
  * contributes (a shadow pass calls `drawMeshes`, post-processing reads `time`):
@@ -2261,6 +2255,7 @@ export interface TransmissionLayer {
  * file's own object literal alone.
  */
 export type RenderPipelineSystem = RenderPipelineCore &
+  RenderViewPassMethods &
   ShadowMappingMethods &
   PostProcessingMethods &
   CullingMethods &

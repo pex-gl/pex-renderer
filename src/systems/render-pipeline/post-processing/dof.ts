@@ -228,7 +228,7 @@ const dof: PostProcessingEffect = {
 
     const [focus] = focusOnScreenPoint
       ? addRenderPass({
-          name: "focus",
+          name: "dof.focus",
           shader: dofFocusShader,
           uniforms: { uDoFParams, ...depthUniforms },
           colorAttachments: [
@@ -289,7 +289,7 @@ const dof: PostProcessingEffect = {
       const velocity = textures.get("velocity");
 
       addRenderPass({
-        name: "cocResolve",
+        name: "dof.cocResolve",
         shader: dofCoCResolveShader,
         defines: new Set([
           ...defines,
@@ -339,7 +339,7 @@ const dof: PostProcessingEffect = {
     const cocDefines = resolvedCoC ? ["USE_DOF_RESOLVED_COC"] : [];
 
     const [prefilter] = addRenderPass({
-      name: "prefilter",
+      name: "dof.prefilter",
       shader: dofPrefilterShader,
       defines: new Set([...defines, ...cocDefines]),
       constants: { USE_DOF_PHYSICAL: physical },
@@ -364,7 +364,7 @@ const dof: PostProcessingEffect = {
     // past the edge it belongs to.
     for (let level = 1; level < mipLevelCount; level++) {
       addRenderPass({
-        name: `downsample[${level}]`,
+        name: `dof.downsample[${level}]`,
         shader: dofDownsampleShader,
         // Not a read edge: the level below is a view of the texture this pass
         // writes, ordered by the write-after-write against the pass filling it.
@@ -397,7 +397,7 @@ const dof: PostProcessingEffect = {
     };
 
     const [rows] = addRenderPass({
-      name: "tileMaxX",
+      name: "dof.tileMaxX",
       shader: dofTileMaxXShader,
       constants: tileConstants,
       uniforms: { uTexture: prefilter, uTextureSampler: samplers.linear },
@@ -410,7 +410,7 @@ const dof: PostProcessingEffect = {
     });
 
     const [tiles] = addRenderPass({
-      name: "tileMaxY",
+      name: "dof.tileMaxY",
       shader: dofTileMaxYShader,
       constants: tileConstants,
       uniforms: { uTexture: rows!, uTextureSampler: samplers.linear },
@@ -423,7 +423,7 @@ const dof: PostProcessingEffect = {
     });
 
     const [dilated] = addRenderPass({
-      name: "tileDilate",
+      name: "dof.tileDilate",
       shader: dofTileDilateShader,
       constants: tileConstants,
       uniforms: { uTexture: tiles!, uTextureSampler: samplers.linear },
@@ -436,7 +436,7 @@ const dof: PostProcessingEffect = {
     });
 
     const [far, near] = addRenderPass({
-      name: "far",
+      name: "dof.far",
       shader: dofGatherShader,
       constants: {
         DOF_NEAR_RINGS: nearRings,
@@ -480,7 +480,7 @@ const dof: PostProcessingEffect = {
 
     if (component.postFilter ?? true) {
       [farField, nearField] = addRenderPass({
-        name: "farBlur",
+        name: "dof.farBlur",
         shader: dofPostFilterShader,
         uniforms: {
           uTexture: far!,
@@ -505,7 +505,7 @@ const dof: PostProcessingEffect = {
     }
 
     addRenderPass({
-      name: "main",
+      name: "dof.main",
       shader: dofCompositeShader,
       defines: new Set([
         ...defines,

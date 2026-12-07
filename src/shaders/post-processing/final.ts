@@ -5,7 +5,11 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct, TEXEL_SIZE } from "./common.js";
+import {
+  fullscreenVertex,
+  passStruct,
+  TEXEL_SIZE,
+} from "../render-view-pass.js";
 
 // The last pass: the effects that want the finished, display-referred image —
 // FXAA and film grain — plus the output opacity.

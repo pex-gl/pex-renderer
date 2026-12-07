@@ -1,6 +1,6 @@
 import { shaders } from "pex-renderer";
 
-const { fullscreenVertex, passStruct } = shaders.postProcessing;
+const { fullscreenVertex, passStruct } = shaders.renderViewPass;
 
 // WGSL for the screen-space reflections the frame-graph example injects. See
 // frame-graph-ssr.js for what each pass is and where it joins the frame.
@@ -195,13 +195,10 @@ fn edgeFade(texCoord: vec2f) -> f32 {
 `;
 
 // ─── Hierarchical depth ──────────────────────────────────────────────────────
-// Declared with addPass rather than the pipeline's fullscreen helper: each pass
-// draws into one mip level of the texture the previous one wrote, which is a
-// sub-resource write the helper has no vocabulary for. No uniform block either,
-// so bindings start at 0 rather than after uPass.
 
 /**
- * Depth into mip 0 of the pyramid.
+ * Depth into mip 0 of the pyramid. No uniform block: drawn through addPass,
+ * so bindings start at 0 rather than after uPass.
  *
  * The pyramid is an integer format holding the bits of a float: it is only ever
  * read with textureLoad, but a `texture_2d<f32>` binding asks for a filterable
@@ -228,18 +225,24 @@ fn fragmentMain(input: VertexOutput) -> @location(0) u32 {
  * there.
  */
 export const hiZReduceShader = () => /* wgsl */ `
-@group(0) @binding(0) var uPreviousLevelTexture: texture_2d<u32>;
+${passStruct}
 
-${fullscreenVertex()}
+@group(0) @binding(1) var uPreviousLevelTexture: texture_2d<u32>;
+@group(0) @binding(2) var uLevel: texture_storage_2d<r32uint, write>;
 
 fn load(coord: vec2i, size: vec2i) -> f32 {
   return bitcast<f32>(textureLoad(uPreviousLevelTexture, min(coord, size - 1), 0).r);
 }
 
-@fragment
-fn fragmentMain(input: VertexOutput) -> @location(0) u32 {
+@compute @workgroup_size(8, 8, 1)
+fn computeMain(@builtin(global_invocation_id) globalId: vec3u) {
+  // uPass.viewportSize is this level's size: the dispatch rounds up past it.
+  if (any(vec2f(globalId.xy) >= uPass.viewportSize)) {
+    return;
+  }
+
   let size = vec2i(textureDimensions(uPreviousLevelTexture));
-  let base = vec2i(input.position.xy) * 2;
+  let base = vec2i(globalId.xy) * 2;
 
   var nearest = load(base, size);
   nearest = max(nearest, load(base + vec2i(1, 0), size));
@@ -261,7 +264,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) u32 {
     nearest = max(nearest, load(base + vec2i(2, 2), size));
   }
 
-  return bitcast<u32>(nearest);
+  textureStore(uLevel, vec2i(globalId.xy), vec4u(bitcast<u32>(nearest), 0u, 0u, 0u));
 }
 `;
 

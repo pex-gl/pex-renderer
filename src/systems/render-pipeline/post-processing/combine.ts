@@ -3,8 +3,6 @@ import {
   TONE_MAP_DEFINE,
 } from "../../../shaders/post-processing/combine.js";
 
-import { resolvePassFormat } from "../render-textures.js";
-
 import type { DitherComponentOptions } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
@@ -37,7 +35,6 @@ const getDitherSettings = (
  */
 const combine: PostProcessingEffect = {
   name: "combine",
-  srgb: true,
   declare({ renderView, textures, samplers, frameIndex, addRenderPass }) {
     const camera = renderView.camera;
     const postProcessing = renderView.cameraEntity.postProcessing!;
@@ -52,16 +49,13 @@ const combine: PostProcessingEffect = {
     const addsLensFlare = !!lensFlare && !!flare;
     const showsFog = !!fog && !!depth;
 
-    // The format `addRenderPass()` is about to allocate, so the dither matches
+    // Display-referred from here on: later passes publishing "color" inherit
     // it.
-    const ditherSettings = getDitherSettings(
-      dither,
-      resolvePassFormat(textures, { srgb: combine.srgb, replacesColor: true }),
-      frameIndex,
-    );
+    const format: GPUTextureFormat = "rgba8unorm-srgb";
+    const ditherSettings = getDitherSettings(dither, format, frameIndex);
 
     addRenderPass({
-      name: "main",
+      name: "combine.main",
       shader: combineShader,
       defines: new Set([
         // Null leaves the image linear and un-mapped, which is what any
@@ -125,7 +119,9 @@ const combine: PostProcessingEffect = {
           uLUTTextureSampler: samplers.linear,
         }),
       },
-      colorAttachments: [{ texture: {}, publish: ["combine.main", "color"] }],
+      colorAttachments: [
+        { texture: { format }, publish: ["combine.main", "color"] },
+      ],
     });
   },
 };

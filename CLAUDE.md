@@ -214,8 +214,9 @@ post-processing published. So splicing passes into a frame is just publishing
 `"color"`, and nothing downstream has to be told they exist.
 
 `addRenderPass`/`addComputePass` publish only what an output names in
-`publish` (full names), and nothing for a pass dropped by `overridePass`. An
-intermediate `debugRender` should show must be published too.
+`publish`, and nothing for a pass dropped by `overridePass`. An intermediate
+`debugRender` should show must be published too. Pass and register names are
+full names everywhere, built-in effects included: `name: "dof.main"`.
 
 Renderer systems read the register too: a renderer exposes
 `inputs(passOptions) => string[]`, the pipeline resolves those names as it
@@ -238,7 +239,7 @@ somewhere downstream. `require` is `get` plus that report when nothing qualifies
 - `components/` — one file per component type (e.g. `camera.js`, `material.js`, `geometry.js`, `transform.js`, `skybox.js`, lights, helpers). `components/index.js` re-exports all.
 - `systems/` — one file per system, mirroring most components. Subdirectories:
   - `systems/renderer/` — renderer systems (`standard`, `basic`, `line`, `skybox`, `base`) that issue actual draw calls for materials/geometry.
-  - `systems/render-pipeline/` — the pipeline that declares passes into the frame graph: culling, shadow mapping, descriptors, and `post-processing.ts` (effect registry with on-demand `import()` per enabled effect). `post-processing/` holds one module per effect (ssao, dof, bloom, combine, smaa, final), each a `PostProcessingEffect` describing its sub-passes; the WGSL they use lives in `shaders/post-processing/`, one file per effect too.
+  - `systems/render-pipeline/` — the pipeline that declares passes into the frame graph: culling, shadow mapping, descriptors, `render-view-passes.ts` (`addRenderPass`/`addComputePass`, their pipeline variant cache, the fullscreen triangle, the Gaussian pyramid; WGSL in `shaders/render-view-pass.ts`), and `post-processing.ts` (effect registry with on-demand `import()` per enabled effect). `post-processing/` holds one module per effect (ssao, dof, bloom, combine, smaa, final), each a `PostProcessingEffect` describing its sub-passes; the WGSL they use lives in `shaders/post-processing/`, one file per effect too.
 - `loaders/` — asset loading, primarily `glTF.js` for glTF/GLB scene import.
 - `utils/` — small standalone helpers (e.g. `blue-noise.js`).
 - `utils.js` — shared constants/helpers used across systems: `NAMESPACE` (used for `console.debug`/`console.error` prefixes), temp math scratch objects (`TEMP_VEC3`, `TEMP_MAT4`, etc. — reused to avoid allocations in hot paths), fullscreen quad/triangle geometry, cubemap projection data.

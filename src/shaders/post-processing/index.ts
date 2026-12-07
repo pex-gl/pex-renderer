@@ -1,4 +1,4 @@
-export * from "./common.js";
+export * from "../render-view-pass.js";
 export * from "./ssao.js";
 export * from "./dof.js";
 export * from "./bloom.js";

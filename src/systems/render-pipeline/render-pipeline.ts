@@ -1,27 +1,22 @@
-import { submit, createSampler, isGpuTexture } from "pex-gpu";
+import { createSampler, isGpuTexture } from "pex-gpu";
 import { toLinear } from "pex-color";
 
 import shadowMappingPipelineMethods from "./shadow-mapping.js";
 import postProcessingPipelineMethods, {
   POST_PROCESSING_STAGES,
 } from "./post-processing.js";
+import renderViewPassMethods, {
+  declareGaussianPyramid,
+} from "./render-view-passes.js";
 import cullingPipelineMethods from "./culling.js";
 import sortingPipelineMethods, { getTransmissionLayers } from "./sorting.js";
-import createFullscreenGeometry from "../../fullscreen-geometry.js";
 import { SCENE_OUTPUT_MEMBERS } from "../../shaders/wgsl.js";
 import { blitShader } from "../../shaders/blit.js";
 import { grabPassShader } from "../../shaders/grab-pass.js";
 import { depthResolveShader } from "../../shaders/depth-resolve.js";
-import {
-  GAUSSIAN_PYRAMID_RADIUS,
-  GAUSSIAN_PYRAMID_SIGMA,
-  gaussianBlurShader,
-} from "../../shaders/gaussian-pyramid.js";
-import { isTextureDescriptor } from "../../frame-graph/state.js";
 import { RenderTextures } from "./render-textures.js";
 import { getDefaultViewport, getSkyboxEnvMap, mapValues } from "../../utils.js";
 
-import type { RenderCommand, RenderPipeline } from "pex-gpu";
 import type {
   DrawMeshesOptions,
   Entity,
@@ -45,80 +40,10 @@ const BLIT_PREMULTIPLIED_WGSL = blitShader(
   new Set(["USE_PREMULTIPLIED_ALPHA"]),
 );
 
-const levelSize = (size: number, level: number) => Math.max(1, size >> level);
+const MSAA_SAMPLE_COUNT = 4;
 
-const BLUR_X = {
-  axis: [1, 0],
-  sigma: GAUSSIAN_PYRAMID_SIGMA,
-  radius: GAUSSIAN_PYRAMID_RADIUS,
-};
-const BLUR_Y = { ...BLUR_X, axis: [0, 1] };
-
-/**
- * Fill levels 1+ of `texture` from level 0 with a Gaussian pyramid: each level
- * is level N-1 blurred along x, then along y, downsampling as it goes. Unlike a
- * box mip chain, a level does not snap to a 2^N grid, so it doesn't look blocky
- * or shimmer as its content moves.
- *
- * `name` prefixes the pass names, which must be unique within the frame.
- *
- * Reference: Filament `PostProcessManager::generateGaussianMipmap`
- * https://github.com/google/filament/blob/main/filament/src/PostProcessManager.cpp
- */
-const declareGaussianPyramid = (
-  { frameGraph, samplers, addRenderPass }: RenderViewContext,
-  texture: ResourceHandle,
-  name: string,
-): void => {
-  const descriptor = frameGraph.describe(texture);
-  if (!descriptor || !isTextureDescriptor(descriptor)) return;
-
-  // pex-gpu's default, so the scratch matches what `texture` was allocated as.
-  const {
-    width,
-    height,
-    format = "rgba8unorm",
-    mipLevelCount = 1,
-  } = descriptor;
-
-  for (let level = 1; level < mipLevelCount; level++) {
-    // Scratch at the destination's width: the x pass downsamples x only.
-    const [blurredX] = addRenderPass({
-      name: `${name}.blurX[${level}]`,
-      shader: gaussianBlurShader,
-      uniforms: {
-        uTexture: frameGraph.getTextureView(texture, {
-          baseMipLevel: level - 1,
-        }),
-        uTextureSampler: samplers.linear,
-        uGaussianBlur: BLUR_X,
-      },
-      colorAttachments: [
-        {
-          texture: {
-            size: [levelSize(width, level), levelSize(height, level - 1)],
-            format,
-          },
-        },
-      ],
-    });
-
-    addRenderPass({
-      name: `${name}.blurY[${level}]`,
-      shader: gaussianBlurShader,
-      uniforms: {
-        uTexture: blurredX!,
-        uTextureSampler: samplers.linear,
-        uGaussianBlur: BLUR_Y,
-      },
-      colorAttachments: [
-        {
-          texture: frameGraph.getTextureView(texture, { baseMipLevel: level }),
-        },
-      ],
-    });
-  }
-};
+// One generator, so the pass pipeline cache holds one variant.
+const msaaDepthResolveShader = () => depthResolveShader(MSAA_SAMPLE_COUNT);
 
 /**
  * The stages the pipeline enters per view, in order. Each is entered whether or
@@ -153,8 +78,6 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
   debugRender: "",
   reversibleToneMap: false,
 
-  fullscreen: createFullscreenGeometry(ctx),
-
   samplers: {
     linear: createSampler(ctx, { filter: "linear" }),
     nearest: createSampler(ctx, { filter: "nearest" }),
@@ -173,40 +96,12 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     shader: BLIT_PREMULTIPLIED_WGSL,
     depthWriteEnabled: false,
   },
-  grabPipelines: new Map<number, RenderPipeline>(),
-
-  getGrabPipeline(useDepth: boolean, orthographic: boolean) {
-    const key = Number(useDepth) | (Number(orthographic) << 1);
-    return this.grabPipelines.getOrInsertComputed(key, () => {
-      const defines = new Set<string>();
-      if (useDepth) defines.add("USE_DEPTH");
-      if (orthographic) defines.add("ORTHOGRAPHIC");
-      return {
-        shader: grabPassShader(defines),
-        depthWriteEnabled: false,
-      };
-    });
-  },
   /**
    * Resolve the depth buffer under MSAA so it can be sampled. Off, depth
    * readers sit out the frame.
    */
   // TODO(dmnsgn): default to true once the MSAA scene pass GPU hang is fixed.
   depthResolve: false,
-  depthResolvePipelines: new Map<number, RenderPipeline>(),
-
-  /** One variant per MSAA level, since the sample loop is unrolled per count. */
-  getDepthResolvePipeline(sampleCount: number) {
-    return this.depthResolvePipelines.getOrInsertComputed(sampleCount, () => {
-      return {
-        shader: depthResolveShader(sampleCount),
-        // Writes @builtin(frag_depth) over the whole target, so the test only
-        // has to let every fragment through.
-        depthWriteEnabled: true,
-        depthCompare: "always" as GPUCompareFunction,
-      };
-    });
-  },
 
   /**
    * Rejects hidden fragments before shading, and lets ambient occlusion be a
@@ -231,19 +126,11 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     responsive: "r8unorm",
   } as Record<string, GPUTextureFormat>,
 
+  ...renderViewPassMethods({ ctx, frameGraph }),
   ...shadowMappingPipelineMethods({ frameGraph }),
   ...postProcessingPipelineMethods({ ctx, frameGraph }),
   ...cullingPipelineMethods(),
   ...sortingPipelineMethods(),
-
-  /** The fullscreen triangle, drawn by whatever the command asks for. */
-  drawFullscreen(command: RenderCommand) {
-    submit(ctx, {
-      attributes: this.fullscreen.triangle.attributes,
-      count: this.fullscreen.triangle.count,
-      ...command,
-    });
-  },
 
   /** Dispatch one pass' draws to every renderer implementing its entry point. */
   drawMeshes({
@@ -373,7 +260,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // then cascades through every pipeline and bind group built against it.
     const requestedSampleCount =
       (useTAA ? 1 : postProcessing?.msaa?.sampleCount) ?? 1;
-    const sampleCount = requestedSampleCount > 1 ? 4 : 1;
+    const sampleCount = requestedSampleCount > 1 ? MSAA_SAMPLE_COUNT : 1;
     const msaa = sampleCount > 1;
 
     const renderPassView: CameraRenderView = {
@@ -397,7 +284,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // Ordered by `SCENE_OUTPUT_MEMBERS`: shaders number `@location`s from it,
     // and a location selects the attachment at the same index.
     const sceneOutputs = SCENE_OUTPUT_MEMBERS.map(({ name }) => name);
-    const colorOutputs = [
+    const attachmentNames = [
       "color",
       ...sceneOutputs.filter((name) => colorAttachments.has(name)),
       // Added at the "colorAttachments" stage: an external renderer numbers its
@@ -409,7 +296,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     const attachmentTextures: Record<string, ResourceHandle> = {};
     const msaaAttachmentTextures: Record<string, ResourceHandle> = {};
-    for (const name of colorOutputs) {
+    for (const name of attachmentNames) {
       const descriptor = {
         width,
         height,
@@ -470,27 +357,33 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     const declareDepthResolve = () => {
       if (!msaa || !depthTexture || !this.depthResolve) return;
 
-      const label = `depthResolve.${viewId}`;
       const resolved = frameGraph.createTexture({
         label: `renderPipelineDepthResolved.${viewId}`,
         width,
         height,
         format: this.depthFormat,
       });
-      const pipeline = this.getDepthResolvePipeline(sampleCount);
 
-      frameGraph.addPass({
-        name: label,
-        depthStencilAttachment: { texture: resolved, depthClearValue: 0 },
-        uniforms: { uDepthTexture: depthTexture },
-        renderView: renderPassView,
-        execute: ({ uniforms }) => {
-          this.drawFullscreen({ label, pipeline, uniforms });
+      this.addRenderPass(
+        { renderView: renderPassView, textures },
+        {
+          name: "depthResolve",
+          shader: msaaDepthResolveShader,
+          uniforms: { uDepthTexture: depthTexture },
+          colorAttachments: [],
+          // The multisampled original stays reachable for readers accepting
+          // it.
+          depthStencilAttachment: {
+            texture: resolved,
+            depthClearValue: 0,
+            publish: "depth",
+          },
+          // Writes @builtin(frag_depth) over the whole target, so the test only
+          // has to let every fragment through.
+          depthWriteEnabled: true,
+          depthCompare: "always",
         },
-      });
-
-      // The multisampled original stays reachable for readers accepting it.
-      textures.set("depth", resolved);
+      );
     };
 
     const layer = cameraEntity._layer;
@@ -716,44 +609,34 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       const mipLevelCount = 1 + Math.floor(Math.log2(Math.max(width, height)));
 
       const grabPass = (name: string) => {
-        const label = `${name}.${viewId}`;
-        const grab = frameGraph.createTexture({
-          label,
-          width,
-          height,
-          format: this.colorFormat,
-          mipLevelCount,
-        });
-
         // Single-sample only: under MSAA without a depth resolve, refraction
         // blurs as if the background were distant.
         const depth = textures.get("depth");
 
-        frameGraph.addPass({
-          name: label,
-          colorAttachments: [{ texture: grab }],
+        const defines = new Set<string>();
+        if (depth) defines.add("USE_DEPTH");
+        if (camera.projection === "orthographic") defines.add("ORTHOGRAPHIC");
+
+        const [grab] = context.addRenderPass({
+          name,
+          shader: grabPassShader,
+          defines,
           uniforms: {
             uTexture: textures.get("color")!,
             ...(depth && { uDepthTexture: depth }),
           },
-          renderView: renderPassView,
-          execute: ({ uniforms }) => {
-            this.drawFullscreen({
-              label,
-              pipeline: this.getGrabPipeline(
-                !!depth,
-                camera.projection === "orthographic",
-              ),
-              uniforms,
-            });
-          },
+          colorAttachments: [
+            {
+              texture: { format: this.colorFormat, mipLevelCount },
+              // Republished per grab, so the pass declared next picks up the
+              // image as of that point rather than the one the previous grab
+              // left behind.
+              publish: "transmission.grab",
+            },
+          ],
         });
 
-        declareGaussianPyramid(context, grab, name);
-
-        // Republished per grab, so the pass declared next picks up the image as
-        // of that point rather than the one the previous grab left behind.
-        textures.set("transmission.grab", grab);
+        declareGaussianPyramid(context, grab!, name);
       };
 
       transmission.layers.forEach(({ transmitted, transparents }, index) => {
@@ -900,6 +783,5 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // Descriptors, not GPU objects: pex-gpu holds the compiled pipelines in a
     // WeakMap keyed by these, so releasing them is what lets those go.
     this.passPipelines.clear();
-    this.depthResolvePipelines.clear();
   },
 });

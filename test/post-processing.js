@@ -46,6 +46,9 @@ const { RenderTextures } =
 const postProcessingMethods = (
   await import("../lib/systems/render-pipeline/post-processing.js")
 ).default;
+const renderViewPassMethods = (
+  await import("../lib/systems/render-pipeline/render-view-passes.js")
+).default;
 const { postProcessing: shaders } = await import("../lib/shaders/index.js");
 
 // smaa is deliberately absent: its area/search lookups load through an Image,
@@ -122,13 +125,20 @@ function createStubPool() {
 }
 
 // Enough of a context for the effects that build their own fixed textures
-// (ssao's noise): they key WeakMaps on it and call pex-gpu's createTexture,
-// which only needs a device that can hand one back.
+// (ssao's noise) and for the fullscreen triangle: they key WeakMaps on it and
+// call pex-gpu's createTexture and createBuffer, which only need a device that
+// can hand one back.
 const ctx = {
   device: {
     createTexture: (descriptor) => ({
       ...descriptor,
       createView: () => ({}),
+      destroy() {},
+    }),
+    createBuffer: (descriptor) => ({
+      ...descriptor,
+      getMappedRange: () => new ArrayBuffer(descriptor.size),
+      unmap() {},
       destroy() {},
     }),
     queue: { writeTexture() {}, submit() {}, writeBuffer() {} },
@@ -158,6 +168,7 @@ function declareFrame(
   graph.pool = pool ?? createStubPool();
 
   const system = {
+    ...renderViewPassMethods({ ctx, frameGraph: graph }),
     ...postProcessingMethods({ ctx, frameGraph: graph }),
     time: 0,
     frameIndex,
@@ -166,7 +177,6 @@ function declareFrame(
       nearest: { id: "n" },
       linearRepeat: { id: "r" },
     },
-    drawFullscreen() {},
   };
   for (const name of load)
     system.postProcessingEffects.set(name, EFFECTS[name]);

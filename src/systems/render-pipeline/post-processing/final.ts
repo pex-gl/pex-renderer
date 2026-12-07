@@ -21,7 +21,6 @@ const FXAA_THRESHOLDS = [
  */
 const final: PostProcessingEffect = {
   name: "final",
-  srgb: true,
   declare({ renderView, textures, samplers, addRenderPass }) {
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const { fxaa, filmGrain, opacity } = postProcessing;
@@ -37,7 +36,7 @@ const final: PostProcessingEffect = {
     const [luma] =
       fxaa || filmGrain
         ? addRenderPass({
-            name: "luma",
+            name: "final.luma",
             shader: lumaShader,
             uniforms: { uTexture: color, uTextureSampler: samplers.linear },
             colorAttachments: [
@@ -53,7 +52,7 @@ const final: PostProcessingEffect = {
     const edge = FXAA_THRESHOLDS[fxaa?.quality ?? 2] ?? FXAA_THRESHOLDS[2];
 
     addRenderPass({
-      name: "main",
+      name: "final.main",
       shader: finalShader,
       defines: new Set([
         ...(fxaa ? ["USE_FXAA"] : []),

@@ -8,6 +8,7 @@ export * as grabPass from "./grab-pass.js";
 export * as line from "./line.js";
 export * as overlay from "./overlay.js";
 export * as postProcessing from "./post-processing/index.js";
+export * as renderViewPass from "./render-view-pass.js";
 export * as reversibleToneMap from "./reversible-tone-map.js";
 export * as sky from "./sky.js";
 export * as skybox from "./skybox.js";

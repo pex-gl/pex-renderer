@@ -6,7 +6,11 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { FRAGMENT_COORD, fullscreenVertex, passStruct } from "./common.js";
+import {
+  FRAGMENT_COORD,
+  fullscreenVertex,
+  passStruct,
+} from "../render-view-pass.js";
 
 // Where the frame stops being scene-referred: everything above the tonemap
 // works in linear HDR radiance, everything below it in display-referred sRGB.

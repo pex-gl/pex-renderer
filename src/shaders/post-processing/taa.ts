@@ -6,7 +6,7 @@ import {
   fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "../render-view-pass.js";
 
 /**
  * Contrast-adaptive sharpening over the resolved image.

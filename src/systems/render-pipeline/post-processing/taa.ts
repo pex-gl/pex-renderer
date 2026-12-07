@@ -174,7 +174,7 @@ const taa: PostProcessingEffect = {
       debugDefines.delete("USE_TAA_EMISSIVE");
 
       addRenderPass({
-        name: "debug",
+        name: "taa.debug",
         shader: taaShader,
         defines: debugDefines,
         constants: { USE_TAA_DEBUG: true },
@@ -184,7 +184,7 @@ const taa: PostProcessingEffect = {
     }
 
     addRenderPass({
-      name: "main",
+      name: "taa.main",
       shader: taaShader,
       defines,
       uniforms: {
@@ -219,7 +219,7 @@ const taa: PostProcessingEffect = {
     // next frame will be testing against.
     if (previousDepth) {
       addRenderPass({
-        name: "depthHistory",
+        name: "taa.depthHistory",
         shader: taaDepthHistoryShader,
         uniforms: {
           uTAA: params,
@@ -239,7 +239,7 @@ const taa: PostProcessingEffect = {
     const sharpness = component.sharpness ?? 0;
     if (sharpness > 0) {
       addRenderPass({
-        name: "sharpen",
+        name: "taa.sharpen",
         shader: taaSharpenShader,
         uniforms: {
           uTexture: textures.get("color")!,

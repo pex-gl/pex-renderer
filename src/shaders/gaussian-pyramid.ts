@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "./wgsl.js";
-import { fullscreenVertex, passStruct } from "./post-processing/common.js";
+import { fullscreenVertex, passStruct } from "./render-view-pass.js";
 
 /**
  * Taps either side of the centre, in source texels. Filament's 21-tap kernel:

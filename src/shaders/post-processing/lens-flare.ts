@@ -5,7 +5,11 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct, TEXEL_SIZE } from "./common.js";
+import {
+  fullscreenVertex,
+  passStruct,
+  TEXEL_SIZE,
+} from "../render-view-pass.js";
 
 /**
  * The passes the `lensFlare` chunk describes: a bright pass, a streak seed, one

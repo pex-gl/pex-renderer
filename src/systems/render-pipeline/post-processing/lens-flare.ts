@@ -317,7 +317,7 @@ const lensFlare: PostProcessingEffect = {
       smooth = fromBloom;
     } else {
       [bright] = addRenderPass({
-        name: "bright",
+        name: "lensFlare.bright",
         shader: lensFlareBrightShader,
         uniforms: {
           uTexture: textures.get("color")!,
@@ -355,7 +355,7 @@ const lensFlare: PostProcessingEffect = {
       // wants is the same image band-limited, at the same brightness.
       for (let level = 0; level < levels; level++) {
         [smooth] = addRenderPass({
-          name: `blurDown[${level}]`,
+          name: `lensFlare.blurDown[${level}]`,
           shader: downsampleShader,
           // The plain box, not bloom's anti-flicker weighting: that one is a
           // non-linear average that pulls bright samples down, and here the
@@ -378,7 +378,7 @@ const lensFlare: PostProcessingEffect = {
 
       for (let level = levels - 1; level >= 0; level--) {
         [smooth] = addRenderPass({
-          name: `blurUp[${level}]`,
+          name: `lensFlare.blurUp[${level}]`,
           shader: upsampleShader,
           uniforms: { uTexture: smooth, uTextureSampler: samplers.linear },
           colorAttachments: [
@@ -417,7 +417,7 @@ const lensFlare: PostProcessingEffect = {
       ];
 
       addRenderPass({
-        name: "streakSeed",
+        name: "lensFlare.streakSeed",
         shader: lensFlareStreakSeedShader,
         constants: streakConstants,
         uniforms: {
@@ -435,7 +435,7 @@ const lensFlare: PostProcessingEffect = {
         const target = atlas[(iteration + 1) % 2]!;
 
         addRenderPass({
-          name: `streak[${iteration}]`,
+          name: `lensFlare.streak[${iteration}]`,
           shader: lensFlareStreakShader,
           constants: streakConstants,
           uniforms: {
@@ -456,7 +456,7 @@ const lensFlare: PostProcessingEffect = {
     }
 
     addRenderPass({
-      name: "main",
+      name: "lensFlare.main",
       shader: lensFlareMainShader,
       defines: new Set([
         ...(useGhosts ? ["USE_LENS_FLARE_GHOSTS"] : []),

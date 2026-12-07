@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { fullscreenVertex, passStruct } from "../render-view-pass.js";
 
 // Bloom's three shader stages: a bright-pass threshold, then a downsample
 // pyramid, then an upsample chain blended back up it.

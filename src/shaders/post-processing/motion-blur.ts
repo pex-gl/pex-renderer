@@ -5,7 +5,11 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct, SOURCE_TEXEL_SIZE } from "./common.js";
+import {
+  fullscreenVertex,
+  passStruct,
+  SOURCE_TEXEL_SIZE,
+} from "../render-view-pass.js";
 
 // Motion blur in the tile framework of McGuire et al. 2012 with the
 // reconstruction filter of Guertin et al. 2014: reduce the velocity buffer to a

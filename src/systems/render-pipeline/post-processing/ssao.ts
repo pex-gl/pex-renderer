@@ -95,8 +95,8 @@ function declareDepthPyramid(
   });
 
   addComputePass({
-    name: "prefilterDepths",
-    shader: depthPyramidShader,
+    name: "ssao.prefilterDepths",
+    compute: depthPyramidShader,
     dispatch: [
       Math.ceil(width / DEPTH_PYRAMID_TILE),
       Math.ceil(height / DEPTH_PYRAMID_TILE),
@@ -187,7 +187,7 @@ function declareGTAO(scope: EstimatorScope) {
     : ["ssao.main"];
 
   const [estimate, edges] = addRenderPass({
-    name: "main",
+    name: "ssao.main",
     shader: gtaoShader,
     ...(denoisePasses && { defines: new Set(["USE_GTAO_EDGES"]) }),
     constants: {
@@ -225,7 +225,7 @@ function declareGTAO(scope: EstimatorScope) {
     const last = index === denoisePasses - 1;
 
     [ao] = addRenderPass({
-      name: `denoise[${index}]`,
+      name: `ssao.denoise[${index}]`,
       shader: gtaoDenoiseShader,
       constants: {
         USE_GTAO_BENT_NORMALS: bentNormals,
@@ -291,7 +291,7 @@ function declareSAO(scope: EstimatorScope) {
   const format: GPUTextureFormat = "r8unorm";
 
   const [ao] = addRenderPass({
-    name: "main",
+    name: "ssao.main",
     shader: saoShader,
     constants: {
       SAO_NUM_SAMPLES: component.saoSamples!,
@@ -325,7 +325,7 @@ function declareSAO(scope: EstimatorScope) {
   });
 
   const [horizontal] = addRenderPass({
-    name: "blurHorizontal",
+    name: "ssao.blurHorizontal",
     shader: bilateralBlurShader,
     uniforms: {
       uTexture: ao!,
@@ -346,7 +346,7 @@ function declareSAO(scope: EstimatorScope) {
   // unblurred image — including "ssao.main", which the estimator pass already
   // published as this texture.
   addRenderPass({
-    name: "blurVertical",
+    name: "ssao.blurVertical",
     shader: bilateralBlurShader,
     uniforms: {
       uTexture: horizontal!,

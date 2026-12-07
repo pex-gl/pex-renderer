@@ -108,7 +108,6 @@ const usesReprojection = (cameraEntity: Entity) => {
  */
 const smaa: PostProcessingEffect = {
   name: "smaa",
-  srgb: true,
   load: (ctx) => getLookups(ctx).loading,
   colorAttachments: (cameraEntity) =>
     usesReprojection(cameraEntity) ? ["velocity"] : [],
@@ -154,7 +153,7 @@ const smaa: PostProcessingEffect = {
       temporal && usesReprojection(cameraEntity) && !!velocity;
 
     const [edges] = addRenderPass({
-      name: "edges",
+      name: "smaa.edges",
       shader: smaaEdgesShader,
       defines: new Set([
         ...(EDGES_DEFINE[component.edges!]
@@ -199,7 +198,7 @@ const smaa: PostProcessingEffect = {
     }
 
     const [weights] = addRenderPass({
-      name: "weights",
+      name: "smaa.weights",
       shader: smaaWeightsShader,
       constants: preset.weights,
       uniforms: {
@@ -236,7 +235,7 @@ const smaa: PostProcessingEffect = {
 
     if (!temporal) {
       addRenderPass({
-        name: "blend",
+        name: "smaa.blend",
         shader: smaaBlendShader,
         defines: blendDefines,
         uniforms: blendUniforms,
@@ -269,7 +268,7 @@ const smaa: PostProcessingEffect = {
 
     // This frame's blend, kept for the next frame to resolve against.
     const [current] = addRenderPass({
-      name: "blend",
+      name: "smaa.blend",
       shader: smaaBlendShader,
       defines: blendDefines,
       uniforms: blendUniforms,
@@ -281,7 +280,7 @@ const smaa: PostProcessingEffect = {
     // Without a usable history, resolving the frame with itself leaves it as
     // is.
     addRenderPass({
-      name: "resolve",
+      name: "smaa.resolve",
       shader: smaaResolveShader,
       defines: blendDefines,
       constants: {

@@ -6,7 +6,11 @@ import {
   fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct, SOURCE_TEXEL_SIZE } from "./common.js";
+import {
+  fullscreenVertex,
+  passStruct,
+  SOURCE_TEXEL_SIZE,
+} from "../render-view-pass.js";
 
 // The passes the `depthOfField` chunk describes: optional autofocus, prefilter
 // and its mip chain, tile reduction and dilation, one gather producing both

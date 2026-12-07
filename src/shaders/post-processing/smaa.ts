@@ -6,7 +6,11 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct, TEXEL_SIZE } from "./common.js";
+import {
+  fullscreenVertex,
+  passStruct,
+  TEXEL_SIZE,
+} from "../render-view-pass.js";
 
 // SMAA 1x and T2x, from wgsl-smaa's chunks. Every pass shares the common
 // fullscreen vertex stage: the algorithm's search offsets are affine in the
