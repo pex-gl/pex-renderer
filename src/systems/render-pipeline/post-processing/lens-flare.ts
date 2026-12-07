@@ -167,7 +167,7 @@ const bladeDirections = (blades: number) =>
  */
 const lensFlare: PostProcessingEffect = {
   name: "lensFlare",
-  declare({ frameGraph, renderView, textures, samplers, pass }) {
+  declare({ frameGraph, renderView, textures, samplers, addRenderPass }) {
     const { camera, viewport } = renderView;
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const component = postProcessing.lensFlare!;
@@ -316,12 +316,21 @@ const lensFlare: PostProcessingEffect = {
       bright = fromBloom;
       smooth = fromBloom;
     } else {
-      bright = pass({
+      [bright] = addRenderPass({
         name: "bright",
         shader: lensFlareBrightShader,
-        size: [brightWidth, brightHeight],
-        uniforms: { uLensFlare },
-      });
+        uniforms: {
+          uTexture: textures.get("color")!,
+          uTextureSampler: samplers.linear,
+          uLensFlare,
+        },
+        colorAttachments: [
+          {
+            texture: { size: [brightWidth, brightHeight] },
+            publish: "lensFlare.bright",
+          },
+        ],
+      }) as [ResourceHandle];
       smooth = bright;
 
       // Halvings the bright pass has before a level stops having neighbours to
@@ -345,7 +354,7 @@ const lensFlare: PostProcessingEffect = {
       // sum of every scale; a ghost is one image of the aperture, so what it
       // wants is the same image band-limited, at the same brightness.
       for (let level = 0; level < levels; level++) {
-        smooth = pass({
+        [smooth] = addRenderPass({
           name: `blurDown[${level}]`,
           shader: downsampleShader,
           // The plain box, not bloom's anti-flicker weighting: that one is a
@@ -353,19 +362,32 @@ const lensFlare: PostProcessingEffect = {
           // bright samples are the subject. The ceiling in the bright pass is
           // what keeps them bounded instead.
           defines: PLAIN_BOX,
-          source: smooth,
-          size: levelSize(level + 1),
-          uniforms: { uDownsample: { intensity: 1 } },
-        });
+          uniforms: {
+            uTexture: smooth,
+            uTextureSampler: samplers.linear,
+            uDownsample: { intensity: 1 },
+          },
+          colorAttachments: [
+            {
+              texture: { size: levelSize(level + 1) },
+              publish: `lensFlare.blurDown[${level}]`,
+            },
+          ],
+        }) as [ResourceHandle];
       }
 
       for (let level = levels - 1; level >= 0; level--) {
-        smooth = pass({
+        [smooth] = addRenderPass({
           name: `blurUp[${level}]`,
           shader: upsampleShader,
-          source: smooth,
-          size: levelSize(level),
-        });
+          uniforms: { uTexture: smooth, uTextureSampler: samplers.linear },
+          colorAttachments: [
+            {
+              texture: { size: levelSize(level) },
+              publish: `lensFlare.blurUp[${level}]`,
+            },
+          ],
+        }) as [ResourceHandle];
       }
     }
 
@@ -394,38 +416,46 @@ const lensFlare: PostProcessingEffect = {
         }),
       ];
 
-      pass({
+      addRenderPass({
         name: "streakSeed",
         shader: lensFlareStreakSeedShader,
         constants: streakConstants,
-        source: bright,
-        target: atlas[0]!,
-        uniforms: { uLensFlare },
+        uniforms: {
+          uTexture: bright,
+          uTextureSampler: samplers.linear,
+          uLensFlare,
+        },
+        colorAttachments: [
+          { texture: atlas[0]!, publish: "lensFlare.streakSeed" },
+        ],
       });
 
       streaks = atlas[0]!;
       for (let iteration = 0; iteration < iterations; iteration++) {
         const target = atlas[(iteration + 1) % 2]!;
 
-        pass({
+        addRenderPass({
           name: `streak[${iteration}]`,
           shader: lensFlareStreakShader,
           constants: streakConstants,
-          source: streaks,
-          target,
           uniforms: {
+            uTexture: streaks,
+            uTextureSampler: samplers.linear,
             uLensFlare: {
               ...uLensFlare,
               streakStride: growth ** iteration,
             },
           },
+          colorAttachments: [
+            { texture: target, publish: `lensFlare.streak[${iteration}]` },
+          ],
         });
 
         streaks = target;
       }
     }
 
-    pass({
+    addRenderPass({
       name: "main",
       shader: lensFlareMainShader,
       defines: new Set([
@@ -446,15 +476,21 @@ const lensFlare: PostProcessingEffect = {
         }),
         ...(streaks && { LENS_FLARE_STREAK_DIRECTIONS: directions }),
       },
-      source: smooth,
-      size: [brightWidth, brightHeight],
       uniforms: {
+        uTexture: smooth,
+        uTextureSampler: samplers.linear,
         uLensFlare,
         ...(streaks && {
           uStreakTexture: streaks,
           uStreakTextureSampler: samplers.linear,
         }),
       },
+      colorAttachments: [
+        {
+          texture: { size: [brightWidth, brightHeight] },
+          publish: "lensFlare.main",
+        },
+      ],
     });
   },
 };

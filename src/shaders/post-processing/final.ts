@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { fullscreenVertex, passStruct, TEXEL_SIZE } from "./common.js";
 
 // The last pass: the effects that want the finished, display-referred image —
 // FXAA and film grain — plus the output opacity.
@@ -14,7 +14,7 @@ import { fullscreenVertex, passStruct } from "./common.js";
 // it per tap, which is what makes FXAA's edge search affordable.
 //
 // The neighbour taps sample that texture rather than `uTexture`, so they step
-// in its grid — which is `sourceTexelSize` only because the luma pass runs at
+// in its grid — which is `uTexture`'s only because the luma pass runs at
 // full resolution, like the image it was derived from. Running it at reduced
 // resolution would need its own texel size, not either of the two here.
 const READ_LUMA_TEXTURE = /* wgsl */ `
@@ -107,7 +107,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     input.texCoord0Up,
     input.texCoord0Left,
     input.texCoord0Right,
-    uPass.texelSize,
+    ${TEXEL_SIZE},
     uFinal.subPixelQuality
   );`
       : "let uv = input.texCoord0;"

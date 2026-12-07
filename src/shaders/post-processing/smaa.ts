@@ -6,7 +6,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { fullscreenVertex, passStruct, TEXEL_SIZE } from "./common.js";
 
 // SMAA 1x and T2x, from wgsl-smaa's chunks. Every pass shares the common
 // fullscreen vertex stage: the algorithm's search offsets are affine in the
@@ -81,7 +81,7 @@ ${SMAA.chunks.edges}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  let offsets = smaaEdgeDetectionOffsets(input.texCoord0, uPass.texelSize);
+  let offsets = smaaEdgeDetectionOffsets(input.texCoord0, ${TEXEL_SIZE});
 
   let edges = ${edgeDetectionCall};
 
@@ -117,7 +117,7 @@ ${SMAA.chunks.weights}
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   let viewportSize = uPass.viewportSize;
-  let texelSize = uPass.texelSize;
+  let texelSize = ${TEXEL_SIZE};
   let offsets = smaaBlendingWeightCalculationOffsets(input.texCoord0, texelSize);
 
   return smaaBlendingWeightCalculation(
@@ -173,7 +173,7 @@ ${SMAA.chunks.blend}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  let texelSize = uPass.texelSize;
+  let texelSize = ${TEXEL_SIZE};
 
   return ${reprojection ? "smaaNeighborhoodBlendingReprojection" : "smaaNeighborhoodBlending"}(
     uTexture,

@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { fullscreenVertex, passStruct, SOURCE_TEXEL_SIZE } from "./common.js";
 
 // Motion blur in the tile framework of McGuire et al. 2012 with the
 // reconstruction filter of Guertin et al. 2014: reduce the velocity buffer to a
@@ -62,7 +62,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var longest = 0.0;
 
   for (var i: i32 = 0; i < MOTION_BLUR_TILE_SIZE; i++) {
-    let uv = vec2f(f32(base + i) + 0.5, row) * uPass.sourceTexelSize;
+    let uv = vec2f(f32(base + i) + 0.5, row) * ${SOURCE_TEXEL_SIZE};
     let v = motionBlurVelocity(uTexture, uTextureSampler, uv, uMotionBlur);
     let magnitude = length(v);
 
@@ -99,7 +99,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var longest = 0.0;
 
   for (var i: i32 = 0; i < MOTION_BLUR_TILE_SIZE; i++) {
-    let uv = vec2f(column, f32(base + i) + 0.5) * uPass.sourceTexelSize;
+    let uv = vec2f(column, f32(base + i) + 0.5) * ${SOURCE_TEXEL_SIZE};
     let v = textureSampleLevel(uTexture, uTextureSampler, uv, 0.0).xy;
     let magnitude = length(v);
 
@@ -141,7 +141,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
       uTexture,
       uTextureSampler,
       input.texCoord0,
-      uPass.sourceTexelSize
+      ${SOURCE_TEXEL_SIZE}
     ),
     0.0,
     1.0

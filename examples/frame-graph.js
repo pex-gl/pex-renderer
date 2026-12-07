@@ -23,7 +23,7 @@ import { copyShader, tintedCopyShader } from "./frame-graph-ssr-shaders.js";
 // screen-space reflections as the payload — see frame-graph-ssr.js for the
 // effect itself, which uses:
 //
-// - stage("outputs"), the only hook early enough to ask the main pass for an
+// - stage("colorAttachments"), the only hook early enough to ask the main pass for an
 //   attachment, since every later one hands over textures that already exist.
 //   Two of the three it asks for don't exist in the engine at all: the
 //   renderers' shader generators are wrapped to write them.
@@ -32,7 +32,7 @@ import { copyShader, tintedCopyShader } from "./frame-graph-ssr-shaders.js";
 //   chain reads the opaque image and republishes it, so the scene passes after
 //   it draw into what it produced. It also registers at the "postProcessing"
 //   stage, which is what MSAA needs.
-// - the stage context's pass(), so an injected pass costs no more to write than
+// - the stage context's addRenderPass(), so an injected pass costs no more to write than
 //   a built-in effect's, and addPass directly where it doesn't fit: the depth
 //   pyramid writes one mip level per pass and resolves the level below inside
 //   execute.
@@ -200,36 +200,43 @@ const CAPTURE_SIZE = 256;
 // Two ways of getting hold of a texture the effect produced, neither of which
 // the effect had to offer: it published under a name, and a name in the
 // register is readable by anything holding the register.
-frameGraph.on("postProcessing", ({ renderView, textures, pass }) => {
-  const reflections = textures.get("ssr.temporal");
-  if (!reflections) return;
+frameGraph.on(
+  "postProcessing",
+  ({ renderView, textures, samplers, addRenderPass }) => {
+    const reflections = textures.get("ssr.temporal");
+    if (!reflections) return;
 
-  // Read by the GUI after the frame, which no pass can express: the export is
-  // what stores the last write and keeps the texture out of the pool until the
-  // frame ends. The identity still churns frame to frame, so the GUI has to
-  // re-resolve the handle every frame (see the draw loop).
-  frameGraph.exportTexture(reflections);
+    // Read by the GUI after the frame, which no pass can express: the export is
+    // what stores the last write and keeps the texture out of the pool until the
+    // frame ends. The identity still churns frame to frame, so the GUI has to
+    // re-resolve the handle every frame (see the draw loop).
+    frameGraph.exportTexture(reflections);
 
-  // A fixed-size copy for the GUI thumbnail. Persistent: the same texture every
-  // frame, so pex-gui can hold onto it — a pooled one would change identity,
-  // and pex-gpu keys its bind group cache by texture. Costs one texture that is
-  // never reclaimed, which is why the effect's own full-resolution targets are
-  // not persistent. The size is deliberately viewport-independent: a persistent
-  // resource whose shape changes is reallocated, and identity is the point.
-  pass({
-    name: "ssr.capture",
-    shader: copyShader,
-    source: reflections,
-    size: [CAPTURE_SIZE, CAPTURE_SIZE],
-    target: frameGraph.createTexture({
-      label: `ssrCapture_${renderView.cameraEntity.id}`,
-      width: CAPTURE_SIZE,
-      height: CAPTURE_SIZE,
-      format: "rgba16float",
-      persistent: true,
-    }),
-  });
-});
+    // A fixed-size copy for the GUI thumbnail. Persistent: the same texture every
+    // frame, so pex-gui can hold onto it — a pooled one would change identity,
+    // and pex-gpu keys its bind group cache by texture. Costs one texture that is
+    // never reclaimed, which is why the effect's own full-resolution targets are
+    // not persistent. The size is deliberately viewport-independent: a persistent
+    // resource whose shape changes is reallocated, and identity is the point.
+    addRenderPass({
+      name: "ssr.capture",
+      shader: copyShader,
+      uniforms: { uTexture: reflections, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        {
+          texture: frameGraph.createTexture({
+            label: `ssrCapture_${renderView.cameraEntity.id}`,
+            width: CAPTURE_SIZE,
+            height: CAPTURE_SIZE,
+            format: "rgba16float",
+            persistent: true,
+          }),
+          publish: "ssr.capture",
+        },
+      ],
+    });
+  },
+);
 
 // ─── Debug overlay ───────────────────────────────────────────────────────────
 const timelineElement = document.createElement("pre");

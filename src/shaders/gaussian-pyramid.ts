@@ -50,8 +50,6 @@ ${SHADERS.blurGaussian}
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  // From the bound view rather than uPass.sourceTexelSize: the source is one
-  // level of the texture this pass writes, bound as a view.
   let direction = uGaussianBlur.axis / vec2f(textureDimensions(uTexture));
 
   return gaussianBlur(

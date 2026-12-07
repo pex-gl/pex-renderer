@@ -1,31 +1,33 @@
 import { vertexOutputStruct } from "../wgsl.js";
 
-// The vertex stage every post-processing pass shares, and the uniform block the
-// registry supplies to all of them.
+// The vertex stage every post-processing pass shares, and the uniform block
+// addRenderPass and addComputePass supply to all of them.
 //
 // Attribute @location convention specific to post-processing: 0 position
 // (vec2, clip-space fullscreen triangle corners).
 
 /**
- * Uniforms the registry writes for every sub-pass. Bound at `@group(0)`
- * `@binding(0)` in every post-processing shader, whether or not the fragment
- * stage reads it: the vertex stage needs `sourceTexelSize` for its neighbour
- * taps.
- *
- * `texelSize` is the pass's own raster grid; `sourceTexelSize` is the grid of
- * the texture it samples. The two differ only where a pass scales — bloom's
- * pyramid — and conflating them silently mistunes every filter that steps in
- * texels, so they are separate fields rather than one the caller reinterprets.
+ * Uniforms written for every sub-pass, bound at `@group(0)` `@binding(0)`:
+ * the size of the pass's own target and the time. Other sizes come from
+ * `textureDimensions`, which always matches what is bound.
  */
 export const passStruct = /* wgsl */ `
 struct Pass {
   viewportSize: vec2f,
-  texelSize: vec2f,
-  sourceTexelSize: vec2f,
   time: f32,
 }
 @group(0) @binding(0) var<uniform> uPass: Pass;
 `;
+
+/** One texel of the pass's own target. */
+export const TEXEL_SIZE = "(1.0 / uPass.viewportSize)";
+
+/**
+ * One texel of `uTexture`, the texture the pass samples. It differs from
+ * {@link TEXEL_SIZE} where a pass scales, as bloom's pyramid does, and filters
+ * stepping in texels must use this one.
+ */
+export const SOURCE_TEXEL_SIZE = "(1.0 / vec2f(textureDimensions(uTexture)))";
 
 /** Neighbour taps carried through the vertex stage. */
 export interface FullscreenVertexOptions {
@@ -100,7 +102,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 
   ${
     corners
-      ? `let cornerOffset = uPass.sourceTexelSize * ${offset.toFixed(2)};
+      ? `let cornerOffset = ${SOURCE_TEXEL_SIZE} * ${offset.toFixed(2)};
   output.texCoord0LeftUp = output.texCoord0 + cornerOffset * vec2f(-1.0, -1.0);
   output.texCoord0RightUp = output.texCoord0 + cornerOffset * vec2f(1.0, -1.0);
   output.texCoord0LeftDown = output.texCoord0 + cornerOffset * vec2f(-1.0, 1.0);
@@ -109,10 +111,10 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   }
   ${
     axis
-      ? `output.texCoord0Down = output.texCoord0 + uPass.sourceTexelSize * vec2f(0.0, 1.0);
-  output.texCoord0Up = output.texCoord0 + uPass.sourceTexelSize * vec2f(0.0, -1.0);
-  output.texCoord0Left = output.texCoord0 + uPass.sourceTexelSize * vec2f(-1.0, 0.0);
-  output.texCoord0Right = output.texCoord0 + uPass.sourceTexelSize * vec2f(1.0, 0.0);`
+      ? `output.texCoord0Down = output.texCoord0 + ${SOURCE_TEXEL_SIZE} * vec2f(0.0, 1.0);
+  output.texCoord0Up = output.texCoord0 + ${SOURCE_TEXEL_SIZE} * vec2f(0.0, -1.0);
+  output.texCoord0Left = output.texCoord0 + ${SOURCE_TEXEL_SIZE} * vec2f(-1.0, 0.0);
+  output.texCoord0Right = output.texCoord0 + ${SOURCE_TEXEL_SIZE} * vec2f(1.0, 0.0);`
       : ""
   }
 

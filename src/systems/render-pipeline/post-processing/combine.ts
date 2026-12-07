@@ -38,7 +38,7 @@ const getDitherSettings = (
 const combine: PostProcessingEffect = {
   name: "combine",
   srgb: true,
-  declare({ renderView, textures, samplers, frameIndex, pass }) {
+  declare({ renderView, textures, samplers, frameIndex, addRenderPass }) {
     const camera = renderView.camera;
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const { fog, bloom, lensFlare, vignette, lut, colorCorrection, dither } =
@@ -52,17 +52,17 @@ const combine: PostProcessingEffect = {
     const addsLensFlare = !!lensFlare && !!flare;
     const showsFog = !!fog && !!depth;
 
-    // The format `pass()` is about to allocate, so the dither matches it.
+    // The format `addRenderPass()` is about to allocate, so the dither matches
+    // it.
     const ditherSettings = getDitherSettings(
       dither,
-      resolvePassFormat(textures, { srgb: combine.srgb, chain: true }),
+      resolvePassFormat(textures, { srgb: combine.srgb, replacesColor: true }),
       frameIndex,
     );
 
-    pass({
+    addRenderPass({
       name: "main",
       shader: combineShader,
-      chain: true,
       defines: new Set([
         // Null leaves the image linear and un-mapped, which is what any
         // external grading expects.
@@ -78,6 +78,8 @@ const combine: PostProcessingEffect = {
         ...(ditherSettings.levels ? ["USE_DITHER"] : []),
       ]),
       uniforms: {
+        uTexture: textures.get("color")!,
+        uTextureSampler: samplers.linear,
         uCombine: {
           viewMatrix: camera.viewMatrix!,
           fogColor: fog?.color ?? [0, 0, 0],
@@ -123,6 +125,7 @@ const combine: PostProcessingEffect = {
           uLUTTextureSampler: samplers.linear,
         }),
       },
+      colorAttachments: [{ texture: {}, publish: ["combine.main", "color"] }],
     });
   },
 };

@@ -6,7 +6,7 @@ import {
   fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { fullscreenVertex, passStruct, SOURCE_TEXEL_SIZE } from "./common.js";
 
 // The passes the `depthOfField` chunk describes: optional autofocus, prefilter
 // and its mip chain, tile reduction and dilation, one gather producing both
@@ -174,7 +174,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var tile = vec4f(0.0, 0.0, -DOF_TILE_ABSENT, -DOF_TILE_ABSENT);
 
   for (var i: i32 = 0; i < DOF_TILE_SIZE; i++) {
-    let uv = vec2f(f32(base + i) + 0.5, row) * uPass.sourceTexelSize;
+    let uv = vec2f(f32(base + i) + 0.5, row) * ${SOURCE_TEXEL_SIZE};
     tile = max(tile, dofTileCoC(textureSampleLevel(uTexture, uTextureSampler, uv, 0.0).a));
   }
 
@@ -203,7 +203,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   var tile = vec4f(0.0, 0.0, -DOF_TILE_ABSENT, -DOF_TILE_ABSENT);
 
   for (var i: i32 = 0; i < DOF_TILE_SIZE; i++) {
-    let uv = vec2f(column, f32(base + i) + 0.5) * uPass.sourceTexelSize;
+    let uv = vec2f(column, f32(base + i) + 0.5) * ${SOURCE_TEXEL_SIZE};
     tile = max(tile, textureSampleLevel(uTexture, uTextureSampler, uv, 0.0));
   }
 
@@ -242,7 +242,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
         continue;
       }
 
-      let uv = input.texCoord0 + vec2f(f32(x), f32(y)) * uPass.sourceTexelSize;
+      let uv = input.texCoord0 + vec2f(f32(x), f32(y)) * ${SOURCE_TEXEL_SIZE};
       tile = max(tile, textureSampleLevel(uTexture, uTextureSampler, uv, 0.0));
     }
   }
@@ -360,7 +360,7 @@ fn fragmentMain(input: VertexOutput) -> FragmentOutput {
     uNearTexture,
     uNearTextureSampler,
     input.texCoord0,
-    uPass.sourceTexelSize
+    ${SOURCE_TEXEL_SIZE}
   );
   return output;
 }

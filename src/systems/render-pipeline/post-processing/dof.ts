@@ -11,6 +11,7 @@ import {
   dofTileMaxYShader,
 } from "../../../shaders/post-processing/dof.js";
 
+import type { ResourceHandle } from "../../../frame-graph/index.js";
 import type { Entity } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
@@ -93,7 +94,14 @@ const cocStates = new WeakMap<Entity, CoCHistoryState>();
  */
 const dof: PostProcessingEffect = {
   name: "dof",
-  declare({ frameGraph, frameIndex, renderView, textures, samplers, pass }) {
+  declare({
+    frameGraph,
+    frameIndex,
+    renderView,
+    textures,
+    samplers,
+    addRenderPass,
+  }) {
     const depth = textures.get("depth");
     if (!depth) return;
 
@@ -218,17 +226,16 @@ const dof: PostProcessingEffect = {
       uDepthTextureSampler: samplers.nearest,
     };
 
-    const focus = focusOnScreenPoint
-      ? pass({
+    const [focus] = focusOnScreenPoint
+      ? addRenderPass({
           name: "focus",
           shader: dofFocusShader,
-          // Nothing to read but depth, and an unread binding is a read edge the
-          // graph would carry for a sample that never happens.
-          source: null,
-          size: [1, 1],
           uniforms: { uDoFParams, ...depthUniforms },
+          colorAttachments: [
+            { texture: { size: [1, 1] }, publish: "dof.focus" },
+          ],
         })
-      : undefined;
+      : [];
 
     const focusUniforms = focus && {
       uFocusTexture: focus,
@@ -281,7 +288,7 @@ const dof: PostProcessingEffect = {
       // the reprojection is the camera's alone.
       const velocity = textures.get("velocity");
 
-      pass({
+      addRenderPass({
         name: "cocResolve",
         shader: dofCoCResolveShader,
         defines: new Set([
@@ -289,10 +296,6 @@ const dof: PostProcessingEffect = {
           ...(velocity ? ["USE_DOF_COC_VELOCITY"] : []),
         ]),
         constants: { USE_DOF_PHYSICAL: physical },
-        // Derived from depth and its own history; binding the colour chain
-        // would carry a read edge for a sample that never happens.
-        source: null,
-        target: cocHistories[parity]!,
         uniforms: {
           uDoFParams,
           uTAA: {
@@ -320,6 +323,9 @@ const dof: PostProcessingEffect = {
             uVelocityTextureSampler: samplers.nearest,
           }),
         },
+        colorAttachments: [
+          { texture: cocHistories[parity]!, publish: "dof.cocResolve" },
+        ],
       });
 
       resolvedCoC = cocHistories[parity]!;
@@ -332,16 +338,24 @@ const dof: PostProcessingEffect = {
       : { ...depthUniforms, ...focusUniforms };
     const cocDefines = resolvedCoC ? ["USE_DOF_RESOLVED_COC"] : [];
 
-    const prefilter = pass({
+    const [prefilter] = addRenderPass({
       name: "prefilter",
       shader: dofPrefilterShader,
       defines: new Set([...defines, ...cocDefines]),
       constants: { USE_DOF_PHYSICAL: physical },
-      size: halfSize,
-      format: FIELD_FORMAT,
-      mipLevelCount,
-      uniforms: { uDoFParams, ...cocUniforms },
-    });
+      uniforms: {
+        uTexture: textures.get("color")!,
+        uTextureSampler: samplers.linear,
+        uDoFParams,
+        ...cocUniforms,
+      },
+      colorAttachments: [
+        {
+          texture: { size: halfSize, format: FIELD_FORMAT, mipLevelCount },
+          publish: "dof.prefilter",
+        },
+      ],
+    }) as [ResourceHandle];
 
     // Filled here rather than by a generic reduction: a box filter averages the
     // circle of confusion in alpha along with the colour, and a coarse texel
@@ -349,19 +363,25 @@ const dof: PostProcessingEffect = {
     // which spreads the sharp one as far as the blurry one and smears content
     // past the edge it belongs to.
     for (let level = 1; level < mipLevelCount; level++) {
-      pass({
+      addRenderPass({
         name: `downsample[${level}]`,
         shader: dofDownsampleShader,
         // Not a read edge: the level below is a view of the texture this pass
         // writes, ordered by the write-after-write against the pass filling it.
-        source: null,
-        target: frameGraph.getTextureView(prefilter, { baseMipLevel: level }),
         uniforms: {
           uTexture: frameGraph.getTextureView(prefilter, {
             baseMipLevel: level - 1,
           }),
           uTextureSampler: samplers.linear,
         },
+        colorAttachments: [
+          {
+            texture: frameGraph.getTextureView(prefilter, {
+              baseMipLevel: level,
+            }),
+            publish: `dof.downsample[${level}]`,
+          },
+        ],
       });
     }
 
@@ -376,41 +396,46 @@ const dof: PostProcessingEffect = {
       DOF_TILE_DILATE_RADIUS: Math.ceil(maxCoCRadius / tilePixels) + 1,
     };
 
-    const rows = pass({
+    const [rows] = addRenderPass({
       name: "tileMaxX",
       shader: dofTileMaxXShader,
       constants: tileConstants,
-      source: prefilter,
-      size: [tilesX, halfHeight],
-      format: TILE_FORMAT,
+      uniforms: { uTexture: prefilter, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        {
+          texture: { size: [tilesX, halfHeight], format: TILE_FORMAT },
+          publish: "dof.tileMaxX",
+        },
+      ],
     });
 
-    const tiles = pass({
+    const [tiles] = addRenderPass({
       name: "tileMaxY",
       shader: dofTileMaxYShader,
       constants: tileConstants,
-      source: rows,
-      size: tileSize,
-      format: TILE_FORMAT,
+      uniforms: { uTexture: rows!, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        {
+          texture: { size: tileSize, format: TILE_FORMAT },
+          publish: "dof.tileMaxY",
+        },
+      ],
     });
 
-    const dilated = pass({
+    const [dilated] = addRenderPass({
       name: "tileDilate",
       shader: dofTileDilateShader,
       constants: tileConstants,
-      source: tiles,
-      size: tileSize,
-      format: TILE_FORMAT,
+      uniforms: { uTexture: tiles!, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        {
+          texture: { size: tileSize, format: TILE_FORMAT },
+          publish: "dof.tileDilate",
+        },
+      ],
     });
 
-    const near = frameGraph.createTexture({
-      label: `dof.near_${viewId}`,
-      width: halfWidth,
-      height: halfHeight,
-      format: FIELD_FORMAT,
-    });
-
-    const far = pass({
+    const [far, near] = addRenderPass({
       name: "far",
       shader: dofGatherShader,
       constants: {
@@ -420,11 +445,9 @@ const dof: PostProcessingEffect = {
         DOF_MAX_MIP: mipLevelCount - 1,
         USE_DOF_RING_OCCLUSION: component.ringOcclusion ?? true,
       },
-      source: prefilter,
-      size: halfSize,
-      format: FIELD_FORMAT,
-      targets: [{ name: "near", texture: near }],
       uniforms: {
+        uTexture: prefilter,
+        uTextureSampler: samplers.linear,
         uDoFParams,
         // The same texture the chain input is bound to, for its alpha alone.
         // A tap's weight is an inverse disc area, singular for a small radius,
@@ -435,60 +458,55 @@ const dof: PostProcessingEffect = {
         // level as a hard square.
         uCoCTexture: prefilter,
         uCoCTextureSampler: samplers.nearest,
-        uTileTexture: dilated,
+        uTileTexture: dilated!,
         // Interpolated, so the near field's gather radius varies continuously
         // instead of stepping at tile borders.
         uTileTextureSampler: samplers.linear,
       },
+      colorAttachments: [
+        {
+          texture: { size: halfSize, format: FIELD_FORMAT },
+          publish: "dof.far",
+        },
+        {
+          texture: { size: halfSize, format: FIELD_FORMAT },
+          publish: "dof.near",
+        },
+      ],
     });
 
-    let farField = far;
-    let nearField = near;
+    let farField = far!;
+    let nearField = near!;
 
     if (component.postFilter ?? true) {
-      const nearBlur = frameGraph.createTexture({
-        label: `dof.nearBlur_${viewId}`,
-        width: halfWidth,
-        height: halfHeight,
-        format: FIELD_FORMAT,
-      });
-
-      farField = pass({
+      [farField, nearField] = addRenderPass({
         name: "farBlur",
         shader: dofPostFilterShader,
-        source: far,
-        size: halfSize,
-        format: FIELD_FORMAT,
-        targets: [{ name: "nearBlur", texture: nearBlur }],
         uniforms: {
-          uNearTexture: near,
+          uTexture: far!,
+          uTextureSampler: samplers.linear,
+          uNearTexture: near!,
           // Point sampled, unlike the far field's tent beside it: the near
           // filter's nine taps have to be nine texels, and interpolating would
           // average a speck back in before the median could reject it.
           uNearTextureSampler: samplers.nearest,
         },
-      });
-      nearField = nearBlur;
+        colorAttachments: [
+          {
+            texture: { size: halfSize, format: FIELD_FORMAT },
+            publish: "dof.farBlur",
+          },
+          {
+            texture: { size: halfSize, format: FIELD_FORMAT },
+            publish: "dof.nearBlur",
+          },
+        ],
+      }) as [ResourceHandle, ResourceHandle];
     }
 
-    // Written alongside the image, not instead of it: the picker blits this one
-    // directly, bypassing the tone map everything downstream applies.
-    const debugTexture = component.debug
-      ? frameGraph.createTexture({
-          label: `dof.debug_${viewId}`,
-          width,
-          height,
-          format: FIELD_FORMAT,
-        })
-      : undefined;
-
-    pass({
+    addRenderPass({
       name: "main",
       shader: dofCompositeShader,
-      chain: true,
-      ...(debugTexture && {
-        targets: [{ name: "debug", texture: debugTexture }],
-      }),
       defines: new Set([
         ...defines,
         ...cocDefines,
@@ -500,6 +518,8 @@ const dof: PostProcessingEffect = {
         USE_DOF_TRANSITION_BLUR: component.transitionBlur ?? true,
       },
       uniforms: {
+        uTexture: textures.get("color")!,
+        uTextureSampler: samplers.linear,
         uDoFParams,
         ...cocUniforms,
         // Bilinear: both fields are half resolution, and the near one is
@@ -509,10 +529,18 @@ const dof: PostProcessingEffect = {
         uNearTexture: nearField,
         uNearTextureSampler: samplers.linear,
         ...(component.debug && {
-          uTileTexture: dilated,
+          uTileTexture: dilated!,
           uTileTextureSampler: samplers.linear,
         }),
       },
+      colorAttachments: [
+        { texture: {}, publish: ["dof.main", "color"] },
+        // Written alongside the image, not instead of it: the picker blits this
+        // one directly, bypassing the tone map everything downstream applies.
+        ...(component.debug
+          ? [{ texture: { format: FIELD_FORMAT }, publish: "dof.debug" }]
+          : []),
+      ],
     });
   },
 };

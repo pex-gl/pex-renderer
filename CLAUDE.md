@@ -141,8 +141,8 @@ Extensibility is four distinct mechanisms, deliberately not one:
   engine enters `bakes` once per frame, before any camera: a view-independent
   bake declares its passes there, clears its dirty flag in `execute`, and sets
   `declared` on the context so the frame flushes it. The pipeline enters, per
-  camera and in order: `outputs` (before anything is allocated, to add to the
-  main pass' outputs), `lights`, `prePass`, `opaque`, `transparent`,
+  camera and in order: `colorAttachments` (before anything is allocated, to
+  add to the main pass' attachments), `lights`, `prePass`, `opaque`, `transparent`,
   `transmission`, `postProcessing`, then `postProcessing.<effect>` before each
   effect anchored there (`taa` … `final`), then `blit`. Each is entered
   whether or not the work after it happens, so a custom effect can take a
@@ -153,11 +153,11 @@ Extensibility is four distinct mechanisms, deliberately not one:
   list is exported as `RENDER_ENGINE_STAGES`, and
   `FrameGraph<Stages>` checks names and contexts against `RenderEngineStages`.
   Contexts share `FrameContext` (`ctx`, `frameGraph`, `time`, `frameIndex`,
-  `samplers`): `BakesContext` adds `declared`, `OutputsContext` the output name
-  set, and `RenderViewContext` — every other stage, and what a built-in effect
-  declares through — adds `renderView`, `textures`, and the `pass`/`compute`
-  helpers (pipeline variant cache, the `uPass` uniform block, target
-  allocation, publishing).
+  `samplers`): `BakesContext` adds `declared`, `ColorAttachmentsContext` the
+  attachment name set, and `RenderViewContext` — every other stage, and what a
+  built-in effect declares through — adds `renderView`, `textures`, and the
+  `addRenderPass`/`addComputePass` helpers (pipeline variant cache, the `uPass`
+  uniform block, texture allocation, explicit `publish`).
 - `blackboard` — values shared between decoupled modules.
 - `overridePass(name, transform)` — replace, wrap or drop a pass by name. The
   transform gets `(declaration, context)` and returns a declaration or `null`.
@@ -177,7 +177,7 @@ injection points at all. A pass declared between two writes of the same handle
 reads what was there at that point, because the later write picks up a
 write-after-read edge. And it can publish a modified image: the pipeline
 resolves every scene attachment from the register at the moment it declares that
-pass (`colorTarget()`), so republishing `"color"` after the main pass means the
+pass (`colorAttachment()`), so republishing `"color"` after the main pass means the
 transparent pass, the transmission grab and the transmission front pass all
 carry on into the new image, loading rather than clearing it, against the depth
 buffer they already share. Modifying in place is the only thing ruled out — a
@@ -209,9 +209,13 @@ It has two operations, and everything uses them: the pipeline's own passes, each
 post-processing sub-pass, and injected passes. `set(name, handle)` publishes,
 `get(name, requirements?)` reads. `"color"` is the frame's image — whatever was
 published under it last is what post-processing, `debugRender` and the blit read
-— alongside `"depth"`, `"normal"`, `"emissive"` from the main pass and
-`"<effect>.<subPass>"` from post-processing. So splicing passes into a frame is
-just publishing `"color"`, and nothing downstream has to be told they exist.
+— alongside `"depth"`, `"normal"`, `"emissive"` from the main pass and whatever
+post-processing published. So splicing passes into a frame is just publishing
+`"color"`, and nothing downstream has to be told they exist.
+
+`addRenderPass`/`addComputePass` publish only what an output names in
+`publish` (full names), and nothing for a pass dropped by `overridePass`. An
+intermediate `debugRender` should show must be published too.
 
 Renderer systems read the register too: a renderer exposes
 `inputs(passOptions) => string[]`, the pipeline resolves those names as it

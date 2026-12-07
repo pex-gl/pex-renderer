@@ -5,7 +5,10 @@ import {
   mapValues,
 } from "../../utils.js";
 import { isTextureDescriptor } from "../../frame-graph/state.js";
-import { isTextureViewHandle } from "../../frame-graph/types.js";
+import {
+  isResourceHandle,
+  isTextureViewHandle,
+} from "../../frame-graph/types.js";
 import { resolvePassFormat } from "./render-textures.js";
 import type { ComputeCommand, ComputePipeline, RenderPipeline } from "pex-gpu";
 
@@ -20,7 +23,6 @@ import type {
 } from "../../types.js";
 import type { RenderTextures } from "./render-textures.js";
 import type {
-  PassDeclaration,
   PassUniforms,
   ResourceHandle,
   TextureViewHandle,
@@ -127,8 +129,38 @@ export const POST_PROCESSING_STAGES = [...EFFECT_STAGES.values()];
 const scopedName = (prefix: string | undefined, name: string) =>
   prefix ? `${prefix}.${name}` : name;
 
-/** What a fullscreen pass and a dispatch share. */
-export interface ShaderPassOptions {
+/**
+ * A texture for the pass to allocate. `size` defaults to the viewport, `format`
+ * to {@link resolvePassFormat}'s.
+ */
+export interface PassTextureDescriptor {
+  size?: number[];
+  format?: GPUTextureFormat;
+  mipLevelCount?: number;
+}
+
+export type PassTexture =
+  ResourceHandle | TextureViewHandle | PassTextureDescriptor;
+
+export interface PassOutput {
+  texture: PassTexture;
+  /** Register names, such as `"dof.main"` or `"color"`. */
+  publish?: string | string[] | undefined;
+}
+
+/** An output of {@link RenderPassOptions}, at `@location(index)`. */
+export interface PassColorAttachment extends PassOutput {
+  blend?: GPUBlendState;
+  clearValue?: GPUColor;
+}
+
+/** An output of {@link ComputePassOptions}, bound as a storage texture. */
+export interface PassWrite extends PassOutput {
+  binding: string;
+}
+
+/** What a render pass and a compute pass share. */
+interface ShaderPassOptions {
   /** Names the pass `"<effect>.<name>"`, or as is from a stage callback. */
   name: string;
   /** WGSL generator, same contract as the renderer shaders. */
@@ -139,59 +171,25 @@ export interface ShaderPassOptions {
   uniforms?: PassUniforms;
 }
 
-/** One fullscreen pass, in the terms `PassDeclaration` already uses. */
-export interface FullscreenPassOptions extends ShaderPassOptions {
-  blend?: GPUBlendState;
-  /**
-   * Texture bound as `uTexture`. Defaults to `"color"`; `null` binds nothing,
-   * so an unsampled texture adds no read edge.
-   */
-  source?: ResourceHandle | null;
-  /**
-   * Where to draw: a texture, or a view of one mip level. A texture is allocated
-   * when omitted.
-   */
-  target?: ResourceHandle | TextureViewHandle;
-  /** Further colour attachments, at `@location(1)` onwards, each published. */
-  targets?: { name: string; texture: ResourceHandle; clearValue?: GPUColor }[];
-  /** Size of the allocated target. Defaults to the full viewport. */
-  size?: number[];
-  /**
-   * Allocate this many mip levels on the target. Filled by the caller through
-   * views: a box filter is wrong for anything but colour.
-   */
-  mipLevelCount?: number;
-  /**
-   * Format of the allocated target. A `chain` pass defaults to `"color"`'s, so
-   * the image keeps its encoding; any other pass to `"rgba16float"`.
-   */
-  format?: GPUTextureFormat;
-  clearValue?: GPUColor;
-  /**
-   * Publish this output as `"color"`, the image later passes read by default.
-   * Published under `"<effect>.<name>"` either way.
-   */
-  chain?: boolean;
+/** One triangle covering the first attachment. */
+export interface RenderPassOptions extends ShaderPassOptions {
+  colorAttachments: PassColorAttachment[];
 }
 
-/** One dispatch, in the terms `PassDeclaration` already uses. */
+/** One dispatch. */
 export interface ComputePassOptions extends ShaderPassOptions {
+  writes: PassWrite[];
   dispatch: ComputeCommand["dispatch"];
-  /**
-   * Resources written through storage bindings. Without them the pass is culled
-   * and its targets lack `STORAGE_BINDING`.
-   */
-  writes?: PassDeclaration["writes"];
 }
 
 export interface PostProcessingEffect {
   /** The entry's name: component key and register prefix. */
   name: string;
   /**
-   * Main pass outputs this effect samples beyond `"color"`. Adding one
+   * Main pass attachments this effect samples beyond `"color"`. Adding one
    * recompiles material pipelines, so a function suits a feature switch only.
    */
-  outputs?: string[] | ((cameraEntity: Entity) => string[]);
+  colorAttachments?: string[] | ((cameraEntity: Entity) => string[]);
   /** Outputs are display-referred from this effect onwards. */
   srgb?: boolean;
   /** Declare the effect's passes. Declaring none sits the frame out. */
@@ -228,14 +226,85 @@ const shaderId = (shader: object) =>
 const PASS_PIPELINE_LIMIT = 128;
 
 /** Where a pass draws and what it is called. */
-export interface FullscreenPassScope {
+export interface PassScope {
   renderView: CameraRenderView;
   textures: RenderTextures;
-  /** Prefixes the pass name and the register key: the effect's name. */
+  /** Prefixes the pass name: the effect's name. */
   prefix?: string;
-  /** Allocate display-referred targets rather than HDR ones. */
-  srgb?: boolean;
+  /** Allocate display-referred textures rather than HDR ones. */
+  srgb?: boolean | undefined;
 }
+
+const toPublishedNames = (publish: PassOutput["publish"]): string[] => {
+  if (publish === undefined) return [];
+  return typeof publish === "string" ? [publish] : publish;
+};
+
+const toResourceHandle = (texture: ResourceHandle | TextureViewHandle) =>
+  isTextureViewHandle(texture) ? texture.handle : texture;
+
+const getOutputLabel = (key: string, viewId: number, index: number) => {
+  const suffix = index ? `[${index}]` : "";
+  return `${key}${suffix}.${viewId}`;
+};
+
+const getPassTexture = (
+  frameGraph: SystemOptions["frameGraph"],
+  { renderView, textures, srgb }: PassScope,
+  label: string,
+  { texture, publish }: PassOutput,
+): ResourceHandle | TextureViewHandle => {
+  if (isResourceHandle(texture) || isTextureViewHandle(texture)) return texture;
+
+  const {
+    size = [renderView.viewport[2], renderView.viewport[3]],
+    format,
+    mipLevelCount = 1,
+  } = texture;
+  return frameGraph.createTexture({
+    label,
+    width: Math.max(1, Math.trunc(size[0]!)),
+    height: Math.max(1, Math.trunc(size[1]!)),
+    format:
+      format ??
+      resolvePassFormat(textures, {
+        srgb,
+        replacesColor: toPublishedNames(publish).includes("color"),
+      }),
+    mipLevelCount,
+  });
+};
+
+/** At the mip level written, not the texture's base size. */
+const getPassViewportSize = (
+  frameGraph: SystemOptions["frameGraph"],
+  renderView: CameraRenderView,
+  texture: ResourceHandle | TextureViewHandle | undefined,
+): number[] => {
+  const descriptor = texture && frameGraph.describe(toResourceHandle(texture));
+  if (!descriptor || !isTextureDescriptor(descriptor)) {
+    return [renderView.viewport[2], renderView.viewport[3]];
+  }
+  const level = isTextureViewHandle(texture)
+    ? (texture.descriptor.baseMipLevel ?? 0)
+    : 0;
+  return [
+    Math.max(1, descriptor.width >> level),
+    Math.max(1, descriptor.height >> level),
+  ];
+};
+
+const publishOutputs = (
+  textures: RenderTextures,
+  outputs: PassOutput[],
+  handles: ResourceHandle[],
+) => {
+  for (const [index, { publish }] of outputs.entries()) {
+    for (const name of toPublishedNames(publish)) {
+      textures.set(name, handles[index]!);
+    }
+  }
+};
 
 /** Post-processing as frame graph passes. */
 export default ({
@@ -310,7 +379,7 @@ export default ({
     shader: (defines: Set<string>) => string,
     defines: Set<string>,
     constants: Record<string, number | boolean>,
-    blend?: GPUBlendState,
+    blend?: RenderPipeline["blend"],
     compute?: boolean,
   ) {
     // The shader is in the key: ssao's "main" switches generator on `type`.
@@ -347,78 +416,36 @@ export default ({
     return variant;
   },
 
-  /** Declare one fullscreen pass, returning what it wrote. */
-  declareFullscreenPass(
-    { renderView, textures, prefix, srgb }: FullscreenPassScope,
+  /** {@link RenderViewContext.addRenderPass}. */
+  addRenderPass(
+    scope: PassScope,
     {
       name,
       shader,
       defines = new Set<string>(),
       constants = {},
-      blend,
-      source,
-      target,
-      targets,
-      size = [renderView.viewport[2], renderView.viewport[3]],
-      format,
-      mipLevelCount,
       uniforms,
-      clearValue,
-      chain,
-    }: FullscreenPassOptions,
-  ): ResourceHandle {
+      colorAttachments,
+    }: RenderPassOptions,
+  ): ResourceHandle[] {
+    const { renderView, textures, prefix } = scope;
     const viewId = renderView.cameraEntity.id;
     const key = scopedName(prefix, name);
-    const mipped = !!mipLevelCount && mipLevelCount > 1;
 
-    const describeTexture = (handle: ResourceHandle | undefined) => {
-      const descriptor = handle && frameGraph.describe(handle);
-      return descriptor && isTextureDescriptor(descriptor)
-        ? descriptor
-        : undefined;
-    };
+    const attachments = colorAttachments.map((attachment, index) =>
+      getPassTexture(
+        frameGraph,
+        scope,
+        getOutputLabel(key, viewId, index),
+        attachment,
+      ),
+    );
+    const handles = attachments.map(toResourceHandle);
 
-    const attachment =
-      target ??
-      frameGraph.createTexture({
-        label: `${key}_${viewId}`,
-        width: Math.max(1, Math.trunc(size[0]!)),
-        height: Math.max(1, Math.trunc(size[1]!)),
-        format: format ?? resolvePassFormat(textures, { srgb, chain }),
-        ...(mipped && { mipLevelCount }),
-      });
-
-    const output = isTextureViewHandle(attachment)
-      ? attachment.handle
-      : attachment;
-    const input = source === undefined ? textures.get("color") : source;
-
-    const textureSize = (handle: ResourceHandle): number[] | undefined => {
-      const descriptor = describeTexture(handle);
-      return descriptor && [descriptor.width, descriptor.height];
-    };
-
-    // From the graph: `size` only applies when this pass allocates.
-    const targetSize = textureSize(output) ?? size;
-    const sourceSize = (input && textureSize(input)) ?? targetSize;
-
-    // Only the chain input is bound by default, so a pass keeps alive only what
-    // it samples.
-    const passUniforms: PassUniforms = {
-      ...(input && {
-        uTexture: input,
-        uTextureSampler: this.samplers.linear,
-      }),
-      uPass: {
-        viewportSize: targetSize,
-        texelSize: [1 / targetSize[0]!, 1 / targetSize[1]!],
-        sourceTexelSize: [1 / sourceSize[0]!, 1 / sourceSize[1]!],
-        time: this.time,
-      },
-      ...uniforms,
-    };
-
-    const variant = this.getPassPipeline(
+    const blend = colorAttachments.some((attachment) => attachment.blend)
+      ? colorAttachments.map((attachment) => attachment.blend)
+      : undefined;
+    const pipeline = this.getPassPipeline(
       key,
       shader,
       defines,
@@ -428,57 +455,63 @@ export default ({
 
     const declared = frameGraph.addPass({
       name: `${key}.${viewId}`,
-      colorAttachments: [
-        {
-          texture: attachment,
-          ...(clearValue && { clearValue }),
+      colorAttachments: attachments.map((texture, index) => {
+        const { clearValue } = colorAttachments[index]!;
+        return clearValue === undefined ? { texture } : { texture, clearValue };
+      }),
+      uniforms: {
+        uPass: {
+          viewportSize: getPassViewportSize(
+            frameGraph,
+            renderView,
+            attachments[0],
+          ),
+          time: this.time,
         },
-        ...(targets ?? []).map(({ texture, clearValue: value }) => ({
-          texture,
-          ...(value && { clearValue: value }),
-        })),
-      ],
-      uniforms: passUniforms,
+        ...uniforms,
+      },
       renderView,
-      execute: ({ uniforms: resolved }) => {
-        this.drawFullscreen({
-          label: key,
-          pipeline: variant as RenderPipeline,
-          uniforms: resolved,
-        });
+      command: {
+        label: key,
+        pipeline: pipeline as RenderPipeline,
+        attributes: this.fullscreen.triangle.attributes,
+        count: this.fullscreen.triangle.count,
       },
     });
+    // Dropped by an override: nothing wrote them.
+    if (declared) publishOutputs(textures, colorAttachments, handles);
 
-    // Dropped by an override: nothing writes `output`.
-    if (!declared) return output;
-
-    textures.set(key, output);
-    for (const target of targets ?? []) {
-      textures.set(scopedName(prefix, target.name), target.texture);
-    }
-    if (chain) textures.set("color", output);
-
-    return output;
+    return handles;
   },
 
-  /** Declare one compute dispatch. It writes the caller's `writes` handles. */
-  declareComputePass(
-    { renderView, prefix }: Pick<FullscreenPassScope, "renderView" | "prefix">,
+  /** {@link RenderViewContext.addComputePass}. */
+  addComputePass(
+    scope: PassScope,
     {
       name,
       shader,
       defines = new Set<string>(),
       constants = {},
-      dispatch,
-      writes,
       uniforms,
+      writes,
+      dispatch,
     }: ComputePassOptions,
-  ): void {
+  ): ResourceHandle[] {
+    const { renderView, textures, prefix } = scope;
     const viewId = renderView.cameraEntity.id;
     const key = scopedName(prefix, name);
-    const viewport = renderView.viewport;
 
-    const variant = this.getPassPipeline(
+    const outputs = writes.map((write, index) =>
+      getPassTexture(
+        frameGraph,
+        scope,
+        getOutputLabel(key, viewId, index),
+        write,
+      ),
+    );
+    const handles = outputs.map(toResourceHandle);
+
+    const pipeline = this.getPassPipeline(
       key,
       shader,
       defines,
@@ -487,26 +520,27 @@ export default ({
       true,
     );
 
-    frameGraph.addPass({
+    const declared = frameGraph.addPass({
       name: `${key}.${viewId}`,
       type: "compute",
-      ...(writes && { writes }),
+      // Several bindings may write views of one texture: one write each.
+      writes: [...new Set(handles)],
       uniforms: {
         uPass: {
-          viewportSize: [viewport[2], viewport[3]],
-          texelSize: [1 / viewport[2], 1 / viewport[3]],
-          sourceTexelSize: [1 / viewport[2], 1 / viewport[3]],
+          viewportSize: getPassViewportSize(frameGraph, renderView, outputs[0]),
           time: this.time,
         },
         ...uniforms,
+        ...Object.fromEntries(
+          writes.map(({ binding }, index) => [binding, outputs[index]!]),
+        ),
       },
       renderView,
-      command: {
-        label: key,
-        pipeline: variant as ComputePipeline,
-        dispatch,
-      },
+      command: { label: key, pipeline: pipeline as ComputePipeline, dispatch },
     });
+    if (declared) publishOutputs(textures, writes, handles);
+
+    return handles;
   },
 
   /**
@@ -526,20 +560,20 @@ export default ({
     }
   },
 
-  /** Main pass outputs the enabled effects need. */
-  postProcessingOutputs(cameraEntity: Entity): string[] {
-    const outputs: string[] = [];
-    for (const { outputs: effectOutputs } of this.enabledPostProcessingEffects(
+  /** Main pass attachments the enabled effects need. */
+  postProcessingColorAttachments(cameraEntity: Entity): string[] {
+    const names: string[] = [];
+    for (const { colorAttachments } of this.enabledPostProcessingEffects(
       cameraEntity,
     )) {
-      if (!effectOutputs) continue;
-      outputs.push(
-        ...(typeof effectOutputs === "function"
-          ? effectOutputs(cameraEntity)
-          : effectOutputs),
+      if (!colorAttachments) continue;
+      names.push(
+        ...(typeof colorAttachments === "function"
+          ? colorAttachments(cameraEntity)
+          : colorAttachments),
       );
     }
-    return outputs;
+    return names;
   },
 
   /**
@@ -580,16 +614,16 @@ export default ({
       if (effect?.name !== entry.name) continue;
       next++;
 
-      const scope: FullscreenPassScope = {
+      const scope: PassScope = {
         renderView,
         textures,
         prefix: effect.name,
-        ...(effect.srgb !== undefined && { srgb: effect.srgb }),
+        srgb: effect.srgb,
       };
       effect.declare({
         ...context,
-        pass: (options) => this.declareFullscreenPass(scope, options),
-        compute: (options) => this.declareComputePass(scope, options),
+        addRenderPass: (options) => this.addRenderPass(scope, options),
+        addComputePass: (options) => this.addComputePass(scope, options),
       });
     }
   },

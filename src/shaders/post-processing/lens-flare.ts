@@ -5,7 +5,7 @@ import {
   formatShader,
   textureSamplerDeclaration,
 } from "../wgsl.js";
-import { fullscreenVertex, passStruct } from "./common.js";
+import { fullscreenVertex, passStruct, TEXEL_SIZE } from "./common.js";
 
 /**
  * The passes the `lensFlare` chunk describes: a bright pass, a streak seed, one
@@ -191,8 +191,8 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   // the atlas' scaled by the band count. Both axes are then the same distance
   // on screen, which is what lets a direction be a plain unit vector.
   let texel = vec2f(
-    uPass.texelSize.x,
-    uPass.texelSize.y * f32(LENS_FLARE_STREAK_DIRECTIONS)
+    ${TEXEL_SIZE}.x,
+    ${TEXEL_SIZE}.y * f32(LENS_FLARE_STREAK_DIRECTIONS)
   );
   let stride = lensFlareStreakDirection(band, uLensFlare) * uLensFlare.streakStride * texel;
 

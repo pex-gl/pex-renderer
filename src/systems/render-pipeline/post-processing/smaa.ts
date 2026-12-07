@@ -110,7 +110,7 @@ const smaa: PostProcessingEffect = {
   name: "smaa",
   srgb: true,
   load: (ctx) => getLookups(ctx).loading,
-  outputs: (cameraEntity) =>
+  colorAttachments: (cameraEntity) =>
     usesReprojection(cameraEntity) ? ["velocity"] : [],
   declare({
     ctx,
@@ -119,7 +119,7 @@ const smaa: PostProcessingEffect = {
     renderView,
     textures,
     samplers,
-    pass,
+    addRenderPass,
   }) {
     // Skipped until the lookups have loaded rather than drawn with a
     // placeholder: one or two frames without anti-aliasing beats one with wrong
@@ -153,7 +153,7 @@ const smaa: PostProcessingEffect = {
     const reprojection =
       temporal && usesReprojection(cameraEntity) && !!velocity;
 
-    const edges = pass({
+    const [edges] = addRenderPass({
       name: "edges",
       shader: smaaEdgesShader,
       defines: new Set([
@@ -171,18 +171,25 @@ const smaa: PostProcessingEffect = {
           SMAA_PREDICATION_STRENGTH: component.predicationStrength!,
         }),
       },
-      clearValue: [0, 0, 0, 0],
-      format: "rg8unorm",
-      // Depth edges sample no color.
-      ...(usesDepth && { source: null }),
       uniforms: {
-        // Point-sampled, as the reference reads the edge detection input.
-        ...(!usesDepth && { uTextureSampler: samplers.nearest }),
+        // Depth edges sample no color. Point-sampled, as the reference reads
+        // the edge detection input.
+        ...(!usesDepth && {
+          uTexture: color!,
+          uTextureSampler: samplers.nearest,
+        }),
         ...((usesDepth || predication) && {
           uDepthTexture: depth!,
           uDepthTextureSampler: samplers.nearest,
         }),
       },
+      colorAttachments: [
+        {
+          texture: { format: "rg8unorm" },
+          clearValue: [0, 0, 0, 0],
+          publish: "smaa.edges",
+        },
+      ],
     });
 
     // Which of the two samples this frame was rendered at.
@@ -191,27 +198,33 @@ const smaa: PostProcessingEffect = {
       subsampleIndices = T2X_SUBSAMPLE_INDICES[jitter[0]! > 0 ? 0 : 1]!;
     }
 
-    const weights = pass({
+    const [weights] = addRenderPass({
       name: "weights",
       shader: smaaWeightsShader,
       constants: preset.weights,
-      clearValue: [0, 0, 0, 0],
-      format: "rgba8unorm",
-      source: null,
       uniforms: {
         uSMAA: { subsampleIndices },
-        uEdgesTexture: edges,
+        uEdgesTexture: edges!,
         uEdgesTextureSampler: samplers.linear,
         uAreaTexture: area,
         uAreaTextureSampler: samplers.linear,
         uSearchTexture: search,
         uSearchTextureSampler: samplers.linear,
       },
+      colorAttachments: [
+        {
+          texture: { format: "rgba8unorm" },
+          clearValue: [0, 0, 0, 0],
+          publish: "smaa.weights",
+        },
+      ],
     });
 
     const blendDefines = new Set(reprojection ? ["USE_SMAA_REPROJECTION"] : []);
     const blendUniforms = {
-      uBlendTexture: weights,
+      uTexture: color!,
+      uTextureSampler: samplers.linear,
+      uBlendTexture: weights!,
       uBlendTextureSampler: samplers.linear,
       // Linearly filtered, unlike other motion vector reads: the reference
       // antialiases velocity along with color, for the resolve.
@@ -222,13 +235,18 @@ const smaa: PostProcessingEffect = {
     };
 
     if (!temporal) {
-      pass({
+      addRenderPass({
         name: "blend",
         shader: smaaBlendShader,
         defines: blendDefines,
-        chain: true,
-        clearValue: [0, 0, 0, 0],
         uniforms: blendUniforms,
+        colorAttachments: [
+          {
+            texture: {},
+            clearValue: [0, 0, 0, 0],
+            publish: ["smaa.blend", "color"],
+          },
+        ],
       });
       return;
     }
@@ -250,34 +268,36 @@ const smaa: PostProcessingEffect = {
     );
 
     // This frame's blend, kept for the next frame to resolve against.
-    const current = pass({
+    const [current] = addRenderPass({
       name: "blend",
       shader: smaaBlendShader,
       defines: blendDefines,
-      target: histories[parity]!,
       uniforms: blendUniforms,
+      colorAttachments: [
+        { texture: histories[parity]!, publish: "smaa.blend" },
+      ],
     });
 
     // Without a usable history, resolving the frame with itself leaves it as
     // is.
-    pass({
+    addRenderPass({
       name: "resolve",
       shader: smaaResolveShader,
       defines: blendDefines,
       constants: {
         SMAA_REPROJECTION_WEIGHT_SCALE: component.reprojectionWeightScale!,
       },
-      source: current,
-      chain: true,
       uniforms: {
+        uTexture: current!,
         uTextureSampler: samplers.nearest,
-        uHistoryTexture: historyValid ? histories[1 - parity]! : current,
+        uHistoryTexture: historyValid ? histories[1 - parity]! : current!,
         ...(reprojection && {
           uVelocityTexture: velocity,
           uVelocityTextureSampler: samplers.nearest,
           uColorTexture: color!,
         }),
       },
+      colorAttachments: [{ texture: {}, publish: ["smaa.resolve", "color"] }],
     });
   },
 };

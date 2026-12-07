@@ -66,7 +66,7 @@ const BLUR_Y = { ...BLUR_X, axis: [0, 1] };
  * https://github.com/google/filament/blob/main/filament/src/PostProcessManager.cpp
  */
 const declareGaussianPyramid = (
-  { frameGraph, samplers, pass }: RenderViewContext,
+  { frameGraph, samplers, addRenderPass }: RenderViewContext,
   texture: ResourceHandle,
   name: string,
 ): void => {
@@ -83,12 +83,9 @@ const declareGaussianPyramid = (
 
   for (let level = 1; level < mipLevelCount; level++) {
     // Scratch at the destination's width: the x pass downsamples x only.
-    const blurredX = pass({
+    const [blurredX] = addRenderPass({
       name: `${name}.blurX[${level}]`,
       shader: gaussianBlurShader,
-      source: null,
-      size: [levelSize(width, level), levelSize(height, level - 1)],
-      format,
       uniforms: {
         uTexture: frameGraph.getTextureView(texture, {
           baseMipLevel: level - 1,
@@ -96,14 +93,29 @@ const declareGaussianPyramid = (
         uTextureSampler: samplers.linear,
         uGaussianBlur: BLUR_X,
       },
+      colorAttachments: [
+        {
+          texture: {
+            size: [levelSize(width, level), levelSize(height, level - 1)],
+            format,
+          },
+        },
+      ],
     });
 
-    pass({
+    addRenderPass({
       name: `${name}.blurY[${level}]`,
       shader: gaussianBlurShader,
-      source: blurredX,
-      target: frameGraph.getTextureView(texture, { baseMipLevel: level }),
-      uniforms: { uGaussianBlur: BLUR_Y },
+      uniforms: {
+        uTexture: blurredX!,
+        uTextureSampler: samplers.linear,
+        uGaussianBlur: BLUR_Y,
+      },
+      colorAttachments: [
+        {
+          texture: frameGraph.getTextureView(texture, { baseMipLevel: level }),
+        },
+      ],
     });
   }
 };
@@ -114,7 +126,7 @@ const declareGaussianPyramid = (
  * shading only exists with a pre-pass.
  */
 export const RENDER_PIPELINE_STAGES = [
-  "outputs",
+  "colorAttachments",
   "lights",
   "prePass",
   "opaque",
@@ -209,12 +221,12 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
   transmissionLayers: 1,
 
   /** Always produced. Effects add to it — "normal", "emissive". */
-  outputs: new Set(["color", "depth"]),
+  colorAttachments: new Set(["color", "depth"]),
   colorFormat: "rgba16float" as GPUTextureFormat,
   /** Float, so reversed-Z has precision near 0. */
   depthFormat: "depth32float" as GPUTextureFormat,
-  /** Non-colour outputs. Motion vectors are signed, so not UNORM. */
-  outputFormats: {
+  /** Attachments not holding colour. Motion vectors are signed, so not UNORM. */
+  colorAttachmentFormats: {
     velocity: "rg16float",
     responsive: "r8unorm",
   } as Record<string, GPUTextureFormat>,
@@ -237,7 +249,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
   drawMeshes({
     renderers,
     renderView,
-    colorTextures,
+    outputs = {},
     msaa,
     entitiesInView,
     shadowMappingLight,
@@ -252,7 +264,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
   }: DrawMeshesOptions) {
     const options = {
       frameIndex: this.frameIndex,
-      outputs: colorTextures ?? {},
+      outputs,
       // Two different things, and conflating them hides one: whether the
       // attachment is multisampled — which decides coverage-based alpha
       // testing — and whether the scene is tone mapped for a reversible
@@ -286,7 +298,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     if (prePass) {
       return draw("renderPrePass", visible, {
-        outputs: colorTextures ?? {},
+        outputs,
         // Decides whether a cutout resolves as coverage, so it has to reach the
         // pass that lays the depth down, not just the one that shades it.
         multisampled: msaa,
@@ -341,13 +353,17 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       samplers: this.samplers,
     };
 
-    // The pipeline's own, what enabled effects sample, and what the "outputs"
-    // stage adds before anything is allocated.
-    const outputs = new Set<string>(this.outputs);
-    for (const name of this.postProcessingOutputs(cameraEntity)) {
-      outputs.add(name);
+    // The pipeline's own, what enabled effects sample, and what the
+    // "colorAttachments" stage adds before anything is allocated.
+    const colorAttachments = new Set<string>(this.colorAttachments);
+    for (const name of this.postProcessingColorAttachments(cameraEntity)) {
+      colorAttachments.add(name);
     }
-    frameGraph.stage("outputs", { ...frame, outputs, renderView });
+    frameGraph.stage("colorAttachments", {
+      ...frame,
+      colorAttachments,
+      renderView,
+    });
 
     // TAA supersedes MSAA: its history is single-sample and WebGPU can't load
     // it back into a multisampled attachment.
@@ -383,27 +399,30 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     const sceneOutputs = SCENE_OUTPUT_MEMBERS.map(({ name }) => name);
     const colorOutputs = [
       "color",
-      ...sceneOutputs.filter((name) => outputs.has(name)),
-      // Added at the "outputs" stage: an external renderer numbers its own.
-      ...outputs.difference(new Set(["color", "depth", ...sceneOutputs])),
+      ...sceneOutputs.filter((name) => colorAttachments.has(name)),
+      // Added at the "colorAttachments" stage: an external renderer numbers its
+      // own.
+      ...colorAttachments.difference(
+        new Set(["color", "depth", ...sceneOutputs]),
+      ),
     ];
 
-    const colorTextures: Record<string, ResourceHandle> = {};
-    const msaaColorTextures: Record<string, ResourceHandle> = {};
+    const attachmentTextures: Record<string, ResourceHandle> = {};
+    const msaaAttachmentTextures: Record<string, ResourceHandle> = {};
     for (const name of colorOutputs) {
       const descriptor = {
         width,
         height,
-        format: this.outputFormats[name] ?? this.colorFormat,
+        format: this.colorAttachmentFormats[name] ?? this.colorFormat,
       };
-      colorTextures[name] = frameGraph.createTexture({
+      attachmentTextures[name] = frameGraph.createTexture({
         label: `renderPipeline.${name}.${viewId}`,
         ...descriptor,
       });
-      textures.set(name, colorTextures[name]);
+      textures.set(name, attachmentTextures[name]);
 
       if (msaa) {
-        msaaColorTextures[name] = frameGraph.createTexture({
+        msaaAttachmentTextures[name] = frameGraph.createTexture({
           label: `renderPipeline.${name}MSAA.${viewId}`,
           ...descriptor,
           sampleCount,
@@ -413,7 +432,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     // WebGPU has no depth resolve target: under MSAA this stays multisampled.
     let depthTexture: ResourceHandle | undefined;
-    if (outputs.has("depth")) {
+    if (colorAttachments.has("depth")) {
       depthTexture = frameGraph.createTexture({
         label: `renderPipelineDepth${msaa ? "MSAA" : ""}.${viewId}`,
         width,
@@ -428,21 +447,21 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     // Resolved per pass so a mid-scene republish is drawn into. Not under MSAA:
     // a single-sample image can't be loaded back into the multisampled one.
-    const colorTarget = (name: string): ColorAttachmentDeclaration => {
-      const published = textures.get(name) ?? colorTextures[name]!;
+    const colorAttachment = (name: string): ColorAttachmentDeclaration => {
+      const published = textures.get(name) ?? attachmentTextures[name]!;
       if (!msaa) return { texture: published };
 
-      if (published !== colorTextures[name]) {
+      if (published !== attachmentTextures[name]) {
         textures.report(
           `"${name}" was republished as ${textures.explain(published)} while the scene passes were still drawing, which MSAA cannot pick up. Move the pass to a stage after them, or turn MSAA off.`,
         );
       }
       return {
-        texture: msaaColorTextures[name]!,
-        resolveTarget: colorTextures[name]!,
+        texture: msaaAttachmentTextures[name]!,
+        resolveTarget: attachmentTextures[name]!,
       };
     };
-    const depthTarget = (): DepthStencilAttachmentDeclaration => ({
+    const depthStencilAttachment = (): DepthStencilAttachmentDeclaration => ({
       texture: depthTexture!,
     });
 
@@ -480,13 +499,10 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       ...frame,
       renderView: renderPassView,
       textures,
-      pass: (options) =>
-        this.declareFullscreenPass(
-          { renderView: renderPassView, textures },
-          options,
-        ),
-      compute: (options) =>
-        this.declareComputePass({ renderView: renderPassView }, options),
+      addRenderPass: (options) =>
+        this.addRenderPass({ renderView: renderPassView, textures }, options),
+      addComputePass: (options) =>
+        this.addComputePass({ renderView: renderPassView, textures }, options),
     };
 
     // Callbacks run before the effects anchored there, so effects see what they
@@ -494,7 +510,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     const effectsByStage = this.postProcessingEffectsByStage(cameraEntity);
 
     const enterStage = (
-      name: Exclude<keyof RenderPipelineStages, "outputs">,
+      name: Exclude<keyof RenderPipelineStages, "colorAttachments">,
     ) => {
       frameGraph.stage(name, context);
       this.renderPostProcessing(name, context, effectsByStage.get(name));
@@ -565,12 +581,12 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // `@location`s from. Renderer `inputs` resolve here to become read edges.
     const scenePass = (
       name: string,
-      passOptions: Omit<DrawMeshesOptions, "colorTextures" | "textures">,
+      passOptions: Omit<DrawMeshesOptions, "outputs" | "textures">,
       {
         outputs = {
-          color: colorTextures.color!,
-          ...(colorTextures.responsive && {
-            responsive: colorTextures.responsive,
+          color: attachmentTextures.color!,
+          ...(attachmentTextures.responsive && {
+            responsive: attachmentTextures.responsive,
           }),
         },
         clearValue,
@@ -592,12 +608,12 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       frameGraph.addPass({
         name: `${name}.${viewId}`,
         colorAttachments: Object.keys(outputs).map((output, index) => ({
-          ...colorTarget(output),
+          ...colorAttachment(output),
           ...(index === 0 && clearValue && { clearValue }),
         })),
         ...(depthTexture && {
           depthStencilAttachment: {
-            ...depthTarget(),
+            ...depthStencilAttachment(),
             ...(depthClearValue !== undefined && { depthClearValue }),
           },
         }),
@@ -606,7 +622,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         execute: ({ resolveTexture }) => {
           this.drawMeshes({
             ...passOptions,
-            colorTextures: outputs,
+            outputs,
             textures: mapValues(inputs, resolveTexture),
           });
         },
@@ -621,28 +637,33 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // The one attachment a pre-pass can write, and only when the frame has one
     // to write into. What the main pass then leaves out of its own outputs.
     const prePassOutputs =
-      usePrePass && colorTextures.normal
-        ? { normal: colorTextures.normal }
+      usePrePass && attachmentTextures.normal
+        ? { normal: attachmentTextures.normal }
         : {};
     const prePassNormal = !!prePassOutputs.normal;
 
     const mainOutputs = prePassNormal
       ? Object.fromEntries(
-          Object.entries(colorTextures).filter(([name]) => name !== "normal"),
+          Object.entries(attachmentTextures).filter(
+            ([name]) => name !== "normal",
+          ),
         )
-      : colorTextures;
+      : attachmentTextures;
 
     if (usePrePass) {
       frameGraph.addPass({
         name: `depthPrePass.${viewId}`,
-        colorAttachments: prePassNormal ? [colorTarget("normal")] : [],
-        depthStencilAttachment: { ...depthTarget(), depthClearValue: 0 },
+        colorAttachments: prePassNormal ? [colorAttachment("normal")] : [],
+        depthStencilAttachment: {
+          ...depthStencilAttachment(),
+          depthClearValue: 0,
+        },
         renderView: renderPassView,
         execute: () => {
           this.drawMeshes({
             ...drawMeshOptions,
             prePass: true,
-            colorTextures: prePassOutputs,
+            outputs: prePassOutputs,
           });
         },
       });
@@ -802,8 +823,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     enterStage("blit");
 
-    // Only "prePass" can be skipped. "outputs" is entered before the register
-    // exists.
+    // Only "prePass" can be skipped. "colorAttachments" is entered before the
+    // register exists.
     for (const [name, effects] of effectsByStage) {
       const effectNames = effects
         .map((effect) => `"${effect.name}"`)
@@ -854,7 +875,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     // depth resolve from being culled under MSAA.
     const outputTextures: Record<string, ResourceHandle> = {
       ...mapValues(
-        colorTextures,
+        attachmentTextures,
         (handle, name) => textures.get(name) ?? handle,
       ),
       color,

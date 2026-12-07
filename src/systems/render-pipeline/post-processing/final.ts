@@ -22,7 +22,7 @@ const FXAA_THRESHOLDS = [
 const final: PostProcessingEffect = {
   name: "final",
   srgb: true,
-  declare({ renderView, samplers, pass }) {
+  declare({ renderView, textures, samplers, addRenderPass }) {
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const { fxaa, filmGrain, opacity } = postProcessing;
 
@@ -31,23 +31,30 @@ const final: PostProcessingEffect = {
     const usesOpacity = Number.isFinite(opacity) && opacity !== 1;
     if (!fxaa && !filmGrain && !usesOpacity) return;
 
+    const color = textures.get("color")!;
+
     // Both consumers read luma per tap; computing it once is the point.
-    const luma =
+    const [luma] =
       fxaa || filmGrain
-        ? pass({
+        ? addRenderPass({
             name: "luma",
             shader: lumaShader,
-            clearValue: [0, 0, 0, 1],
-            format: "r8unorm",
+            uniforms: { uTexture: color, uTextureSampler: samplers.linear },
+            colorAttachments: [
+              {
+                texture: { format: "r8unorm" },
+                clearValue: [0, 0, 0, 1],
+                publish: "final.luma",
+              },
+            ],
           })
-        : undefined;
+        : [];
 
     const edge = FXAA_THRESHOLDS[fxaa?.quality ?? 2] ?? FXAA_THRESHOLDS[2];
 
-    pass({
+    addRenderPass({
       name: "main",
       shader: finalShader,
-      chain: true,
       defines: new Set([
         ...(fxaa ? ["USE_FXAA"] : []),
         ...(filmGrain ? ["USE_FILM_GRAIN"] : []),
@@ -59,8 +66,9 @@ const final: PostProcessingEffect = {
         }),
         ...(filmGrain && { FILM_GRAIN_QUALITY: filmGrain.quality! }),
       },
-      clearValue: [0, 0, 0, 1],
       uniforms: {
+        uTexture: color,
+        uTextureSampler: samplers.linear,
         uFinal: {
           subPixelQuality: fxaa?.subPixelQuality ?? 0,
           filmGrainSize: filmGrain?.size ?? 0,
@@ -75,6 +83,13 @@ const final: PostProcessingEffect = {
           uLumaTextureSampler: samplers.linear,
         }),
       },
+      colorAttachments: [
+        {
+          texture: {},
+          clearValue: [0, 0, 0, 1],
+          publish: ["final.main", "color"],
+        },
+      ],
     });
   },
 };

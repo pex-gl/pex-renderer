@@ -178,17 +178,17 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
 
   const noiseTexture = createNoiseTexture(ctx);
 
-  // Requested unconditionally rather than following the enabled toggle: outputs
-  // are attachments on the main pass, so a set that changes relayouts it and
+  // Requested unconditionally rather than following the enabled toggle: each
+  // is an attachment on the main pass, so a set that changes relayouts it and
   // recompiles every material pipeline.
   //
   // Colour, normal and these two is four rgba16float attachments, which is
   // exactly maxColorAttachmentBytesPerSample — the whole budget. A fifth fails
   // when the pass is created, so turning bloom on for this camera (it asks for
   // "emissive") means packing these two into one.
-  frameGraph.on("outputs", ({ outputs }) => {
-    outputs.add("normal");
-    for (const { name } of G_BUFFER) outputs.add(name);
+  frameGraph.on("colorAttachments", ({ colorAttachments }) => {
+    colorAttachments.add("normal");
+    for (const { name } of G_BUFFER) colorAttachments.add(name);
   });
 
   const inverseProjectionMatrix = mat4.create();
@@ -203,7 +203,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
   const declared = new WeakSet();
 
   const declare = (context) => {
-    const { textures, renderView, samplers, pass } = context;
+    const { textures, renderView, samplers, addRenderPass } = context;
     if (!settings.enabled || !textures || declared.has(textures)) return;
 
     const color = textures.get("color");
@@ -341,10 +341,13 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
       format: frameGraph.describe(color).format,
       mipLevelCount: levels,
     });
-    pass({
+    addRenderPass({
       name: "ssr.colorPyramid",
       shader: copyShader,
-      target: colorPyramid,
+      uniforms: { uTexture: color, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        { texture: colorPyramid, publish: "ssr.colorPyramid" },
+      ],
     });
     frameGraph.addPass({
       name: `ssr.colorPyramid.mips.${viewId}`,
@@ -360,13 +363,9 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     });
 
     // ── Trace, resolve, accumulate ──
-    const trace = pass({
+    const [trace] = addRenderPass({
       name: "ssr.trace",
       shader: ssrTraceShader,
-      size: [halfWidth, halfHeight],
-      // No colour to sample: the trace only records where a ray landed.
-      source: null,
-      clearValue: [0, 0, 0, 0],
       uniforms: {
         uSSR,
         uHiZTexture: hiZ,
@@ -375,16 +374,21 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
         uMaterialTexture: material,
         uNoiseTexture: frameGraph.importTexture(noiseTexture, "ssrNoise"),
       },
+      colorAttachments: [
+        {
+          texture: { size: [halfWidth, halfHeight] },
+          clearValue: [0, 0, 0, 0],
+          publish: "ssr.trace",
+        },
+      ],
     });
 
-    const resolve = pass({
+    const [resolve] = addRenderPass({
       name: "ssr.resolve",
       shader: ssrResolveShader,
       // A pipeline variant per value, so the toggle is a compiled-out branch
       // rather than a runtime one.
       constants: { USE_NEIGHBOUR_REUSE: settings.spatialReuse },
-      size: [halfWidth, halfHeight],
-      source: null,
       uniforms: {
         uSSR,
         uTraceTexture: trace,
@@ -394,6 +398,9 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
         uNormalTexture: normal,
         uMaterialTexture: material,
       },
+      colorAttachments: [
+        { texture: { size: [halfWidth, halfHeight] }, publish: "ssr.resolve" },
+      ],
     });
 
     // Kept across frames, and therefore not pooled: a pooled texture is a
@@ -408,11 +415,9 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
       persistent: true,
     });
 
-    const temporal = pass({
+    const [temporal] = addRenderPass({
       name: "ssr.temporal",
       shader: ssrTemporalShader,
-      size: [halfWidth, halfHeight],
-      source: null,
       uniforms: {
         uSSR,
         uResolveTexture: resolve,
@@ -420,6 +425,9 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
         uHistoryTextureSampler: samplers.linear,
         uDepthTexture: depth,
       },
+      colorAttachments: [
+        { texture: { size: [halfWidth, halfHeight] }, publish: "ssr.temporal" },
+      ],
     });
 
     // Two textures rather than a ping-pong, for two reasons: a pass may not
@@ -427,17 +435,18 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     // the usage it was created with changes — which is what alternating between
     // being read and being written every other frame would do, silently
     // throwing away the history it exists to keep.
-    pass({
+    addRenderPass({
       name: "ssr.history",
       shader: copyShader,
-      source: temporal,
-      target: history,
+      uniforms: { uTexture: temporal, uTextureSampler: samplers.linear },
+      colorAttachments: [{ texture: history }],
     });
 
-    pass({
+    addRenderPass({
       name: "ssr.composite",
       shader: ssrCompositeShader,
       uniforms: {
+        uTexture: color,
         uSSR,
         uReflectionTexture: temporal,
         uDepthTexture: depth,
@@ -445,10 +454,10 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
         uMaterialTexture: material,
         uIndirectSpecularTexture: indirectSpecular,
       },
-      // Publishes the result as the frame's image: post-processing, the blit
-      // and every scene pass still to be declared read "color" when their turn
-      // comes, and this is what they now find.
-      chain: true,
+      // Published as the frame's image: post-processing, the blit and every
+      // scene pass still to be declared read "color" when their turn comes,
+      // and this is what they now find.
+      colorAttachments: [{ texture: {}, publish: ["ssr.composite", "color"] }],
     });
   };
 

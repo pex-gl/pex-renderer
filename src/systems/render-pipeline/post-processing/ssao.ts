@@ -81,7 +81,7 @@ function declareDepthPyramid(
   params: DepthPyramidParams,
   rotatedGrid = false,
 ) {
-  const { renderView, frameGraph, compute, depth } = scope;
+  const { renderView, frameGraph, addComputePass, depth } = scope;
   const { width, height } = getEstimatorScope(scope);
 
   // r32uint holding bitcast floats — see the chunk's depthPyramidLoad for why
@@ -94,7 +94,7 @@ function declareDepthPyramid(
     mipLevelCount: DEPTH_MIP_LEVELS,
   });
 
-  compute({
+  addComputePass({
     name: "prefilterDepths",
     shader: depthPyramidShader,
     dispatch: [
@@ -102,19 +102,13 @@ function declareDepthPyramid(
       Math.ceil(height / DEPTH_PYRAMID_TILE),
     ],
     constants: { DEPTH_PYRAMID_ROTATED_GRID: rotatedGrid },
-    writes: [depthMips],
-    uniforms: {
-      uDepthPyramid: params,
-      uDepthTexture: depth,
-      // One binding per level: a storage texture view is a single mip, and the
-      // dispatch writes them all.
-      ...Object.fromEntries(
-        Array.from({ length: DEPTH_MIP_LEVELS }, (_, level) => [
-          `uDepthMip${level}`,
-          frameGraph.getTextureView(depthMips, { baseMipLevel: level }),
-        ]),
-      ),
-    },
+    uniforms: { uDepthPyramid: params, uDepthTexture: depth },
+    // One binding per level: a storage texture view is a single mip, and the
+    // dispatch writes them all.
+    writes: Array.from({ length: DEPTH_MIP_LEVELS }, (_, level) => ({
+      binding: `uDepthMip${level}`,
+      texture: frameGraph.getTextureView(depthMips, { baseMipLevel: level }),
+    })),
   });
 
   return depthMips;
@@ -125,7 +119,7 @@ function declareDepthPyramid(
  * a linear view-space pyramid, estimate against it, denoise.
  */
 function declareGTAO(scope: EstimatorScope) {
-  const { renderView, frameGraph, frameIndex, textures, pass, normal } = scope;
+  const { renderView, frameIndex, addRenderPass, normal } = scope;
   const cameraEntity = renderView.cameraEntity;
   const { camera, component, width, height, viewportSize, viewportPixelSize } =
     getEstimatorScope(scope);
@@ -184,25 +178,18 @@ function declareGTAO(scope: EstimatorScope) {
   // which is also what tells a reader they are there to be decoded.
   const format: GPUTextureFormat = bentNormals ? "rgba8unorm" : "r8unorm";
 
-  const edges = denoisePasses
-    ? frameGraph.createTexture({
-        label: `ssao.edges.${cameraEntity.id}`,
-        width,
-        height,
-        format: "rgba8unorm",
-      })
-    : undefined;
+  // The last pass publishes the buffer everything downstream asks for. A
+  // second name for the same texture only when its remaining channels carry a
+  // bent normal — the only thing that tells a reader they can be decoded. See
+  // the standard renderer's inputs().
+  const published = bentNormals
+    ? ["ssao.main", "ssao.bentNormal"]
+    : ["ssao.main"];
 
-  let ao = pass({
+  const [estimate, edges] = addRenderPass({
     name: "main",
     shader: gtaoShader,
-    // The estimator declares no uTexture: at the pre-pass stage the color chain
-    // is a read edge on an image nothing has drawn into yet.
-    source: null,
-    ...(edges && {
-      defines: new Set(["USE_GTAO_EDGES"]),
-      targets: [{ name: "edges", texture: edges }],
-    }),
+    ...(denoisePasses && { defines: new Set(["USE_GTAO_EDGES"]) }),
     constants: {
       GTAO_NUM_SLICES: component.slices!,
       GTAO_NUM_STEPS_PER_SLICE: component.stepsPerSlice!,
@@ -211,51 +198,58 @@ function declareGTAO(scope: EstimatorScope) {
       // it itself.
       GTAO_FINAL_APPLY: !denoisePasses,
     },
-    format,
     uniforms: {
       uGTAO: params,
       uDepthTexture: depthMips,
       uNormalTexture: normal,
     },
+    colorAttachments: [
+      { texture: { format }, publish: denoisePasses ? undefined : published },
+      ...(denoisePasses
+        ? [
+            {
+              texture: { format: "rgba8unorm" as const },
+              publish: "ssao.edges",
+            },
+          ]
+        : []),
+    ],
   });
 
   // The passes alternate between two textures rather than filtering one in
   // place: a pass may not read and write the same handle.
+  let ao = estimate!;
   let spare: ResourceHandle | undefined;
   for (let index = 0; index < denoisePasses; index++) {
     const source = ao;
+    const last = index === denoisePasses - 1;
 
-    ao = pass({
+    [ao] = addRenderPass({
       name: `denoise[${index}]`,
       shader: gtaoDenoiseShader,
-      source: null,
-      ...(spare && { target: spare }),
       constants: {
         USE_GTAO_BENT_NORMALS: bentNormals,
-        GTAO_FINAL_APPLY: index === denoisePasses - 1,
+        GTAO_FINAL_APPLY: last,
       },
-      format,
       uniforms: {
         uGTAO: params,
         uAOTexture: source,
         uEdgesTexture: edges!,
       },
-    });
+      colorAttachments: [
+        {
+          texture: spare ?? { format },
+          publish: [`ssao.denoise[${index}]`, ...(last ? published : [])],
+        },
+      ],
+    }) as [ResourceHandle];
     spare = source;
   }
-
-  // Each pass published under its own name; republish the last as the buffer
-  // everything downstream asks for.
-  textures.set("ssao.main", ao);
-  // A second name for the same texture, published only when its remaining
-  // channels carry a bent normal — the only thing that tells a reader they can
-  // be decoded. See the standard renderer's inputs().
-  if (bentNormals) textures.set("ssao.bentNormal", ao);
 }
 
 /** Scalable Ambient Obscurance: one estimator pass and a separable blur. */
 function declareSAO(scope: EstimatorScope) {
-  const { samplers, pass, depth, normal } = scope;
+  const { samplers, addRenderPass, depth, normal } = scope;
   const { camera, component, width, height } = getEstimatorScope(scope);
 
   const depthMips = declareDepthPyramid(
@@ -296,24 +290,25 @@ function declareSAO(scope: EstimatorScope) {
 
   const format: GPUTextureFormat = "r8unorm";
 
-  const ao = pass({
+  const [ao] = addRenderPass({
     name: "main",
     shader: saoShader,
-    // SAO declares no uTexture at all, so binding the chain would be a read
-    // edge on an image it never samples — and at the prePass stage, on one the
-    // opaque pass has not written yet.
-    source: null,
     constants: {
       SAO_NUM_SAMPLES: component.saoSamples!,
       SAO_NUM_SPIRAL_TURNS: component.spiralTurns!,
     },
-    clearValue: [0, 0, 0, 1],
-    format,
     uniforms: {
       uSAO: params,
       uDepthTexture: depthMips,
       uNormalTexture: normal,
     },
+    colorAttachments: [
+      {
+        texture: { format },
+        clearValue: [0, 0, 0, 1],
+        publish: "ssao.main",
+      },
+    ],
   });
 
   // A negative radius turns the blur off, leaving the raw estimate.
@@ -329,25 +324,36 @@ function declareSAO(scope: EstimatorScope) {
     uDepthTextureSampler: samplers.nearest,
   });
 
-  const horizontal = pass({
+  const [horizontal] = addRenderPass({
     name: "blurHorizontal",
     shader: bilateralBlurShader,
-    source: ao,
-    clearValue: [0, 0, 0, 1],
-    format,
-    uniforms: blur([1, 0]),
+    uniforms: {
+      uTexture: ao!,
+      uTextureSampler: samplers.linear,
+      ...blur([1, 0]),
+    },
+    colorAttachments: [
+      {
+        texture: { format },
+        clearValue: [0, 0, 0, 1],
+        publish: "ssao.blurHorizontal",
+      },
+    ],
   });
 
   // Back into the estimate: the write lands after the read that produced the
   // horizontal pass, so the graph orders them and nothing downstream sees the
   // unblurred image — including "ssao.main", which the estimator pass already
   // published as this texture.
-  pass({
+  addRenderPass({
     name: "blurVertical",
     shader: bilateralBlurShader,
-    source: horizontal,
-    target: ao,
-    uniforms: blur([0, 1]),
+    uniforms: {
+      uTexture: horizontal!,
+      uTextureSampler: samplers.linear,
+      ...blur([0, 1]),
+    },
+    colorAttachments: [{ texture: ao!, publish: "ssao.blurVertical" }],
   });
 }
 
@@ -366,7 +372,7 @@ function declareSAO(scope: EstimatorScope) {
  */
 const ssao: PostProcessingEffect = {
   name: "ssao",
-  outputs: ["normal"],
+  colorAttachments: ["normal"],
   declare(context) {
     // Both estimators reconstruct view-space position from depth and read the
     // view-space normal target.

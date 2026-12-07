@@ -245,9 +245,10 @@ function declareFrame(
       samplers: system.samplers,
       renderView,
       textures,
-      pass: (options) =>
-        system.declareFullscreenPass({ renderView, textures }, options),
-      compute: (options) => system.declareComputePass({ renderView }, options),
+      addRenderPass: (options) =>
+        system.addRenderPass({ renderView, textures }, options),
+      addComputePass: (options) =>
+        system.addComputePass({ renderView, textures }, options),
     };
     const byStage = system.postProcessingEffectsByStage.call(
       system,
@@ -284,7 +285,9 @@ function declareFrame(
     ),
   );
   const resourceOf = (pass) =>
-    plan.resources.find((r) => r.name === pass.color[0]?.handle.name);
+    plan.resources.find(
+      (r) => r.name === pass.colorAttachments[0]?.handle.name,
+    );
 
   return { plan, textures, names, resourceOf, pool: graph.pool, cameraEntity };
 }
@@ -317,11 +320,7 @@ const bloomComponent = (extra) => ({
   check("small (320x200)", levelsAt([320, 200]), 3);
   // Never zero, and never a level with nothing left to gather from.
   check("tiny (16x16)", levelsAt([16, 16]), 1);
-  check(
-    "explicit count is honoured",
-    levelsAt([1920, 1080], { levels: 3 }),
-    3,
-  );
+  check("explicit count is honoured", levelsAt([1920, 1080], { levels: 3 }), 3);
   check(
     "explicit count is still capped",
     levelsAt([320, 200], { levels: 9 }),
@@ -356,18 +355,18 @@ const bloomComponent = (extra) => ({
     "targets climb the pyramid",
     upsamples.map((pass) => resourceOf(pass)?.name),
     [
-      "bloom.downsample[4]_cam",
-      "bloom.downsample[3]_cam",
-      "bloom.downsample[2]_cam",
-      "bloom.downsample[1]_cam",
-      "bloom.downsample[0]_cam",
-      "bloom.threshold_cam",
+      "bloom.downsample[4].cam",
+      "bloom.downsample[3].cam",
+      "bloom.downsample[2].cam",
+      "bloom.downsample[1].cam",
+      "bloom.downsample[0].cam",
+      "bloom.threshold.cam",
     ],
   );
   // A clear here would discard the level being accumulated onto.
   check(
     "loadOp is load, not clear",
-    [...new Set(upsamples.map((pass) => pass.color[0]?.loadOp))],
+    [...new Set(upsamples.map((pass) => pass.colorAttachments[0]?.loadOp))],
     ["load"],
   );
 
@@ -526,7 +525,7 @@ const bloomComponent = (extra) => ({
     );
     if (!pass) return null;
     return {
-      writes: pass.color.map((c) => c.handle.name),
+      writes: pass.colorAttachments.map((c) => c.handle.name),
       // reads are indices into plan.resources.
       reads: pass.reads.map((index) => frame.plan.resources[index].name),
     };
@@ -613,7 +612,7 @@ const bloomComponent = (extra) => ({
       const pass = frame.plan.passes.find((p) =>
         p.subPasses.some((sub) => sub.name.includes("taa")),
       );
-      return pass.color[0].handle.name;
+      return pass.colorAttachments[0].handle.name;
     };
 
     const pool = createStubPool();
@@ -648,7 +647,7 @@ const bloomComponent = (extra) => ({
   // drags behind it.
   check(
     "asks the main pass for motion vectors",
-    EFFECTS.taa.outputs.includes("velocity"),
+    EFFECTS.taa.colorAttachments.includes("velocity"),
     true,
   );
   check(
@@ -663,7 +662,7 @@ const bloomComponent = (extra) => ({
   // the surfaces that asked it not to.
   check(
     "asks the main pass for the responsive mask",
-    EFFECTS.taa.outputs.includes("responsive"),
+    EFFECTS.taa.colorAttachments.includes("responsive"),
     true,
   );
   check(
@@ -701,7 +700,7 @@ const bloomComponent = (extra) => ({
     );
     check(
       "one texture serves both directions",
-      record.color.map((c) => c.handle.name),
+      record.colorAttachments.map((c) => c.handle.name),
       ["taa.depthHistory.cam"],
     );
     // It has to outlive the frame like the colour history, and for the same
@@ -714,14 +713,9 @@ const bloomComponent = (extra) => ({
     );
 
     // Neither the pass nor the texture exists when the test is switched off.
-    const without = declareFrame(
-      [64, 64],
-      { exposure: 1, taa: {} },
-      ["taa"],
-      {
-        frameIndex: 4,
-      },
-    );
+    const without = declareFrame([64, 64], { exposure: 1, taa: {} }, ["taa"], {
+      frameIndex: 4,
+    });
     check(
       "skipped entirely at zero tolerance",
       [
@@ -754,13 +748,15 @@ const bloomComponent = (extra) => ({
     );
     check(
       "writes somewhere other than the history",
-      sharpen.color.every((c) => !c.handle.name.startsWith("taa.history")),
+      sharpen.colorAttachments.every(
+        (c) => !c.handle.name.startsWith("taa.history"),
+      ),
       true,
     );
     check(
       "and that is what the chain carries on with",
       sharpened.textures.get("color").name,
-      sharpen.color[0].handle.name,
+      sharpen.colorAttachments[0].handle.name,
     );
   }
 
@@ -795,7 +791,7 @@ const bloomComponent = (extra) => ({
       p.subPasses.some((sub) => sub.name.includes(name)),
     );
     const resource = frame.plan.resources.find(
-      (r) => r.name === pass.color[0].handle.name,
+      (r) => r.name === pass.colorAttachments[0].handle.name,
     );
     return [resource.descriptor.width, resource.descriptor.height];
   };
@@ -1082,9 +1078,9 @@ const bloomComponent = (extra) => ({
 
 // ─── The shared uniform block ────────────────────────────────────────────────
 // A member the driver never writes reads as zero rather than throwing, and a
-// zero texel size collapses every neighbour tap onto the centre.
+// zero viewport size makes every texel size infinite.
 {
-  const DRIVER_KEYS = ["viewportSize", "texelSize", "sourceTexelSize", "time"];
+  const DRIVER_KEYS = ["viewportSize", "time"];
 
   const members = (wgsl) =>
     /struct Pass \{([^}]*)\}/
@@ -1144,7 +1140,7 @@ const bloomComponent = (extra) => ({
   ]) {
     check(
       name,
-      /texCoord0(LeftUp|Down) = .*uPass\.texelSize/.test(variants[name]),
+      /texCoord0(LeftUp|Down) = .*uPass\.viewportSize/.test(variants[name]),
       false,
     );
   }

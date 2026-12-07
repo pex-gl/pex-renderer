@@ -27,8 +27,15 @@ const taa: PostProcessingEffect = {
   // Reprojection needs to know where each surface was, and only geometry can
   // say that for anything that moved on its own — plus, from the same geometry,
   // which surfaces it could not answer for at all.
-  outputs: ["velocity", "responsive"],
-  declare({ frameGraph, frameIndex, renderView, samplers, textures, pass }) {
+  colorAttachments: ["velocity", "responsive"],
+  declare({
+    frameGraph,
+    frameIndex,
+    renderView,
+    samplers,
+    textures,
+    addRenderPass,
+  }) {
     const cameraEntity = renderView.cameraEntity;
     const camera = renderView.camera;
     const component = cameraEntity.postProcessing!.taa!;
@@ -133,6 +140,8 @@ const taa: PostProcessingEffect = {
     };
 
     const resolveUniforms = {
+      uTexture: textures.get("color")!,
+      uTextureSampler: samplers.linear,
       uTAA: params,
       uHistoryTexture: histories[1 - parity]!,
       uHistoryTextureSampler: samplers.linear,
@@ -164,27 +173,20 @@ const taa: PostProcessingEffect = {
       const debugDefines = new Set(defines);
       debugDefines.delete("USE_TAA_EMISSIVE");
 
-      pass({
+      addRenderPass({
         name: "debug",
         shader: taaShader,
         defines: debugDefines,
         constants: { USE_TAA_DEBUG: true },
         uniforms: resolveUniforms,
+        colorAttachments: [{ texture: {}, publish: "taa.debug" }],
       });
     }
 
-    pass({
+    addRenderPass({
       name: "main",
       shader: taaShader,
       defines,
-      // Writing straight into the history is what makes this one pass rather
-      // than a resolve plus a copy: it is both the accumulator and the image
-      // everything downstream reads.
-      target: histories[parity]!,
-      chain: true,
-      ...(emissiveHistories && {
-        targets: [{ name: "emissive", texture: emissiveHistories[parity]! }],
-      }),
       uniforms: {
         ...resolveUniforms,
         ...(emissiveHistories && {
@@ -194,30 +196,39 @@ const taa: PostProcessingEffect = {
           uEmissiveHistoryTextureSampler: samplers.linear,
         }),
       },
+      // Writing straight into the history is what makes this one pass rather
+      // than a resolve plus a copy: it is both the accumulator and the image
+      // everything downstream reads.
+      colorAttachments: [
+        { texture: histories[parity]!, publish: ["taa.main", "color"] },
+        // As "emissive" too: bloom asks for the frame's emissive buffer and has
+        // no business knowing whether a temporal filter ran.
+        ...(emissiveHistories
+          ? [
+              {
+                texture: emissiveHistories[parity]!,
+                publish: ["taa.emissive", "emissive"],
+              },
+            ]
+          : []),
+      ],
     });
-
-    // Under its own name, not just "taa.emissive": bloom asks for the frame's
-    // emissive buffer and has no business knowing whether a temporal filter ran.
-    if (emissiveHistories) {
-      textures.set("emissive", emissiveHistories[parity]!);
-    }
 
     // After the resolve has read it, which is the whole reason one texture is
     // enough. Records depth against this frame's view, since that is what the
     // next frame will be testing against.
     if (previousDepth) {
-      pass({
+      addRenderPass({
         name: "depthHistory",
         shader: taaDepthHistoryShader,
-        target: previousDepth,
-        // Nothing to sample from the colour chain, and binding it would hold a
-        // texture alive for a read that never happens.
-        source: null,
         uniforms: {
           uTAA: params,
           uDepthTexture: depth,
           uDepthTextureSampler: samplers.nearest,
         },
+        colorAttachments: [
+          { texture: previousDepth, publish: "taa.depthHistory" },
+        ],
       });
     }
 
@@ -227,11 +238,15 @@ const taa: PostProcessingEffect = {
     // free rather than merely cheap.
     const sharpness = component.sharpness ?? 0;
     if (sharpness > 0) {
-      pass({
+      addRenderPass({
         name: "sharpen",
         shader: taaSharpenShader,
-        chain: true,
-        uniforms: { uSharpen: { sharpness } },
+        uniforms: {
+          uTexture: textures.get("color")!,
+          uTextureSampler: samplers.linear,
+          uSharpen: { sharpness },
+        },
+        colorAttachments: [{ texture: {}, publish: ["taa.sharpen", "color"] }],
       });
     }
   },

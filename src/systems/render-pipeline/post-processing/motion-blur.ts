@@ -34,8 +34,8 @@ const motionBlur: PostProcessingEffect = {
   name: "motionBlur",
   // The same buffer temporal antialiasing reads, and the reason this could be
   // built at all: what moved, per pixel, from the geometry that moved it.
-  outputs: ["velocity"],
-  declare({ renderView, samplers, textures, pass }) {
+  colorAttachments: ["velocity"],
+  declare({ renderView, samplers, textures, addRenderPass }) {
     const camera = renderView.camera;
     const component = renderView.cameraEntity.postProcessing!.motionBlur!;
 
@@ -69,49 +69,68 @@ const motionBlur: PostProcessingEffect = {
 
     // Separable, so each invocation reads a row of a tile rather than all of
     // it: one pass of tileSize² reads would leave most of the machine idle.
-    const rows = pass({
+    const [rows] = addRenderPass({
       name: "tileMaxX",
       shader: motionBlurTileMaxXShader,
       constants,
-      source: velocity,
-      size: [tilesX, height],
-      format: VELOCITY_FORMAT,
-      uniforms: { uMotionBlur },
+      uniforms: {
+        uTexture: velocity,
+        uTextureSampler: samplers.linear,
+        uMotionBlur,
+      },
+      colorAttachments: [
+        {
+          texture: { size: [tilesX, height], format: VELOCITY_FORMAT },
+          publish: "motionBlur.tileMaxX",
+        },
+      ],
     });
 
-    const tiles = pass({
+    const [tiles] = addRenderPass({
       name: "tileMaxY",
       shader: motionBlurTileMaxYShader,
       constants,
-      source: rows,
-      size: [tilesX, tilesY],
-      format: VELOCITY_FORMAT,
+      uniforms: { uTexture: rows!, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        {
+          texture: { size: [tilesX, tilesY], format: VELOCITY_FORMAT },
+          publish: "motionBlur.tileMaxY",
+        },
+      ],
     });
 
-    const neighborMax = pass({
+    const [neighborMax] = addRenderPass({
       name: "neighborMax",
       shader: motionBlurNeighborMaxShader,
-      source: tiles,
-      size: [tilesX, tilesY],
-      format: VELOCITY_FORMAT,
+      uniforms: { uTexture: tiles!, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        {
+          texture: { size: [tilesX, tilesY], format: VELOCITY_FORMAT },
+          publish: "motionBlur.neighborMax",
+        },
+      ],
     });
 
-    pass({
+    addRenderPass({
       name: "main",
       shader: motionBlurShader,
       constants: { MOTION_BLUR_SAMPLES: component.samples ?? 35 },
-      chain: true,
       uniforms: {
+        uTexture: textures.get("color")!,
+        uTextureSampler: samplers.linear,
         uMotionBlur,
         uVelocityTexture: velocity,
         // Point-sampled: a motion vector interpolated across a silhouette
         // describes neither of the surfaces that meet there.
         uVelocityTextureSampler: samplers.nearest,
-        uNeighborMaxTexture: neighborMax,
+        uNeighborMaxTexture: neighborMax!,
         uNeighborMaxTextureSampler: samplers.nearest,
         uDepthTexture: depth,
         uDepthTextureSampler: samplers.nearest,
       },
+      colorAttachments: [
+        { texture: {}, publish: ["motionBlur.main", "color"] },
+      ],
     });
   },
 };

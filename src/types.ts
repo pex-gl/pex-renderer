@@ -33,9 +33,9 @@ import type createFullscreenGeometry from "./fullscreen-geometry.js";
 import type { LightKind } from "./systems/render-pipeline/shadow-mapping.js";
 import type {
   ComputePassOptions,
-  FullscreenPassOptions,
-  FullscreenPassScope,
+  PassScope,
   PostProcessingEffect,
+  RenderPassOptions,
 } from "./systems/render-pipeline/post-processing.js";
 import type { RenderTextures } from "./systems/render-pipeline/render-textures.js";
 import type { RENDER_PIPELINE_STAGES } from "./systems/render-pipeline/render-pipeline.js";
@@ -2003,7 +2003,7 @@ export interface DrawMeshesOptions {
   renderView: RenderView;
   entitiesInView: Entity[];
   /** The pass' extra fragment outputs, beyond colour. */
-  colorTextures?: FragmentOutputs | undefined;
+  outputs?: FragmentOutputs | undefined;
   msaa?: boolean | undefined;
   shadowMappingLight?: ShadowCastingLightComponentOptions | undefined;
   lightShadow?: LightShadow | undefined;
@@ -2045,11 +2045,12 @@ export interface RenderPipelineCore {
   depthResolve: boolean;
   depthResolvePipelines: Map<number, RenderPipeline>;
   getDepthResolvePipeline(sampleCount: number): RenderPipeline;
-  outputs: Set<string>;
+  /** Main pass attachments every view gets. `"color"` and `"depth"` always. */
+  colorAttachments: Set<string>;
   colorFormat: GPUTextureFormat;
   depthFormat: GPUTextureFormat;
-  /** Per-output format overrides, for outputs that do not hold colour. */
-  outputFormats: Record<string, GPUTextureFormat>;
+  /** Per-attachment format overrides, for attachments not holding colour. */
+  colorAttachmentFormats: Record<string, GPUTextureFormat>;
 
   drawMeshes(options: DrawMeshesOptions): void;
   drawFullscreen(command: RenderCommand): void;
@@ -2143,23 +2144,20 @@ export interface PostProcessingMethods {
     shader: (defines: Set<string>) => string,
     defines: Set<string>,
     constants: Record<string, number | boolean>,
-    blend?: GPUBlendState,
+    blend?: RenderPipeline["blend"],
     compute?: boolean,
   ): RenderPipeline | ComputePipeline;
-  /** {@link RenderViewContext.pass}, for the view and effect in `scope`. */
-  declareFullscreenPass(
-    scope: FullscreenPassScope,
-    options: FullscreenPassOptions,
-  ): ResourceHandle;
-  /** {@link RenderViewContext.compute}, for the view and effect in `scope`. */
-  declareComputePass(
-    scope: Pick<FullscreenPassScope, "renderView" | "prefix">,
+  /** {@link RenderViewContext.addRenderPass}, for the view and effect in `scope`. */
+  addRenderPass(scope: PassScope, options: RenderPassOptions): ResourceHandle[];
+  /** {@link RenderViewContext.addComputePass}, for the view and effect in `scope`. */
+  addComputePass(
+    scope: PassScope,
     options: ComputePassOptions,
-  ): void;
+  ): ResourceHandle[];
   enabledPostProcessingEffects(
     cameraEntity: Entity,
   ): Generator<PostProcessingEffect>;
-  postProcessingOutputs(cameraEntity: Entity): string[];
+  postProcessingColorAttachments(cameraEntity: Entity): string[];
   postProcessingEffectsByStage(
     cameraEntity: Entity,
   ): Map<string, PostProcessingEffect[]>;
@@ -2186,8 +2184,8 @@ export interface BakesContext extends FrameContext {
   declared: boolean;
 }
 /**
- * Context of the `outputs` stage: what the main pass should produce for one
- * view, before any of it has been allocated.
+ * Context of the `colorAttachments` stage: what the main pass should produce
+ * for one view, before any of it has been allocated.
  *
  * A module joins the frame at an injection point, but the attachments it wants
  * to read have to exist before the pass that writes them is declared — earlier
@@ -2195,39 +2193,39 @@ export interface BakesContext extends FrameContext {
  * how anything outside the pipeline asks for one.
  *
  * Union only: there is no way to withdraw a name another module asked for.
- * Outputs are attachments on the main pass, so the set changing relayouts it
+ * Each name is an attachment on the main pass, so the set changing relayouts it
  * and recompiles every material pipeline — a requirement that flickers frame to
  * frame is far more expensive than one that is simply always on.
  */
-export interface OutputsContext extends FrameContext {
+export interface ColorAttachmentsContext extends FrameContext {
   renderView: CameraRenderView;
   /** Add a name to request it. `"color"` and `"depth"` are always present. */
-  outputs: Set<string>;
+  colorAttachments: Set<string>;
 }
 /**
- * Context of every per-view stage after `outputs`, and of each built-in effect.
- * Inside an effect, `pass` and `compute` prefix names with its own: `"main"`
- * publishes `"dof.main"`.
+ * Context of every per-view stage after `colorAttachments`, and of each
+ * built-in effect. Inside an effect, pass names are prefixed with its own:
+ * `"main"` declares `"dof.main.<viewId>"`.
  */
 export interface RenderViewContext extends FrameContext {
   renderView: CameraRenderView;
   /**
-   * The frame's images: `"color"`, the main pass outputs (`"depth"`,
-   * `"normal"`, `"emissive"`) and every `"<effect>.<name>"` so far.
+   * The frame's images: `"color"`, the main pass attachments (`"depth"`,
+   * `"normal"`, `"emissive"`) and whatever passes published so far.
    */
   textures: RenderTextures;
   /**
-   * Declare one fullscreen pass and return what it wrote, for the next pass to
-   * read.
+   * Declare one fullscreen triangle pass. Returns what each attachment wrote;
+   * only `publish` puts it in the register.
    */
-  pass: (options: FullscreenPassOptions) => ResourceHandle;
-  /** Declare one compute dispatch. */
-  compute: (options: ComputePassOptions) => void;
+  addRenderPass: (options: RenderPassOptions) => ResourceHandle[];
+  /** Declare one dispatch. Returns what each write wrote. */
+  addComputePass: (options: ComputePassOptions) => ResourceHandle[];
 }
 /** Each render pipeline stage, with the context its callbacks receive. */
 export type RenderPipelineStages = {
-  [K in (typeof RENDER_PIPELINE_STAGES)[number]]: K extends "outputs"
-    ? OutputsContext
+  [K in (typeof RENDER_PIPELINE_STAGES)[number]]: K extends "colorAttachments"
+    ? ColorAttachmentsContext
     : RenderViewContext;
 };
 /** Each render engine stage, with the context its callbacks receive. */

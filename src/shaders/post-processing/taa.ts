@@ -111,7 +111,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
  * gathered after a tonemap describe the display-referred image rather than the
  * one being accumulated.
  *
- * `uTexture` is the chain's current image, bound by the registry.
+ * `uTexture` is the frame's current image, `"color"`.
  *
  * The emissive buffer resolves as a second target when something asked for it,
  * against its own history and through the same reprojection: it is a full-

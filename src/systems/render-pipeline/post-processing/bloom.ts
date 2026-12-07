@@ -74,8 +74,8 @@ const levelCount = (viewport: number[], requested?: number) => {
 const bloom: PostProcessingEffect = {
   name: "bloom",
   // Optional: the threshold pass falls back to the color chain without it.
-  outputs: ["emissive"],
-  declare({ renderView, textures, samplers, pass }) {
+  colorAttachments: ["emissive"],
+  declare({ renderView, textures, samplers, addRenderPass }) {
     const { viewport } = renderView;
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const component = postProcessing.bloom!;
@@ -88,13 +88,9 @@ const bloom: PostProcessingEffect = {
     const emissive = textures.get("emissive");
     const fromEmissive = component.source === "emissive" && !!emissive;
 
-    const threshold = pass({
+    const [threshold] = addRenderPass({
       name: "threshold",
       shader: thresholdShader,
-      size: [viewport[2] / 2, viewport[3] / 2],
-      // Reading the emissive target instead of the color one trades physicality
-      // for artistic control: only what the artist marked emissive blooms.
-      ...(fromEmissive && { source: null }),
       defines: new Set([
         ...(emissive ? ["USE_EMISSIVE_TEXTURE"] : []),
         ...(component.source === "color" ? ["USE_SOURCE_COLOR"] : []),
@@ -104,6 +100,13 @@ const bloom: PostProcessingEffect = {
           : []),
       ]),
       uniforms: {
+        // Reading the emissive target instead of the color one trades
+        // physicality for artistic control: only what the artist marked
+        // emissive blooms.
+        ...(!fromEmissive && {
+          uTexture: textures.get("color")!,
+          uTextureSampler: samplers.linear,
+        }),
         uBloom: {
           threshold: component.threshold!,
           // Half-width of the ramp into the glare, as a fraction of the
@@ -118,19 +121,33 @@ const bloom: PostProcessingEffect = {
           uEmissiveTextureSampler: samplers.linear,
         }),
       },
+      colorAttachments: [
+        {
+          texture: { size: [viewport[2] / 2, viewport[3] / 2] },
+          publish: "bloom.threshold",
+        },
+      ],
     });
 
     const pyramid: ResourceHandle[] = [];
-    let source = threshold;
+    let source = threshold!;
     for (let level = 0; level < levels; level++) {
-      source = pass({
+      [source] = addRenderPass({
         name: `downsample[${level}]`,
         shader: downsampleShader,
         defines: quality,
-        source,
-        size: levelSize(viewport, level),
-        uniforms: { uDownsample: { intensity: component.radius! } },
-      });
+        uniforms: {
+          uTexture: source,
+          uTextureSampler: samplers.linear,
+          uDownsample: { intensity: component.radius! },
+        },
+        colorAttachments: [
+          {
+            texture: { size: levelSize(viewport, level) },
+            publish: `bloom.downsample[${level}]`,
+          },
+        ],
+      }) as [ResourceHandle];
       pyramid.push(source);
     }
 
@@ -145,13 +162,20 @@ const bloom: PostProcessingEffect = {
      * texels, which no filter kernel can do.
      */
     for (let level = levels - 1; level >= 0; level--) {
-      pass({
+      addRenderPass({
         name: `upsample[${level}]`,
         shader: upsampleShader,
         defines: quality,
-        blend: ADDITIVE,
-        source: pyramid[level]!,
-        target: level === 0 ? threshold : pyramid[level - 1]!,
+        uniforms: {
+          uTexture: pyramid[level]!,
+          uTextureSampler: samplers.linear,
+        },
+        colorAttachments: [
+          {
+            texture: level === 0 ? threshold! : pyramid[level - 1]!,
+            blend: ADDITIVE,
+          },
+        ],
       });
     }
   },
