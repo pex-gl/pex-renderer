@@ -157,7 +157,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
       frameGraph.addPass({
         name: `skyTexture.${entity.id}`,
-        color: [{ texture: skyTexture, clearValue: [0, 0, 0, 0] }],
+        colorAttachments: [{ texture: skyTexture, clearValue: [0, 0, 0, 0] }],
         uniforms: {
           uSky: {
             sunPosition: cached.sunPosition,

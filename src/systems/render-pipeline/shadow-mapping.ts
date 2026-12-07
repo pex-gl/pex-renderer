@@ -462,8 +462,13 @@ export default ({
 
       frameGraph.addPass({
         name: `${name}${nameSuffix(scope)}`,
-        color: [],
-        depth: { texture: shadowMap, layer, depthClearValue: 1 },
+        colorAttachments: [],
+        depthStencilAttachment: {
+          texture: frameGraph.getTextureView(shadowMap, {
+            baseArrayLayer: layer,
+          }),
+          depthClearValue: 1,
+        },
         renderView,
         execute: ({ resolveTexture }) => {
           // Resolved here rather than at declaration: the physical texture

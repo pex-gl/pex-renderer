@@ -1,5 +1,3 @@
-import { submit } from "pex-gpu";
-
 import {
   NAMESPACE,
   compareStrings,
@@ -7,6 +5,7 @@ import {
   mapValues,
 } from "../../utils.js";
 import { isTextureDescriptor } from "../../frame-graph/state.js";
+import { isTextureViewHandle } from "../../frame-graph/types.js";
 import { resolvePassFormat } from "./render-textures.js";
 import type { ComputeCommand, ComputePipeline, RenderPipeline } from "pex-gpu";
 
@@ -24,7 +23,7 @@ import type {
   PassDeclaration,
   PassUniforms,
   ResourceHandle,
-  SubResourceView,
+  TextureViewHandle,
 } from "../../frame-graph/index.js";
 
 /** One entry in the built-in chain: what turns it on, and how to fetch it. */
@@ -138,11 +137,6 @@ export interface ShaderPassOptions {
   /** WGSL `override` values. Part of the pipeline variant key. */
   constants?: Record<string, number | boolean>;
   uniforms?: PassUniforms;
-  /**
-   * Bindings resolved as a view of one mip or layer, not as read edges: filling
-   * a mip chain samples level N-1 of the handle it writes.
-   */
-  views?: Record<string, { handle: ResourceHandle } & SubResourceView>;
 }
 
 /** One fullscreen pass, in the terms `PassDeclaration` already uses. */
@@ -153,19 +147,20 @@ export interface FullscreenPassOptions extends ShaderPassOptions {
    * so an unsampled texture adds no read edge.
    */
   source?: ResourceHandle | null;
-  /** Where to draw. A texture is allocated when omitted. */
-  target?: ResourceHandle;
+  /**
+   * Where to draw: a texture, or a view of one mip level. A texture is allocated
+   * when omitted.
+   */
+  target?: ResourceHandle | TextureViewHandle;
   /** Further colour attachments, at `@location(1)` onwards, each published. */
   targets?: { name: string; texture: ResourceHandle; clearValue?: GPUColor }[];
   /** Size of the allocated target. Defaults to the full viewport. */
   size?: number[];
   /**
    * Allocate this many mip levels on the target. Filled by the caller through
-   * `level` and `views`: a box filter is wrong for anything but colour.
+   * views: a box filter is wrong for anything but colour.
    */
   mipLevelCount?: number;
-  /** Mip level of the target to draw into. Defaults to 0. */
-  level?: number;
   /**
    * Format of the allocated target. A `chain` pass defaults to `"color"`'s, so
    * the image keeps its encoding; any other pass to `"rgba16float"`.
@@ -367,8 +362,6 @@ export default ({
       size = [renderView.viewport[2], renderView.viewport[3]],
       format,
       mipLevelCount,
-      level,
-      views,
       uniforms,
       clearValue,
       chain,
@@ -385,7 +378,7 @@ export default ({
         : undefined;
     };
 
-    const output =
+    const attachment =
       target ??
       frameGraph.createTexture({
         label: `${key}_${viewId}`,
@@ -395,6 +388,9 @@ export default ({
         ...(mipped && { mipLevelCount }),
       });
 
+    const output = isTextureViewHandle(attachment)
+      ? attachment.handle
+      : attachment;
     const input = source === undefined ? textures.get("color") : source;
 
     const textureSize = (handle: ResourceHandle): number[] | undefined => {
@@ -432,10 +428,9 @@ export default ({
 
     const declared = frameGraph.addPass({
       name: `${key}.${viewId}`,
-      color: [
+      colorAttachments: [
         {
-          texture: output,
-          ...(level && { level }),
+          texture: attachment,
           ...(clearValue && { clearValue }),
         },
         ...(targets ?? []).map(({ texture, clearValue: value }) => ({
@@ -445,16 +440,11 @@ export default ({
       ],
       uniforms: passUniforms,
       renderView,
-      execute: ({ uniforms: resolved, resolveView }) => {
+      execute: ({ uniforms: resolved }) => {
         this.drawFullscreen({
           label: key,
           pipeline: variant as RenderPipeline,
-          uniforms: {
-            ...resolved,
-            ...mapValues(views ?? {}, ({ handle, ...view }) =>
-              resolveView(handle, view),
-            ),
-          },
+          uniforms: resolved,
         });
       },
     });
@@ -482,7 +472,6 @@ export default ({
       dispatch,
       writes,
       uniforms,
-      views,
     }: ComputePassOptions,
   ): void {
     const viewId = renderView.cameraEntity.id;
@@ -512,19 +501,10 @@ export default ({
         ...uniforms,
       },
       renderView,
-      execute: ({ uniforms: resolved, resolveView, timestampWrites }) => {
-        submit(ctx, {
-          label: key,
-          pipeline: variant as ComputePipeline,
-          uniforms: {
-            ...resolved,
-            ...mapValues(views ?? {}, ({ handle, ...view }) =>
-              resolveView(handle, view),
-            ),
-          },
-          dispatch,
-          ...(timestampWrites && { pass: { label: key, timestampWrites } }),
-        });
+      command: {
+        label: key,
+        pipeline: variant as ComputePipeline,
+        dispatch,
       },
     });
   },

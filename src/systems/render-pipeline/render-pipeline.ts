@@ -86,15 +86,13 @@ const declareGaussianPyramid = (
     const blurredX = pass({
       name: `${name}.blurX[${level}]`,
       shader: gaussianBlurShader,
-      // A view, not a read edge: the source is a level of the texture this
-      // chain writes. Ordering comes from the write-after-write on `texture`.
       source: null,
       size: [levelSize(width, level), levelSize(height, level - 1)],
       format,
-      views: {
-        uTexture: { handle: texture, level: level - 1, levelCount: 1 },
-      },
       uniforms: {
+        uTexture: frameGraph.getTextureView(texture, {
+          baseMipLevel: level - 1,
+        }),
         uTextureSampler: samplers.linear,
         uGaussianBlur: BLUR_X,
       },
@@ -104,8 +102,7 @@ const declareGaussianPyramid = (
       name: `${name}.blurY[${level}]`,
       shader: gaussianBlurShader,
       source: blurredX,
-      target: texture,
-      level,
+      target: frameGraph.getTextureView(texture, { baseMipLevel: level }),
       uniforms: { uGaussianBlur: BLUR_Y },
     });
   }
@@ -465,7 +462,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
       frameGraph.addPass({
         name: label,
-        depth: { texture: resolved, depthClearValue: 0 },
+        depthStencilAttachment: { texture: resolved, depthClearValue: 0 },
         uniforms: { uDepthTexture: depthTexture },
         renderView: renderPassView,
         execute: ({ uniforms }) => {
@@ -594,12 +591,12 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
       frameGraph.addPass({
         name: `${name}.${viewId}`,
-        color: Object.keys(outputs).map((output, index) => ({
+        colorAttachments: Object.keys(outputs).map((output, index) => ({
           ...colorTarget(output),
           ...(index === 0 && clearValue && { clearValue }),
         })),
         ...(depthTexture && {
-          depth: {
+          depthStencilAttachment: {
             ...depthTarget(),
             ...(depthClearValue !== undefined && { depthClearValue }),
           },
@@ -638,8 +635,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     if (usePrePass) {
       frameGraph.addPass({
         name: `depthPrePass.${viewId}`,
-        color: prePassNormal ? [colorTarget("normal")] : [],
-        depth: { ...depthTarget(), depthClearValue: 0 },
+        colorAttachments: prePassNormal ? [colorTarget("normal")] : [],
+        depthStencilAttachment: { ...depthTarget(), depthClearValue: 0 },
         renderView: renderPassView,
         execute: () => {
           this.drawMeshes({
@@ -713,7 +710,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
         frameGraph.addPass({
           name: label,
-          color: [{ texture: grab }],
+          colorAttachments: [{ texture: grab }],
           uniforms: {
             uTexture: textures.get("color")!,
             ...(depth && { uDepthTexture: depth }),
@@ -786,7 +783,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
     //   frameGraph.addPass({
     //     name: `InverseToneMapPass_${viewId}`,
-    //     color: [{ texture: inverseToneMapped }],
+    //     colorAttachments: [{ texture: inverseToneMapped }],
     //     uniforms: { uTexture: textures.get("color")! },
     //     renderView: renderPassView,
     //     execute: ({ uniforms }) => {

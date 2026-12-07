@@ -29,7 +29,7 @@ export interface InspectedPass extends Pick<CompiledPass, "name" | "type"> {
   reads: string[];
   writes: string[];
   colorAttachments: InspectedAttachment[];
-  depthAttachment?: InspectedAttachment;
+  depthStencilAttachment?: InspectedAttachment;
 }
 
 /** A compiled resource flattened for display; shape fields are texture-only. */
@@ -141,8 +141,10 @@ export default function inspect(
     index,
     reads: pass.reads.map(resourceName),
     writes: pass.writes.map(resourceName),
-    colorAttachments: pass.color.map(inspectAttachment),
-    ...(pass.depth && { depthAttachment: inspectAttachment(pass.depth) }),
+    colorAttachments: pass.colorAttachments.map(inspectAttachment),
+    ...(pass.depthStencilAttachment && {
+      depthStencilAttachment: inspectAttachment(pass.depthStencilAttachment),
+    }),
   }));
 
   const resources: InspectedResource[] = plan.resources.map((resource) => {

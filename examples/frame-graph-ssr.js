@@ -295,7 +295,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
 
     frameGraph.addPass({
       name: `ssr.hiZ.0.${viewId}`,
-      color: [{ texture: hiZ }],
+      colorAttachments: [{ texture: hiZ }],
       uniforms: { uDepthTexture: depth },
       renderView,
       execute: ({ uniforms }) => {
@@ -310,17 +310,20 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
     for (let level = 1; level < levels; level++) {
       frameGraph.addPass({
         name: `ssr.hiZ.${level}.${viewId}`,
-        color: [{ texture: hiZ, level }],
+        colorAttachments: [
+          { texture: frameGraph.getTextureView(hiZ, { baseMipLevel: level }) },
+        ],
+        uniforms: {
+          uPreviousLevelTexture: frameGraph.getTextureView(hiZ, {
+            baseMipLevel: level - 1,
+          }),
+        },
         renderView,
-        execute: ({ resolveView }) => {
+        execute: ({ uniforms }) => {
           renderPipeline.drawFullscreen({
             label: "ssrHiZReduce",
             pipeline: hiZReducePipeline,
-            // Never createView(): pex-gpu keys its bind group cache by view
-            // identity, so a view built per frame leaks a bind group per frame.
-            uniforms: {
-              uPreviousLevelTexture: resolveView(hiZ, { level: level - 1 }),
-            },
+            uniforms,
           });
         },
       });
@@ -348,7 +351,9 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
       // Opens its own render passes on the frame's encoder, so the graph is
       // told what it touches rather than deriving it from attachments.
       type: "raw",
-      writes: [{ handle: colorPyramid, usage: GPUTextureUsage.RENDER_ATTACHMENT }],
+      writes: [
+        { handle: colorPyramid, usage: GPUTextureUsage.RENDER_ATTACHMENT },
+      ],
       execute: ({ resolveTexture, encoder }) => {
         gpu.generateMipmaps(ctx, resolveTexture(colorPyramid), { encoder });
       },

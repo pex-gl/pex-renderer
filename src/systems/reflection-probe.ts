@@ -19,6 +19,7 @@ import {
 } from "../shaders/reflection-probe.js";
 
 import type { Mat4, Vec3 } from "pex-math";
+import type { ResourceHandle } from "../frame-graph/index.js";
 import type {
   Entity,
   EntityId,
@@ -284,16 +285,16 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     };
 
     // All six faces of one mip, write-only: what a single dispatch covers.
-    const storageView = (level: number) =>
-      ({ dimension: "2d-array", level, layer: 0, layerCount: 6 }) as const;
+    const getStorageView = (handle: ResourceHandle, level: number) =>
+      frameGraph.getTextureView(handle, {
+        dimension: "2d-array",
+        baseMipLevel: level,
+      });
 
     // Diffuse: project the environment into L2 SH (single workgroup reduction).
     frameGraph.addPass({
       name: `reflectionProbeSH.${scope}`,
       type: "compute",
-      // A handle-valued uniform is a read edge, and a pass may not read and
-      // write one resource — so this is declared as a write and resolved in
-      // execute instead.
       writes: [irradiance],
       uniforms: {
         uEnvMap: environment,
@@ -303,21 +304,9 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
           sunCosCutoff: cached.sunCosCutoff ?? NO_SUN_MASK,
           sunDirection: cached.sunDirection ?? NO_SUN_DIRECTION,
         },
+        uIrradianceCoefficients: irradiance,
       },
-      execute: ({ uniforms, resolveBuffer, timestampWrites }) => {
-        submit(ctx, {
-          label: "reflectionProbeSHCmd",
-          pipeline: shPipeline,
-          uniforms: {
-            ...uniforms,
-            uIrradianceCoefficients: resolveBuffer(irradiance),
-          },
-          dispatch: 1,
-          ...(timestampWrites && {
-            pass: { label: `reflectionProbeSH.${scope}`, timestampWrites },
-          }),
-        });
-      },
+      command: { pipeline: shPipeline, dispatch: 1 },
     });
 
     // Radiance cube mip 0 from the equirect environment.
@@ -329,23 +318,11 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         uEnvMap: environment,
         uEnvMapSampler: envSampler,
         uParams: { faceSize: CUBEMAP_SIZE, luminanceScale },
+        uOutput: getStorageView(radiance, 0),
       },
-      execute: ({ uniforms, resolveView, timestampWrites }) => {
-        submit(ctx, {
-          label: "reflectionProbeEquirectToCubeCmd",
-          pipeline: equirectToCubePipeline,
-          uniforms: {
-            ...uniforms,
-            uOutput: resolveView(radiance, storageView(0)),
-          },
-          dispatch: dispatch2d(CUBEMAP_SIZE),
-          ...(timestampWrites && {
-            pass: {
-              label: `reflectionProbeEquirectToCube.${scope}`,
-              timestampWrites,
-            },
-          }),
-        });
+      command: {
+        pipeline: equirectToCubePipeline,
+        dispatch: dispatch2d(CUBEMAP_SIZE),
       },
     });
 
@@ -354,41 +331,22 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
       frameGraph.addPass({
         name: `reflectionProbeDownsample${level}.${scope}`,
         type: "compute",
-        // Samples level-1 while writing level, which a read edge cannot
-        // express — so the sampled usage is declared here instead. Ordering
-        // is the write-after-write edge to the level before, and the implicit
-        // barrier between two compute passes.
-        writes: [
-          {
-            handle: radiance,
-            usage:
-              GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-          },
-        ],
-        uniforms: { uParams: { faceSize } },
-        execute: ({ uniforms, resolveView, timestampWrites }) => {
-          submit(ctx, {
-            label: `reflectionProbeDownsampleCmd${level}`,
-            pipeline: downsamplePipeline,
-            uniforms: {
-              ...uniforms,
-              uSource: resolveView(radiance, {
-                dimension: "cube",
-                level: level - 1,
-                layer: 0,
-                layerCount: 6,
-              }),
-              uSourceSampler: resources.sampler,
-              uOutput: resolveView(radiance, storageView(level)),
-            },
-            dispatch: dispatch2d(faceSize),
-            ...(timestampWrites && {
-              pass: {
-                label: `reflectionProbeDownsample${level}.${scope}`,
-                timestampWrites,
-              },
-            }),
-          });
+        // Samples level - 1 while writing level: ordered by the
+        // write-after-write edge to the level before, and the implicit barrier
+        // between two compute passes.
+        writes: [radiance],
+        uniforms: {
+          uParams: { faceSize },
+          uSource: frameGraph.getTextureView(radiance, {
+            dimension: "cube",
+            baseMipLevel: level - 1,
+          }),
+          uSourceSampler: resources.sampler,
+          uOutput: getStorageView(radiance, level),
+        },
+        command: {
+          pipeline: downsamplePipeline,
+          dispatch: dispatch2d(faceSize),
         },
       });
     }
@@ -411,15 +369,13 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
             sampleCount: PREFILTER_SAMPLE_COUNT_DEFAULT,
             cubeResolution: CUBEMAP_SIZE,
           },
+          uOutput: getStorageView(specular, level),
         },
-        execute: ({ uniforms, resolveView, timestampWrites }) => {
+        execute: ({ uniforms, timestampWrites }) => {
           submit(ctx, {
             label: `reflectionProbePrefilterCmd${level}`,
             pipeline: prefilterPipeline,
-            uniforms: {
-              ...uniforms,
-              uOutput: resolveView(specular, storageView(level)),
-            },
+            uniforms,
             dispatch: dispatch2d(faceSize),
             ...(timestampWrites && {
               pass: {

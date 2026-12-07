@@ -1,13 +1,15 @@
-import { submit } from "pex-gpu";
+import { getTextureView, submit } from "pex-gpu";
 import { getFrameState } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
-import { isResourceHandle } from "./types.js";
+import { isResourceHandle, isTextureViewHandle } from "./types.js";
 import { requirePhase } from "./state.js";
 
 import type {
   ColorAttachment,
+  ComputeCommand,
   DepthStencilAttachment,
+  GpuTextureView,
   RenderCommand,
   RenderPassDescriptor,
   Uniforms,
@@ -22,41 +24,16 @@ import type {
   CompiledPass,
   CompiledPlan,
   PassContext,
+  PassDeclaration,
   PassUniforms,
   PhysicalResource,
   ResourceHandle,
-  SubResourceView,
 } from "./types.js";
 
 const RESOLVE_HINT =
   "Capture the handle in setup and resolve it inside a pass's execute.";
 
 // ─── Views ───────────────────────────────────────────────────────────────────
-
-/**
- * Sub-resource views, keyed on the raw `GPUTexture` so entries are collected
- * with it. Caching is a correctness requirement, not an optimisation: pex-gpu
- * keys bind groups by view identity and can only prune them through the
- * `GpuTexture` wrapper, so a view built per frame leaks a bind group per
- * frame.
- */
-const viewCache = new WeakMap<GPUTexture, Map<string, GPUTextureView>>();
-
-/** Every field that makes two views of one texture interchangeable. */
-const viewKey = (descriptor: GPUTextureViewDescriptor) =>
-  `${descriptor.dimension ?? ""}|${descriptor.baseMipLevel ?? 0}|${
-    descriptor.mipLevelCount ?? 0
-  }|${descriptor.baseArrayLayer ?? 0}|${descriptor.arrayLayerCount ?? 0}`;
-
-export function textureView(
-  texture: GpuTexture,
-  descriptor: GPUTextureViewDescriptor,
-): GPUTextureView {
-  const views = viewCache.getOrInsertComputed(texture.texture, () => new Map());
-  return views.getOrInsertComputed(viewKey(descriptor), () =>
-    texture.texture.createView(descriptor),
-  );
-}
 
 /**
  * View dimensions whose default view spans several layers, so an attachment
@@ -73,33 +50,26 @@ const LAYERED_VIEW_DIMENSIONS = new Set<GPUTextureViewDimension>([
 
 /**
  * Attachments must target exactly one mip level and one array layer, and a
- * default view spans all of them. So the texture's shape decides whether an
- * explicit view is needed, not whether a sub-resource was asked for: a cube
- * needs one even for layer 0.
+ * default view spans all of them. So the texture's shape decides whether a view
+ * is needed, not whether a sub-resource was asked for: a cube needs one even
+ * for layer 0, and a view that names only a level still needs its layer.
  *
  * Layer count alone doesn't answer it. A one-layer array texture — a shadow
  * bucket holding a single light — still defaults to a `2d-array` view, which an
  * attachment rejects, so the declared view dimension decides too.
  */
-export function attachmentView(
+export function getAttachmentView(
   texture: GpuTexture,
-  layer?: number,
-  level: number = 0,
-): GPUTextureView | undefined {
+  view?: Readonly<GPUTextureViewDescriptor>,
+): GpuTextureView | undefined {
   const layered =
     texture.depthOrArrayLayers > 1 ||
     LAYERED_VIEW_DIMENSIONS.has(texture.viewDimension ?? "2d");
-  if (!layered && texture.mipLevelCount === 1) return undefined;
+  if (!view && !layered && texture.mipLevelCount === 1) return undefined;
 
-  return textureView(texture, {
-    ...(layered && {
-      dimension: "2d" as const,
-      baseArrayLayer: layer ?? 0,
-      arrayLayerCount: 1,
-    }),
-    baseMipLevel: level,
-    mipLevelCount: 1,
-  });
+  const descriptor: GPUTextureViewDescriptor = { baseMipLevel: 0, ...view };
+  if (layered) descriptor.baseArrayLayer ??= 0;
+  return getTextureView(texture, descriptor);
 }
 
 // ─── Pass descriptors ────────────────────────────────────────────────────────
@@ -126,19 +96,23 @@ const buildColorAttachment = (
   attachment: CompiledColorAttachment,
 ): ColorAttachment => {
   const texture = physicalTexture(plan, attachment.handle);
-  const view = attachmentView(texture, attachment.layer, attachment.level);
-  return {
+  const colorAttachment: ColorAttachment = {
     texture,
-    ...(view && { view }),
-    ...(attachment.resolveTarget && {
-      resolveTarget: physicalTexture(plan, attachment.resolveTarget),
-    }),
-    ...(attachment.clearValue !== undefined && {
-      clearValue: attachment.clearValue,
-    }),
     loadOp: attachment.loadOp,
     storeOp: attachment.storeOp,
   };
+  const view = getAttachmentView(texture, attachment.view);
+  if (view) colorAttachment.view = view;
+  if (attachment.resolveTarget) {
+    colorAttachment.resolveTarget = physicalTexture(
+      plan,
+      attachment.resolveTarget,
+    );
+  }
+  if (attachment.clearValue !== undefined) {
+    colorAttachment.clearValue = attachment.clearValue;
+  }
+  return colorAttachment;
 };
 
 const buildDepthAttachment = (
@@ -146,19 +120,20 @@ const buildDepthAttachment = (
   depth: CompiledDepthStencilAttachment,
 ): DepthStencilAttachment => {
   const texture = physicalTexture(plan, depth.handle);
-  const view = attachmentView(texture, depth.layer);
-  return {
+  const depthAttachment: DepthStencilAttachment = {
     texture,
-    ...(view && { view }),
     depthLoadOp: depth.loadOp,
     depthStoreOp: depth.storeOp,
-    ...(depth.depthClearValue !== undefined && {
-      depthClearValue: depth.depthClearValue,
-    }),
-    ...(depth.stencilClearValue !== undefined && {
-      stencilClearValue: depth.stencilClearValue,
-    }),
   };
+  const view = getAttachmentView(texture, depth.view);
+  if (view) depthAttachment.view = view;
+  if (depth.depthClearValue !== undefined) {
+    depthAttachment.depthClearValue = depth.depthClearValue;
+  }
+  if (depth.stencilClearValue !== undefined) {
+    depthAttachment.stencilClearValue = depth.stencilClearValue;
+  }
+  return depthAttachment;
 };
 
 const buildPassDescriptor = (
@@ -167,21 +142,25 @@ const buildPassDescriptor = (
 ): RenderPassDescriptor => {
   // No color handles means the canvas: pex-gpu treats an omitted
   // colorAttachments as the swapchain, and an explicit [] as depth-only.
-  const isCanvasTarget = pass.color.length === 0 && !pass.depth;
+  const isCanvasTarget =
+    pass.colorAttachments.length === 0 && !pass.depthStencilAttachment;
 
-  return {
-    ...(!isCanvasTarget && {
-      colorAttachments: pass.color.map((attachment) =>
-        buildColorAttachment(plan, attachment),
-      ),
-    }),
-    ...(pass.depth && {
-      depthStencilAttachment: buildDepthAttachment(plan, pass.depth),
-    }),
-  };
+  const descriptor: RenderPassDescriptor = {};
+  if (!isCanvasTarget) {
+    descriptor.colorAttachments = pass.colorAttachments.map((attachment) =>
+      buildColorAttachment(plan, attachment),
+    );
+  }
+  if (pass.depthStencilAttachment) {
+    descriptor.depthStencilAttachment = buildDepthAttachment(
+      plan,
+      pass.depthStencilAttachment,
+    );
+  }
+  return descriptor;
 };
 
-/** Swap handle-valued entries for their physical resources. */
+/** Swap handle- and view-valued entries for their physical resources. */
 const resolveUniforms = (
   uniforms: PassUniforms | undefined,
   resolve: (handle: ResourceHandle) => PhysicalResource,
@@ -190,7 +169,16 @@ const resolveUniforms = (
 
   const resolved: Uniforms = {};
   for (const [key, value] of Object.entries(uniforms)) {
-    resolved[key] = isResourceHandle(value) ? resolve(value) : value;
+    if (isResourceHandle(value)) {
+      resolved[key] = resolve(value);
+    } else if (isTextureViewHandle(value)) {
+      resolved[key] = getTextureView(
+        resolve(value.handle) as GpuTexture,
+        value.descriptor,
+      );
+    } else {
+      resolved[key] = value;
+    }
   }
   return resolved;
 };
@@ -220,23 +208,24 @@ export default function execute(
     resolve(handle) as GpuTexture;
   const resolveBuffer = (handle: ResourceHandle) =>
     resolve(handle) as GpuBuffer;
-  const resolveView = (
-    handle: ResourceHandle,
-    {
-      level = 0,
-      levelCount = 1,
-      layer = 0,
-      layerCount,
-      dimension,
-    }: SubResourceView = {},
-  ) =>
-    textureView(resolveTexture(handle), {
-      ...(dimension && { dimension }),
-      baseMipLevel: level,
-      mipLevelCount: levelCount,
-      baseArrayLayer: layer,
-      ...(layerCount !== undefined && { arrayLayerCount: layerCount }),
-    });
+  // Render commands join the pass already open; compute commands open their
+  // own, which is where the profiler's timestamps go.
+  const submitCommand = (
+    command: NonNullable<PassDeclaration["command"]>,
+    uniforms: Uniforms,
+    label: string,
+    extra: Pick<PassContext, "timestampWrites"> | undefined,
+  ) => {
+    if ("dispatch" in command) {
+      const computeCommand: ComputeCommand = { ...command, uniforms };
+      if (extra?.timestampWrites) {
+        computeCommand.pass = { label, timestampWrites: extra.timestampWrites };
+      }
+      submit(ctx, computeCommand);
+    } else {
+      submit(ctx, { ...command, uniforms } as RenderCommand);
+    }
+  };
 
   const runSubPasses = (
     pass: CompiledPass,
@@ -246,21 +235,25 @@ export default function execute(
     try {
       for (const subPass of pass.subPasses) {
         const declaration = state.passes[subPass.declarationIndex]!;
-        const context: PassContext = {
-          ctx,
-          resolveTexture,
-          resolveBuffer,
-          resolveView,
-          uniforms: resolveUniforms(declaration.uniforms, resolve),
-          ...(declaration.renderView && {
-            renderView: declaration.renderView,
-          }),
-          viewport: pass.viewport,
-          ...extra,
-        };
+        const uniforms = resolveUniforms(declaration.uniforms, resolve);
 
         try {
-          subPass.execute(context);
+          if (declaration.command) {
+            submitCommand(declaration.command, uniforms, pass.label, extra);
+          } else {
+            const context: PassContext = {
+              ctx,
+              resolveTexture,
+              resolveBuffer,
+              uniforms,
+              viewport: pass.viewport,
+              ...extra,
+            };
+            if (declaration.renderView) {
+              context.renderView = declaration.renderView;
+            }
+            declaration.execute!(context);
+          }
         } catch (error) {
           const err = error instanceof Error ? error : new Error(String(error));
           if (!reportedErrors.has(err.message)) {

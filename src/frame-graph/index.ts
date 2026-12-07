@@ -3,12 +3,11 @@ import { getCommandsState, getFrameState } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
 import { createGraphState, requirePhase, resetGraphState } from "./state.js";
-import { isResourceHandle } from "./types.js";
 import {
   addResource,
-  collectUniformReads,
-  readResource,
-  writeResource,
+  createPassEntry,
+  recordPassReads,
+  recordPassWrites,
 } from "./setup.js";
 import { ResourcePool } from "./pool.js";
 import compilePlan from "./compile.js";
@@ -17,7 +16,7 @@ import inspectGraph from "./inspect.js";
 import { PassProfiler } from "./profile.js";
 
 import type { GpuBuffer, GpuContext, GpuTexture } from "../types.js";
-import type { GraphState, PassEntry } from "./state.js";
+import type { GraphState } from "./state.js";
 import type { PoolStats } from "./pool.js";
 import type { GraphInspection } from "./inspect.js";
 import type {
@@ -30,6 +29,7 @@ import type {
   ResourceHandle,
   StageCallback,
   TextureDescriptor,
+  TextureViewHandle,
 } from "./types.js";
 
 const DECLARE_HINT = "Declare resources and passes inside frameGraph.setup().";
@@ -135,6 +135,24 @@ export class FrameGraph<
   }
 
   /**
+   * View of part of a texture resource, for `uniforms` or an attachment: one
+   * mip level, one array layer, another format. The descriptor is resolved as
+   * pex-gpu's `getTextureView` resolves it, against the physical texture.
+   */
+  getTextureView(
+    handle: ResourceHandle,
+    descriptor: GPUTextureViewDescriptor = {},
+  ): TextureViewHandle {
+    requirePhase(this.state, "declaring", "getTextureView", DECLARE_HINT);
+
+    return Object.freeze({
+      __frameGraphTextureView: true as const,
+      handle,
+      descriptor: Object.freeze({ ...descriptor }),
+    });
+  }
+
+  /**
    * Reference a resource the graph does not own (shadow maps, IBL, canvas).
    *
    * Importing one texture twice in a frame returns the first handle: a handle
@@ -225,80 +243,19 @@ export class FrameGraph<
     }
     state.passNames.add(declaration.name);
 
-    const pass: PassEntry = {
-      index: state.passes.length,
-      name: declaration.name,
-      type: declaration.type ?? "render",
-      color: declaration.color ?? [],
-      ...(declaration.depth && { depth: declaration.depth }),
-      reads: [],
-      writes: [],
-      ...(declaration.uniforms && { uniforms: declaration.uniforms }),
-      neverCull: declaration.neverCull ?? false,
-      ...(declaration.renderView && { renderView: declaration.renderView }),
-      execute: declaration.execute,
-      dependencies: new Set<number>(),
-      refCount: 0,
-      culled: false,
-    };
+    if (Boolean(declaration.execute) === Boolean(declaration.command)) {
+      throw new Error(
+        `${NAMESPACE}: pass "${declaration.name}" needs exactly one of execute and command.`,
+      );
+    }
+
+    const pass = createPassEntry(state.passes.length, declaration);
     state.passes.push(pass);
 
     // Reads first: detecting a pass that both reads and writes a resource
     // needs them recorded.
-    const reads: ResourceHandle[] = [...(declaration.reads ?? [])];
-    collectUniformReads(declaration.uniforms, reads);
-    for (const handle of reads) {
-      readResource(
-        state,
-        pass,
-        handle,
-        state.resources[handle.index]?.kind === "buffer"
-          ? GPUBufferUsage.STORAGE
-          : GPUTextureUsage.TEXTURE_BINDING,
-      );
-    }
-
-    for (const attachment of pass.color) {
-      writeResource(
-        state,
-        pass,
-        attachment.texture,
-        GPUTextureUsage.RENDER_ATTACHMENT,
-        attachment,
-      );
-      // A resolve writes its target too; without this its lifetime would not
-      // cover the pass.
-      if (attachment.resolveTarget) {
-        writeResource(
-          state,
-          pass,
-          attachment.resolveTarget,
-          GPUTextureUsage.RENDER_ATTACHMENT,
-          {},
-        );
-      }
-    }
-    if (pass.depth) {
-      writeResource(
-        state,
-        pass,
-        pass.depth.texture,
-        GPUTextureUsage.RENDER_ATTACHMENT,
-        pass.depth,
-      );
-    }
-    for (const write of declaration.writes ?? []) {
-      const handle = isResourceHandle(write) ? write : write.handle;
-      let usage: GPUFlagsConstant;
-      if (!isResourceHandle(write)) {
-        usage = write.usage;
-      } else if (state.resources[handle.index]?.kind === "buffer") {
-        usage = GPUBufferUsage.STORAGE;
-      } else {
-        usage = GPUTextureUsage.STORAGE_BINDING;
-      }
-      writeResource(state, pass, handle, usage, {});
-    }
+    recordPassReads(state, pass, declaration);
+    recordPassWrites(state, pass, declaration.writes);
 
     // Last, so a hook sees the pass complete and its own passes land after it.
     const hooks = this.passHooks.get(pass.name);

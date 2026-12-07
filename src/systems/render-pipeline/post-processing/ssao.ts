@@ -103,15 +103,18 @@ function declareDepthPyramid(
     ],
     constants: { DEPTH_PYRAMID_ROTATED_GRID: rotatedGrid },
     writes: [depthMips],
-    uniforms: { uDepthPyramid: params, uDepthTexture: depth },
-    // One binding per level: a storage texture view is a single mip, and the
-    // dispatch writes them all.
-    views: Object.fromEntries(
-      Array.from({ length: DEPTH_MIP_LEVELS }, (_, level) => [
-        `uDepthMip${level}`,
-        { handle: depthMips, level },
-      ]),
-    ),
+    uniforms: {
+      uDepthPyramid: params,
+      uDepthTexture: depth,
+      // One binding per level: a storage texture view is a single mip, and the
+      // dispatch writes them all.
+      ...Object.fromEntries(
+        Array.from({ length: DEPTH_MIP_LEVELS }, (_, level) => [
+          `uDepthMip${level}`,
+          frameGraph.getTextureView(depthMips, { baseMipLevel: level }),
+        ]),
+      ),
+    },
   });
 
   return depthMips;

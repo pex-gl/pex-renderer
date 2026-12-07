@@ -352,16 +352,16 @@ const dof: PostProcessingEffect = {
       pass({
         name: `downsample[${level}]`,
         shader: dofDownsampleShader,
-        // Neither is a read edge on a texture this pass writes: the source is
-        // bound as a view of the level below, and ordering comes from the
-        // write-after-write against the pass that filled it.
+        // Not a read edge: the level below is a view of the texture this pass
+        // writes, ordered by the write-after-write against the pass filling it.
         source: null,
-        target: prefilter,
-        level,
-        views: {
-          uTexture: { handle: prefilter, level: level - 1, levelCount: 1 },
+        target: frameGraph.getTextureView(prefilter, { baseMipLevel: level }),
+        uniforms: {
+          uTexture: frameGraph.getTextureView(prefilter, {
+            baseMipLevel: level - 1,
+          }),
+          uTextureSampler: samplers.linear,
         },
-        uniforms: { uTextureSampler: samplers.linear },
       });
     }
 

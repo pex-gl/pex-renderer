@@ -3,7 +3,6 @@ import { NAMESPACE } from "../utils.js";
 import type {
   ColorAttachmentDeclaration,
   CompiledResource,
-  DepthStencilAttachmentDeclaration,
   PassDeclaration,
   PhysicalResource,
   ResourceHandle,
@@ -44,14 +43,35 @@ export interface ResourceEntry extends Pick<
   refCount: number;
 }
 
+/**
+ * An attachment's texture split into the resource and the sub-resource it
+ * writes: load/store ops and the pass viewport are per layer and level.
+ */
+export interface AttachmentSite {
+  handle: ResourceHandle;
+  view: Readonly<GPUTextureViewDescriptor> | undefined;
+  layer: number;
+  level: number;
+}
+
+export interface ColorAttachmentEntry extends AttachmentSite {
+  clearValue: ColorAttachmentDeclaration["clearValue"] | undefined;
+  resolveTarget: ResourceHandle | undefined;
+}
+
+export interface DepthStencilAttachmentEntry extends AttachmentSite {
+  depthClearValue: number | undefined;
+  stencilClearValue: GPUStencilValue | undefined;
+}
+
 /** A declared pass with its defaults resolved. */
 export interface PassEntry
   extends
-    Required<Pick<PassDeclaration, "name" | "type" | "neverCull" | "execute">>,
-    Pick<PassDeclaration, "uniforms" | "renderView"> {
+    Required<Pick<PassDeclaration, "name" | "type" | "neverCull">>,
+    Pick<PassDeclaration, "uniforms" | "renderView" | "execute" | "command"> {
   index: number;
-  color: ColorAttachmentDeclaration[];
-  depth?: DepthStencilAttachmentDeclaration;
+  colorAttachments: ColorAttachmentEntry[];
+  depthStencilAttachment?: DepthStencilAttachmentEntry;
   reads: number[];
   writes: WriteSite[];
   /** Declaration indices this pass must run after. */

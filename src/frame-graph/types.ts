@@ -1,5 +1,6 @@
 import type {
   ColorAttachment,
+  ComputeCommand,
   CreateBufferOptions,
   CreateTextureOptions,
   RenderCommand,
@@ -34,6 +35,24 @@ export const isResourceHandle = (value: unknown): value is ResourceHandle =>
   typeof value === "object" &&
   value !== null &&
   (value as ResourceHandle).__frameGraphResource === true;
+
+/**
+ * View of part of a texture resource, from `frameGraph.getTextureView`: a mip
+ * level, an array layer or another format. Resolves to pex-gpu's
+ * `getTextureView` of the physical texture, with the same descriptor.
+ */
+export interface TextureViewHandle {
+  readonly __frameGraphTextureView: true;
+  readonly handle: ResourceHandle;
+  readonly descriptor: Readonly<GPUTextureViewDescriptor>;
+}
+
+export const isTextureViewHandle = (
+  value: unknown,
+): value is TextureViewHandle =>
+  typeof value === "object" &&
+  value !== null &&
+  (value as TextureViewHandle).__frameGraphTextureView === true;
 
 /** What a handle stands for once allocated or imported. */
 export type PhysicalResource = GpuTexture | GpuBuffer;
@@ -78,16 +97,16 @@ export type BufferDescriptor = CreateBufferOptions;
 
 // ─── Pass declaration ────────────────────────────────────────────────────────
 
-/** Color attachment with handles for textures; load/store ops are derived. */
+/**
+ * Color attachment with handles for textures; load/store ops are derived. A
+ * view selects one mip level or array layer; a handle to a layered or mipped
+ * texture writes layer 0, level 0.
+ */
 export interface ColorAttachmentDeclaration extends Pick<
   ColorAttachment,
   "clearValue"
 > {
-  texture: ResourceHandle;
-  /** Cube face or array layer to render into. */
-  layer?: number;
-  /** Mip level to render into. Defaults to 0. */
-  level?: number;
+  texture: ResourceHandle | TextureViewHandle;
   resolveTarget?: ResourceHandle;
 }
 
@@ -95,23 +114,14 @@ export interface DepthStencilAttachmentDeclaration extends Pick<
   GPURenderPassDepthStencilAttachment,
   "depthClearValue" | "stencilClearValue"
 > {
-  texture: ResourceHandle;
-  layer?: number;
+  texture: ResourceHandle | TextureViewHandle;
 }
 
-/** `GPUTextureViewDescriptor` in the graph's `layer`/`level` vocabulary. */
-export interface SubResourceView extends Pick<
-  GPUTextureViewDescriptor,
-  "dimension"
-> {
-  level?: number;
-  levelCount?: number;
-  layer?: number;
-  layerCount?: number;
-}
-
-/** Pass parameters, accepting a handle wherever a texture is expected. */
-export type PassUniforms = Record<string, UniformValue | ResourceHandle>;
+/** Pass parameters, accepting a handle or view wherever a texture is expected. */
+export type PassUniforms = Record<
+  string,
+  UniformValue | ResourceHandle | TextureViewHandle
+>;
 
 /** What a pass hands to its `execute` callback. */
 export interface PassContext {
@@ -119,15 +129,6 @@ export interface PassContext {
   /** Physical resource for a handle. Throws outside a pass's `execute`. */
   resolveTexture: (handle: ResourceHandle) => GpuTexture;
   resolveBuffer: (handle: ResourceHandle) => GpuBuffer;
-  /**
-   * View of one mip or layer, for sampling a texture the pass writes at another
-   * level. Use instead of `createView()`: views are cached per physical
-   * texture, and an uncached one leaks a bind group per frame.
-   */
-  resolveView: (
-    handle: ResourceHandle,
-    options?: SubResourceView,
-  ) => GPUTextureView;
   /** `uniforms` with every handle replaced by its physical resource. */
   uniforms: Uniforms;
   renderView?: RenderView;
@@ -152,6 +153,15 @@ export interface PassContext {
 export type PassExecute = (context: PassContext) => void;
 
 /**
+ * One pex-gpu command for the whole pass. The graph adds the resolved
+ * `uniforms` and submits it, inside the render pass it opened, or in a compute
+ * pass timed when profiling.
+ */
+export type PassCommand =
+  | Omit<RenderCommand, "pass" | "uniforms">
+  | Omit<ComputeCommand, "pass" | "uniforms">;
+
+/**
  * A write with an explicit usage flag, for a resource a `"raw"` pass touches
  * outside the attachment path (eg. `RENDER_ATTACHMENT` for a helper that opens
  * its own render passes on the raw encoder). A bare handle defaults to
@@ -173,8 +183,8 @@ export interface PassDeclaration {
    * opened.
    */
   type?: "render" | "compute" | "raw";
-  color?: ColorAttachmentDeclaration[];
-  depth?: DepthStencilAttachmentDeclaration;
+  colorAttachments?: ColorAttachmentDeclaration[];
+  depthStencilAttachment?: DepthStencilAttachmentDeclaration;
   /**
    * Resources read beyond those derived from handle-valued `uniforms`. Mesh
    * passes need this: their bindings are per-draw.
@@ -186,12 +196,19 @@ export interface PassDeclaration {
    * need). Attachments are writes already and must not be repeated here.
    */
   writes?: (ResourceHandle | WriteDeclaration)[];
-  /** Handle-valued entries become read edges and resolve before `execute`. */
+  /**
+   * Handle-valued entries become read edges and resolve before `execute`.
+   * Except what the pass writes: a handle in `writes` binds the storage it
+   * writes through, and a view of a written handle reads another sub-resource,
+   * eg. level N - 1 while writing level N.
+   */
   uniforms?: PassUniforms;
   /** Keep the pass even when nothing reads its outputs, eg. presenting. */
   neverCull?: boolean;
   renderView?: RenderView;
-  execute: PassExecute;
+  /** Records the pass. Exactly one of `execute` and `command`. */
+  execute?: PassExecute;
+  command?: PassCommand;
 }
 
 /**
@@ -231,23 +248,23 @@ export type StageCallback<T = any> = (context: T, name: string) => void;
 
 // ─── Compiled plan ───────────────────────────────────────────────────────────
 
-export interface CompiledColorAttachment
-  extends
-    Pick<ColorAttachment, "clearValue">,
-    Required<Pick<ColorAttachment, "loadOp" | "storeOp">> {
+export interface CompiledColorAttachment extends Required<
+  Pick<ColorAttachment, "loadOp" | "storeOp">
+> {
   handle: ResourceHandle;
-  layer?: number;
-  level?: number;
-  resolveTarget?: ResourceHandle;
+  /** Set when the attachment is a view rather than the whole texture. */
+  view?: Readonly<GPUTextureViewDescriptor> | undefined;
+  resolveTarget?: ResourceHandle | undefined;
+  clearValue?: GPUColor | undefined;
 }
 
-export interface CompiledDepthStencilAttachment
-  extends
-    Omit<CompiledColorAttachment, "clearValue" | "resolveTarget">,
-    Pick<
-      GPURenderPassDepthStencilAttachment,
-      "depthClearValue" | "stencilClearValue"
-    > {}
+export interface CompiledDepthStencilAttachment extends Omit<
+  CompiledColorAttachment,
+  "clearValue" | "resolveTarget"
+> {
+  depthClearValue?: number | undefined;
+  stencilClearValue?: GPUStencilValue | undefined;
+}
 
 export interface CompiledPass {
   /** The head declaration's name. */
@@ -255,10 +272,10 @@ export interface CompiledPass {
   /** Every merged sub-pass name joined, as handed to pex-gpu. */
   label: string;
   type: "render" | "compute" | "raw";
-  color: CompiledColorAttachment[];
-  depth?: CompiledDepthStencilAttachment;
+  colorAttachments: CompiledColorAttachment[];
+  depthStencilAttachment?: CompiledDepthStencilAttachment;
   /** Declarations folded in by merging, including its own, in order. */
-  subPasses: { name: string; execute: PassExecute; declarationIndex: number }[];
+  subPasses: { name: string; declarationIndex: number }[];
   reads: number[];
   writes: number[];
   renderView?: RenderView;

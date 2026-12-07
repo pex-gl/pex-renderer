@@ -33,12 +33,11 @@ Object.assign(globalThis, {
 // Imported from the build output: the graph modules import each other with
 // runtime ".js" specifiers, which Node's type stripping does not remap to the
 // ".ts" sources. Run `npm run build` first.
-const { createGraphState, resetGraphState } = await import(
-  "../lib/frame-graph/state.js"
-);
+const { createGraphState, resetGraphState } =
+  await import("../lib/frame-graph/state.js");
 const { FrameGraph } = await import("../lib/frame-graph/index.js");
 const compile = (await import("../lib/frame-graph/compile.js")).default;
-const { attachmentView } = await import("../lib/frame-graph/execute.js");
+const { getAttachmentView } = await import("../lib/frame-graph/execute.js");
 
 // One graph, declaring into whichever state a block is exercising, compiled by
 // hand against the stub pool below. Nothing here is private, which is what lets
@@ -115,8 +114,8 @@ const state = createGraphState();
   api.exportTexture(shadow);
   api.addPass({
     name: "Shadow",
-    color: [],
-    depth: { texture: shadow, depthClearValue: 1 },
+    colorAttachments: [],
+    depthStencilAttachment: { texture: shadow, depthClearValue: 1 },
     execute: noop,
   });
 
@@ -124,15 +123,15 @@ const state = createGraphState();
   const depth = target("sceneDepth", { format: "depth24plus" });
   api.addPass({
     name: "Main",
-    color: [{ texture: color, clearValue: [0, 0, 0, 1] }],
-    depth: { texture: depth, depthClearValue: 1 },
+    colorAttachments: [{ texture: color, clearValue: [0, 0, 0, 1] }],
+    depthStencilAttachment: { texture: depth, depthClearValue: 1 },
     reads: [shadow],
     execute: noop,
   });
   api.addPass({
     name: "Transparent",
-    color: [{ texture: color }],
-    depth: { texture: depth },
+    colorAttachments: [{ texture: color }],
+    depthStencilAttachment: { texture: depth },
     execute: noop,
   });
 
@@ -141,7 +140,7 @@ const state = createGraphState();
     const next = target(`post_${step}`);
     api.addPass({
       name: `Post_${step}`,
-      color: [{ texture: next }],
+      colorAttachments: [{ texture: next }],
       uniforms: { uTexture: current },
       execute: noop,
     });
@@ -152,7 +151,7 @@ const state = createGraphState();
   const dead = target("deadDebug");
   api.addPass({
     name: "DeadPass",
-    color: [{ texture: dead }],
+    colorAttachments: [{ texture: dead }],
     uniforms: { uTexture: color },
     execute: noop,
   });
@@ -185,7 +184,11 @@ const state = createGraphState();
     plan.culledPasses[0].writes,
     ["deadDebug"],
   );
-  check("culled pass's target is never allocated", resource.deadDebug.culled, true);
+  check(
+    "culled pass's target is never allocated",
+    resource.deadDebug.culled,
+    true,
+  );
   check(
     "attachment that never escapes its pass is memoryless",
     resource.sceneDepth.transient,
@@ -199,11 +202,17 @@ const state = createGraphState();
   check(
     "post chain recycles down to two physical textures",
     new Set(
-      ["post_a", "post_b", "post_c", "post_d"].map((n) => resource[n].physicalId),
+      ["post_a", "post_b", "post_c", "post_d"].map(
+        (n) => resource[n].physicalId,
+      ),
     ).size,
     2,
   );
-  check("peak is below the naive per-resource total", plan.stats.peakBytes < plan.stats.naiveBytes, true);
+  check(
+    "peak is below the naive per-resource total",
+    plan.stats.peakBytes < plan.stats.naiveBytes,
+    true,
+  );
   console.log(
     `        peak ${(plan.stats.peakBytes / 1048576).toFixed(1)} MB vs naive ${(
       plan.stats.naiveBytes / 1048576
@@ -212,12 +221,25 @@ const state = createGraphState();
 
   console.log("\nframe graph — load/store");
   const main = plan.passes.find((pass) => pass.label === "Main + Transparent");
-  check("first touch clears rather than loading", main.color[0].loadOp, "clear");
-  check("attachment read later is stored", main.color[0].storeOp, "store");
-  check("depth nothing reads is discarded", main.depth.storeOp, "discard");
+  check(
+    "first touch clears rather than loading",
+    main.colorAttachments[0].loadOp,
+    "clear",
+  );
+  check(
+    "attachment read later is stored",
+    main.colorAttachments[0].storeOp,
+    "store",
+  );
+  check(
+    "depth nothing reads is discarded",
+    main.depthStencilAttachment.storeOp,
+    "discard",
+  );
   check(
     "exported target is stored",
-    plan.passes.find((pass) => pass.name === "Post_d").color[0].storeOp,
+    plan.passes.find((pass) => pass.name === "Post_d").colorAttachments[0]
+      .storeOp,
     "store",
   );
 }
@@ -239,8 +261,11 @@ const state = createGraphState();
   for (let i = 0; i < 6; i++) {
     api.addPass({
       name: `Face${i}`,
-      color: [],
-      depth: { texture: cube, layer: i, depthClearValue: 1 },
+      colorAttachments: [],
+      depthStencilAttachment: {
+        texture: api.getTextureView(cube, { baseArrayLayer: i }),
+        depthClearValue: 1,
+      },
       execute: noop,
     });
   }
@@ -249,7 +274,9 @@ const state = createGraphState();
   check(
     "each face clears and stores",
     plan.passes.every(
-      (pass) => pass.depth.loadOp === "clear" && pass.depth.storeOp === "store",
+      (pass) =>
+        pass.depthStencilAttachment.loadOp === "clear" &&
+        pass.depthStencilAttachment.storeOp === "store",
     ),
     true,
   );
@@ -265,7 +292,7 @@ const state = createGraphState();
   try {
     api.addPass({
       name: "Bad",
-      color: [{ texture }],
+      colorAttachments: [{ texture }],
       uniforms: { uTexture: texture },
       execute: noop,
     });
@@ -273,6 +300,76 @@ const state = createGraphState();
     threw = true;
   }
   check("sampling a pass's own attachment throws", threw, true);
+
+  resetGraphState(state);
+  const apiViews = createSetup(state, new Map());
+  const pyramid = apiViews.createTexture({
+    label: "pyramid",
+    width: 8,
+    height: 8,
+    mipLevelCount: 2,
+  });
+  apiViews.addPass({
+    name: "Downsample",
+    colorAttachments: [
+      { texture: apiViews.getTextureView(pyramid, { baseMipLevel: 1 }) },
+    ],
+    uniforms: {
+      uTexture: apiViews.getTextureView(pyramid, { baseMipLevel: 0 }),
+    },
+    execute: noop,
+  });
+  check(
+    "a view of another level of the attachment is not a read",
+    state.passes[0].reads,
+    [],
+  );
+  check(
+    "it still adds sampled usage",
+    (state.resources[pyramid.index].usage & GPUTextureUsage.TEXTURE_BINDING) !==
+      0,
+    true,
+  );
+
+  resetGraphState(state);
+  const apiStorage = createSetup(state, new Map());
+  const counts = apiStorage.createBuffer({ label: "counts", size: 16 });
+  apiStorage.addPass({
+    name: "Count",
+    type: "compute",
+    writes: [counts],
+    uniforms: { uCounts: counts },
+    command: { pipeline: {}, dispatch: 1 },
+  });
+  check(
+    "a storage handle bound in uniforms is the write, not a read",
+    state.passes[0].reads,
+    [],
+  );
+
+  resetGraphState(state);
+  const apiRecord = createSetup(state, new Map());
+  const recordThrows = (declaration) => {
+    try {
+      apiRecord.addPass(declaration);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  check(
+    "a pass needs exactly one of execute and command",
+    [
+      recordThrows({ name: "Neither", neverCull: true }),
+      recordThrows({
+        name: "Both",
+        execute: noop,
+        command: { pipeline: {}, count: 3 },
+        neverCull: true,
+      }),
+    ],
+    [true, true],
+  );
 
   resetGraphState(state);
   const api2 = createSetup(state, new Map());
@@ -310,16 +407,20 @@ const state = createGraphState();
   const a = api.createTexture({ label: "a", width: 8, height: 8 });
   const b = api.createTexture({ label: "b", width: 8, height: 8 });
   api.exportTexture(b);
-  api.addPass({ name: "WriteA", color: [{ texture: a }], execute: noop });
+  api.addPass({
+    name: "WriteA",
+    colorAttachments: [{ texture: a }],
+    execute: noop,
+  });
   api.addPass({
     name: "ReadA",
-    color: [{ texture: b }],
+    colorAttachments: [{ texture: b }],
     uniforms: { uTexture: a },
     execute: noop,
   });
   api.addPass({
     name: "RewriteA",
-    color: [{ texture: a }],
+    colorAttachments: [{ texture: a }],
     execute: noop,
     neverCull: true,
   });
@@ -352,12 +453,18 @@ const state = createGraphState();
   api.exportTexture(out);
   api.addPass({
     name: "Draw",
-    color: [{ texture: multisampled, resolveTarget: resolved, clearValue: [0, 0, 0, 1] }],
+    colorAttachments: [
+      {
+        texture: multisampled,
+        resolveTarget: resolved,
+        clearValue: [0, 0, 0, 1],
+      },
+    ],
     execute: noop,
   });
   api.addPass({
     name: "Read",
-    color: [{ texture: out }],
+    colorAttachments: [{ texture: out }],
     uniforms: { uTexture: resolved },
     execute: noop,
   });
@@ -367,11 +474,15 @@ const state = createGraphState();
   // A resolve writes its target as surely as the attachment does; miss that and
   // the target gets no lifetime, no allocation, and silently resolves to nothing.
   check("resolve target is allocated", resource.resolved.culled, false);
-  check("resolve target lives from the resolving pass", resource.resolved.firstUse, 0);
+  check(
+    "resolve target lives from the resolving pass",
+    resource.resolved.firstUse,
+    0,
+  );
   check("resolve target survives to its reader", resource.resolved.lastUse, 1);
   check(
     "multisampled attachment nothing samples is discarded",
-    plan.passes[0].color[0].storeOp,
+    plan.passes[0].colorAttachments[0].storeOp,
     "discard",
   );
 }
@@ -395,8 +506,8 @@ const state = createGraphState();
   api.exportTexture(shadow);
   api.addPass({
     name: "Shadow",
-    color: [],
-    depth: { texture: shadow, depthClearValue: 1 },
+    colorAttachments: [],
+    depthStencilAttachment: { texture: shadow, depthClearValue: 1 },
     execute: noop,
   });
 
@@ -410,7 +521,7 @@ const state = createGraphState();
     api.exportTexture(color);
     api.addPass({
       name: `MainPass_${viewId}`,
-      color: [{ texture: color, clearValue: [0, 0, 0, 1] }],
+      colorAttachments: [{ texture: color, clearValue: [0, 0, 0, 1] }],
       reads: [shadow],
       execute: noop,
     });
@@ -431,7 +542,8 @@ const state = createGraphState();
   );
   check(
     "nor does a shared one get taken over",
-    physical.shadow !== physical.color_7 && physical.shadow !== physical.color_9,
+    physical.shadow !== physical.color_7 &&
+      physical.shadow !== physical.color_9,
     true,
   );
 
@@ -443,7 +555,11 @@ const state = createGraphState();
   );
   // Both cameras read it, so it must outlive the first camera's main pass.
   const resource = Object.fromEntries(plan.resources.map((r) => [r.name, r]));
-  check("shared resource survives to its last reader", resource.shadow.lastUse, 2);
+  check(
+    "shared resource survives to its last reader",
+    resource.shadow.lastUse,
+    2,
+  );
 }
 
 // ─── Persistent resources ────────────────────────────────────────────────────
@@ -472,14 +588,14 @@ const state = createGraphState();
     api.exportTexture(scratch);
     api.addPass({
       name: "Shadow",
-      color: [],
-      depth: { texture: shadow, depthClearValue: 1 },
+      colorAttachments: [],
+      depthStencilAttachment: { texture: shadow, depthClearValue: 1 },
       execute: noop,
     });
     api.addPass({
       name: "Scratch",
-      color: [],
-      depth: { texture: scratch, depthClearValue: 1 },
+      colorAttachments: [],
+      depthStencilAttachment: { texture: scratch, depthClearValue: 1 },
       reads: [shadow],
       execute: noop,
     });
@@ -547,7 +663,7 @@ const state = createGraphState();
   });
   api.addPass({
     name: "GrabCopy",
-    color: [{ texture: grab }],
+    colorAttachments: [{ texture: grab }],
     execute: noop,
   });
   api.addPass({
@@ -560,7 +676,11 @@ const state = createGraphState();
 
   const plan = compile(state, pool, {});
   const raw = plan.passes.find((pass) => pass.name === "GrabMips");
-  check("a raw pass opens no attachments", [raw.color, raw.depth], [[], undefined]);
+  check(
+    "a raw pass opens no attachments",
+    [raw.colorAttachments, raw.depthStencilAttachment],
+    [[], undefined],
+  );
   check(
     "a raw pass never merges with its neighbors",
     plan.passes.map((pass) => pass.name),
@@ -625,69 +745,84 @@ const state = createGraphState();
 // time, not at compile time, so the rule is pinned here.
 {
   console.log("\nframe graph — attachment views");
-  const stubTexture = (depthOrArrayLayers, mipLevelCount, viewDimension) => ({
+  // What pex-gpu's getTextureView reads; createView hands back the resolved
+  // descriptor so the test can compare it.
+  const stubTexture = (
     depthOrArrayLayers,
     mipLevelCount,
-    ...(viewDimension && { viewDimension }),
-    texture: { createView: (descriptor) => descriptor },
+    viewDimension = "2d",
+  ) => ({
+    depthOrArrayLayers,
+    mipLevelCount,
+    viewDimension,
+    dimension: "2d",
+    format: "rgba8unorm",
+    view: "default view",
+    texture: { usage: 0, createView: (descriptor) => descriptor },
   });
+  const getView = (...args) => getAttachmentView(...args)?.view;
 
   check(
     "plain 2D texture attaches through its default view",
-    attachmentView(stubTexture(1, 1)),
+    getAttachmentView(stubTexture(1, 1)),
     undefined,
   );
   check(
     "mipmapped texture is pinned to one level",
-    attachmentView(stubTexture(1, 5), undefined, 2),
-    { baseMipLevel: 2, mipLevelCount: 1 },
+    getView(stubTexture(1, 5), { baseMipLevel: 2 }),
+    {
+      format: "rgba8unorm",
+      dimension: "2d",
+      baseMipLevel: 2,
+      mipLevelCount: 1,
+    },
   );
+  const singleLayer = {
+    format: "rgba8unorm",
+    dimension: "2d",
+    baseMipLevel: 0,
+    mipLevelCount: 1,
+    baseArrayLayer: 0,
+    arrayLayerCount: 1,
+  };
   // Regression: a shadow bucket holding one light is a one-layer array, whose
   // default view is still `2d-array` — which an attachment rejects.
   check(
     "single-layer array texture still needs an explicit view",
-    attachmentView(stubTexture(1, 1, "2d-array")),
-    {
-      dimension: "2d",
-      baseArrayLayer: 0,
-      arrayLayerCount: 1,
-      baseMipLevel: 0,
-      mipLevelCount: 1,
-    },
+    getView(stubTexture(1, 1, "2d-array")),
+    singleLayer,
   );
-  // Regression: layer 0 of a cube is still one layer out of six, and the
-  // compiled plan omits a layer of 0.
+  // Regression: layer 0 of a cube is still one layer out of six.
   check(
     "cube face 0 gets an explicit single-layer view",
-    attachmentView(stubTexture(6, 1)),
-    {
-      dimension: "2d",
-      baseArrayLayer: 0,
-      arrayLayerCount: 1,
-      baseMipLevel: 0,
-      mipLevelCount: 1,
-    },
+    getView(stubTexture(6, 1, "cube")),
+    singleLayer,
   );
-  check("cube face N selects that layer", attachmentView(stubTexture(6, 1), 4), {
-    dimension: "2d",
-    baseArrayLayer: 4,
-    arrayLayerCount: 1,
-    baseMipLevel: 0,
-    mipLevelCount: 1,
-  });
+  check(
+    "cube face N selects that layer",
+    getView(stubTexture(6, 1, "cube"), { baseArrayLayer: 4 }),
+    { ...singleLayer, baseArrayLayer: 4 },
+  );
+  check(
+    "a level of a layered texture still selects one layer",
+    getView(stubTexture(6, 3, "cube"), { baseMipLevel: 1 }),
+    { ...singleLayer, baseMipLevel: 1 },
+  );
 
   // pex-gpu keys bind groups by view identity and can only prune them through
   // the GpuTexture wrapper, so a view rebuilt every frame leaks a bind group
   // every frame.
-  const cube = stubTexture(6, 1);
+  const cube = stubTexture(6, 1, "cube");
   check(
     "a sub-resource view is built once per texture",
-    attachmentView(cube, 3) === attachmentView(cube, 3),
+    getAttachmentView(cube, { baseArrayLayer: 3 }) ===
+      getAttachmentView(cube, { baseArrayLayer: 3 }),
     true,
   );
   check(
     "different sub-resources get their own view",
-    attachmentView(cube, 3) === attachmentView(cube, 4),
+    getAttachmentView(cube, { baseArrayLayer: 3 }) ===
+      getAttachmentView(cube, { baseArrayLayer: 4 }),
     false,
   );
 }
@@ -727,16 +862,20 @@ const state = createGraphState();
     seen.push(declaration.name);
     api.addPass({
       name: "Injected",
-      color: [{ texture: capture }],
+      colorAttachments: [{ texture: capture }],
       uniforms: { uTexture: color },
       execute: noop,
     });
   });
 
-  api.addPass({ name: "MainPass", color: [{ texture: color }], execute: noop });
+  api.addPass({
+    name: "MainPass",
+    colorAttachments: [{ texture: color }],
+    execute: noop,
+  });
   api.addPass({
     name: "TransparentPass",
-    color: [{ texture: color }],
+    colorAttachments: [{ texture: color }],
     execute: noop,
     neverCull: true,
   });
@@ -790,13 +929,17 @@ const state = createGraphState();
   api.blackboard.set("renderTextures.7", register);
 
   const first = make("sceneColor");
-  api.addPass({ name: "Main", color: [{ texture: first }], execute: noop });
+  api.addPass({
+    name: "Main",
+    colorAttachments: [{ texture: first }],
+    execute: noop,
+  });
   register.set("color", first);
 
   const graded = make("graded");
   api.addPass({
     name: "Grade",
-    color: [{ texture: graded }],
+    colorAttachments: [{ texture: graded }],
     uniforms: { uTexture: first },
     execute: noop,
   });
@@ -807,7 +950,11 @@ const state = createGraphState();
   const inspection = graph.inspect();
   const [inspected] = inspection.registers;
 
-  check("the register is published under its blackboard key", inspected.key, "renderTextures.7");
+  check(
+    "the register is published under its blackboard key",
+    inspected.key,
+    "renderTextures.7",
+  );
   check(
     "every publication is listed in order",
     inspected.publications.map((entry) => entry.resource),
@@ -820,7 +967,11 @@ const state = createGraphState();
     inspected.publications.map((entry) => entry.afterPass),
     [0, 1],
   );
-  check("current answers what the name settled on", inspected.current.color, "graded");
+  check(
+    "current answers what the name settled on",
+    inspected.current.color,
+    "graded",
+  );
 }
 
 // ─── Persistent textures survive a change of usage ───────────────────────────
@@ -845,7 +996,8 @@ const state = createGraphState();
 
   const pool = new ResourcePool(poolCtx);
   const descriptor = { width: 8, height: 8, format: "rgba16float" };
-  const WRITTEN = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+  const WRITTEN =
+    GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
   const READ = GPUTextureUsage.TEXTURE_BINDING;
 
   // Four frames of a two-texture ping-pong, each half alternating roles.
@@ -853,8 +1005,16 @@ const state = createGraphState();
   for (let frame = 0; frame < 4; frame++) {
     const parity = frame % 2;
     seen.push([
-      pool.acquirePersistentTexture("history0", descriptor, parity === 0 ? WRITTEN : READ),
-      pool.acquirePersistentTexture("history1", descriptor, parity === 0 ? READ : WRITTEN),
+      pool.acquirePersistentTexture(
+        "history0",
+        descriptor,
+        parity === 0 ? WRITTEN : READ,
+      ),
+      pool.acquirePersistentTexture(
+        "history1",
+        descriptor,
+        parity === 0 ? READ : WRITTEN,
+      ),
     ]);
   }
 

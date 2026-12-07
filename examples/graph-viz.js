@@ -176,16 +176,16 @@ export function toDot(inspection) {
         `  "pass:${pass.name}" -> "res:${attachment.name}" [label="${attachment.loadOp}/${attachment.storeOp}"];`,
       );
     }
-    if (pass.depthAttachment) {
+    if (pass.depthStencilAttachment) {
       edges.push(
-        `  "pass:${pass.name}" -> "res:${pass.depthAttachment.name}" [style=dashed label="${pass.depthAttachment.loadOp}/${pass.depthAttachment.storeOp}"];`,
+        `  "pass:${pass.name}" -> "res:${pass.depthStencilAttachment.name}" [style=dashed label="${pass.depthStencilAttachment.loadOp}/${pass.depthStencilAttachment.storeOp}"];`,
       );
     }
     // Raw and compute passes write through storage or their own encoder, not
     // attachments.
     const attachments = new Set([
       ...pass.colorAttachments.map(({ name }) => name),
-      pass.depthAttachment?.name,
+      pass.depthStencilAttachment?.name,
     ]);
     for (const write of pass.writes) {
       if (!attachments.has(write)) {
@@ -197,7 +197,7 @@ export function toDot(inspection) {
     if (
       pass.type === "render" &&
       !pass.colorAttachments.length &&
-      !pass.depthAttachment
+      !pass.depthStencilAttachment
     ) {
       presentsToCanvas = true;
       edges.push(`  "pass:${pass.name}" -> canvas;`);

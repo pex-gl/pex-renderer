@@ -44,7 +44,8 @@ then executed. Modules: `types.ts` (handles, declarations, compiled plan),
 (resource and edge recording helpers), `compile.ts` (cull → merge → lifetimes →
 load/store → allocate), `pool.ts` (physical resources), `execute.ts`
 (descriptors + scoped submit), `inspect.ts` (plain-data view, `memoryTimeline`),
-`index.ts` (the `FrameGraph` class).
+`index.ts` (the `FrameGraph` class). Pass declarations use WebGPU's keys:
+`colorAttachments`, `depthStencilAttachment`.
 
 `FrameGraph` is a class, not a system-style factory: it has no
 `update(entities)` and it owns a lifecycle. `state.phase` moves idle →
@@ -64,13 +65,17 @@ ordered pass list:
 - **Declaration order is the execution order.** Setup is sequential, so every
   dependency points backwards: the graph is acyclic by construction, and there
   is nothing to gain from reordering. Only merging changes the pass list.
-- **`uniforms` entries that are handles become read edges** and are resolved
-  before `execute`. Fullscreen passes rely on this; mesh passes declare `reads`
-  explicitly because their bindings are per-draw.
+- **`uniforms` entries that are handles or views become read edges** and are
+  resolved before `execute` or `command`. Fullscreen passes rely on this; mesh
+  passes declare `reads` explicitly because their bindings are per-draw. Two
+  exceptions, both about what the pass writes: a handle listed in `writes` is
+  the storage binding it writes through, and a view of a written handle reads
+  another sub-resource.
 - A pass may not read and write the same handle (WebGPU forbids sampling its own
   attachment). Sub-resource access — writing mip N while sampling N-1 — is
-  expressed by writing the handle at a level and resolving a raw view inside
-  `execute`; the write-after-write edge supplies the ordering.
+  `frameGraph.getTextureView(handle, { baseMipLevel })` on both sides, the
+  attachment and the uniform; the write-after-write edge supplies the ordering.
+  The descriptor is WebGPU's, resolved as pex-gpu's `getTextureView` resolves it.
 - `exportTexture(handle)` marks a resource read outside the graph. That means
   four things, all load-bearing: it survives culling, its last write is stored
   rather than discarded, it gains `TEXTURE_BINDING` (the only way to read a
@@ -91,12 +96,14 @@ ordered pass list:
   is looked up by its descriptor `label`, so that label must be stable and
   unique across frames — it is the resource's identity here, not just a debug
   string as in WebGPU.
-- **Never call `createView()` on a resolved texture** — use
-  `resolveView(handle, { level, layer })` from the pass context. pex-gpu keys its
-  bind group cache by view identity and prunes it through the `GpuTexture`
-  wrapper's finalizer, which a bare view is not registered against, so a view
-  built per frame leaks a bind group per frame. `resolveView` caches per physical
-  texture.
+- **Never call `createView()` on a resolved texture** — declare a
+  `frameGraph.getTextureView` or call pex-gpu's `getTextureView`. pex-gpu keys
+  its bind group cache by view identity and prunes it with the texture, so a
+  bare view built per frame leaks a bind group per frame; `getTextureView`
+  memoizes per texture and descriptor.
+- A pass records through `execute(context)`, or hands the graph one pex-gpu
+  `command`: the graph adds the resolved `uniforms` and submits it, timing
+  compute passes when profiling. Exactly one of the two.
 - `render()` and `stage()` hooks are sync. Drive it from a `gpu.frame`
   callback: the graph joins the open segment rather than opening its own, so
   everything drawn afterwards — GUI included — batches into one command buffer.

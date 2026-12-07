@@ -7,6 +7,7 @@ import { ResourcePool } from "./pool.js";
 
 import type { GpuTexture } from "../types.js";
 import type {
+  AttachmentSite,
   GraphState,
   PassEntry,
   ResourceEntry,
@@ -14,12 +15,12 @@ import type {
 } from "./state.js";
 import type {
   CompiledColorAttachment,
+  CompiledDepthStencilAttachment,
   CompiledPass,
   CompiledPlan,
   CulledPass,
   CompiledResource,
   PhysicalResource,
-  ResourceHandle,
 } from "./types.js";
 
 /** Memoryless attachments, Chrome 146+. Undefined where unsupported. */
@@ -44,30 +45,29 @@ interface ResourceCompilation {
 const siteKey = (site: Pick<WriteSite, "resource" | "layer" | "level">) =>
   `${site.resource}:${site.layer}:${site.level}`;
 
+const isSameSite = (a: AttachmentSite, b: AttachmentSite): boolean =>
+  a.handle.index === b.handle.index &&
+  a.layer === b.layer &&
+  a.level === b.level &&
+  a.view?.format === b.view?.format;
+
 const attachmentsMatch = (a: PassEntry, b: PassEntry): boolean => {
-  if (a.color.length !== b.color.length) return false;
-  for (let i = 0; i < a.color.length; i++) {
-    const left = a.color[i]!;
-    const right = b.color[i]!;
+  if (a.colorAttachments.length !== b.colorAttachments.length) return false;
+  for (let i = 0; i < a.colorAttachments.length; i++) {
+    const left = a.colorAttachments[i]!;
+    const right = b.colorAttachments[i]!;
     if (
-      left.texture.index !== right.texture.index ||
-      (left.layer ?? 0) !== (right.layer ?? 0) ||
-      (left.level ?? 0) !== (right.level ?? 0) ||
+      !isSameSite(left, right) ||
       left.resolveTarget?.index !== right.resolveTarget?.index
     ) {
       return false;
     }
   }
-  if (Boolean(a.depth) !== Boolean(b.depth)) return false;
-  if (
-    a.depth &&
-    b.depth &&
-    (a.depth.texture.index !== b.depth.texture.index ||
-      (a.depth.layer ?? 0) !== (b.depth.layer ?? 0))
-  ) {
-    return false;
-  }
-  return true;
+  const leftDepth = a.depthStencilAttachment;
+  const rightDepth = b.depthStencilAttachment;
+  return leftDepth && rightDepth
+    ? isSameSite(leftDepth, rightDepth)
+    : leftDepth === rightDepth;
 };
 
 /**
@@ -77,10 +77,14 @@ const attachmentsMatch = (a: PassEntry, b: PassEntry): boolean => {
 const canMerge = (previous: PassEntry, next: PassEntry): boolean => {
   if (previous.type !== "render" || next.type !== "render") return false;
   // A clear is a real operation on the attachment; folding it away would drop it.
-  if (next.color.some((attachment) => attachment.clearValue !== undefined)) {
+  if (
+    next.colorAttachments.some(
+      (attachment) => attachment.clearValue !== undefined,
+    )
+  ) {
     return false;
   }
-  if (next.depth?.depthClearValue !== undefined) return false;
+  if (next.depthStencilAttachment?.depthClearValue !== undefined) return false;
   if (!attachmentsMatch(previous, next)) return false;
   // Non-attachment data flow (a storage write consumed by the next pass) needs
   // the passes kept apart so WebGPU inserts a barrier between them.
@@ -222,22 +226,25 @@ export default function compile(
   // A group's attachments are the first sub-pass's (merging requires identity),
   // so ops are derived per group, not per declaration.
   const writtenBefore = new Set<string>();
-  const groupAttachments: Pick<CompiledPass, "color" | "depth">[] = [];
+  const groupAttachments: Pick<
+    CompiledPass,
+    "colorAttachments" | "depthStencilAttachment"
+  >[] = [];
 
   for (let group = 0; group < groups.length; group++) {
     const head = groups[group]![0]!;
-    const color: CompiledColorAttachment[] = [];
 
-    const buildAttachment = (
-      texture: ResourceHandle,
-      layer: number,
-      level: number,
+    const getLoadStoreOps = (
+      site: AttachmentSite,
       cleared: boolean,
-      resolveTarget?: ResourceHandle,
-    ): Omit<CompiledColorAttachment, "clearValue"> => {
-      const record = records[texture.index]!;
+    ): Pick<CompiledColorAttachment, "loadOp" | "storeOp"> => {
+      const record = records[site.handle.index]!;
       const { entry } = record;
-      const key = siteKey({ resource: texture.index, layer, level });
+      const key = siteKey({
+        resource: site.handle.index,
+        layer: site.layer,
+        level: site.level,
+      });
       // First touch has no contents worth loading: clearing is cheaper than a
       // tile reload.
       const loadOp: GPULoadOp =
@@ -252,52 +259,34 @@ export default function compile(
           : "discard";
 
       writtenBefore.add(key);
-
-      return {
-        handle: entry.handle,
-        ...(layer !== 0 && { layer }),
-        ...(level !== 0 && { level }),
-        ...(resolveTarget && {
-          resolveTarget: records[resolveTarget.index]!.entry.handle,
-        }),
-        loadOp,
-        storeOp,
-      };
+      return { loadOp, storeOp };
     };
 
-    for (const attachment of head.color) {
-      color.push({
-        ...buildAttachment(
-          attachment.texture,
-          attachment.layer ?? 0,
-          attachment.level ?? 0,
-          attachment.clearValue !== undefined,
-          attachment.resolveTarget,
-        ),
-        ...(attachment.clearValue !== undefined && {
-          clearValue: attachment.clearValue,
-        }),
-      });
-    }
+    const colorAttachments = head.colorAttachments.map(
+      (attachment): CompiledColorAttachment => ({
+        handle: attachment.handle,
+        view: attachment.view,
+        resolveTarget: attachment.resolveTarget,
+        clearValue: attachment.clearValue,
+        ...getLoadStoreOps(attachment, attachment.clearValue !== undefined),
+      }),
+    );
 
-    const depth = head.depth
-      ? {
-          ...buildAttachment(
-            head.depth.texture,
-            head.depth.layer ?? 0,
-            0,
-            head.depth.depthClearValue !== undefined,
-          ),
-          ...(head.depth.depthClearValue !== undefined && {
-            depthClearValue: head.depth.depthClearValue,
-          }),
-          ...(head.depth.stencilClearValue !== undefined && {
-            stencilClearValue: head.depth.stencilClearValue,
-          }),
-        }
-      : undefined;
+    const depth = head.depthStencilAttachment;
+    const depthStencilAttachment: CompiledDepthStencilAttachment | undefined =
+      depth && {
+        handle: depth.handle,
+        view: depth.view,
+        depthClearValue: depth.depthClearValue,
+        stencilClearValue: depth.stencilClearValue,
+        ...getLoadStoreOps(depth, depth.depthClearValue !== undefined),
+      };
 
-    groupAttachments.push({ color, ...(depth && { depth }) });
+    groupAttachments.push(
+      depthStencilAttachment
+        ? { colorAttachments, depthStencilAttachment }
+        : { colorAttachments },
+    );
   }
 
   // ─── Usage flags, transient attachments, allocation ────────────────────────
@@ -410,13 +399,13 @@ export default function compile(
       for (const write of pass.writes) writes.add(write.resource);
     }
 
-    const first = head.color[0] ?? head.depth;
+    const first = head.colorAttachments[0] ?? head.depthStencilAttachment;
     const target = first
-      ? records[first.texture.index]!.entry.descriptor
+      ? records[first.handle.index]!.entry.descriptor
       : undefined;
     // The attachment's own grid, so a pass writing mip N of a pyramid is told
     // that level's size rather than the texture's.
-    const level = (first && "level" in first ? first.level : 0) ?? 0;
+    const level = first?.level ?? 0;
     const viewport: CompiledPass["viewport"] =
       target && isTextureDescriptor(target)
         ? [
@@ -431,11 +420,9 @@ export default function compile(
       name: head.name,
       label: group.map((pass) => pass.name).join(" + "),
       type: head.type,
-      color: attachments.color,
-      ...(attachments.depth && { depth: attachments.depth }),
+      ...attachments,
       subPasses: group.map((pass) => ({
         name: pass.name,
-        execute: pass.execute,
         declarationIndex: pass.index,
       })),
       reads: [...reads],
