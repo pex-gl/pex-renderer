@@ -60,8 +60,18 @@ const nW = 4;
 const nH = 4;
 
 const stepsURL = getURL("assets/textures/value-steps/value-steps.png");
-const stepsTexture = await getTexture(ctx, stepsURL);
-const stepsColorTexture = await getTexture(ctx, stepsURL, true);
+const stepsSampler = gpu.createSampler(ctx, {
+  filter: "linear",
+  addressModeU: "repeat",
+});
+const stepsTexture = {
+  texture: await getTexture(ctx, stepsURL),
+  sampler: stepsSampler,
+};
+const stepsColorTexture = {
+  texture: await getTexture(ctx, stepsURL, true),
+  sampler: stepsSampler,
+};
 
 // Materials
 const opaque = (baseColor) => ({ baseColor, metallic: 0, roughness: 0.5 });

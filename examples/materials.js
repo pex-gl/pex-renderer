@@ -38,8 +38,18 @@ const YELLOW = [1, 0.8, 0, 1];
 const BLACK = [0, 0, 0, 1];
 
 const stepsURL = getURL("assets/textures/value-steps/value-steps.png");
-const stepsTexture = await getTexture(ctx, stepsURL);
-const stepsColorTexture = await getTexture(ctx, stepsURL, true);
+const stepsSampler = gpu.createSampler(ctx, {
+  filter: "linear",
+  addressModeU: "repeat",
+});
+const stepsTexture = {
+  texture: await getTexture(ctx, stepsURL),
+  sampler: stepsSampler,
+};
+const stepsColorTexture = {
+  texture: await getTexture(ctx, stepsURL, true),
+  sampler: stepsSampler,
+};
 
 // Materials
 const materials = {
