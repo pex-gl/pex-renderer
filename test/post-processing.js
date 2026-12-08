@@ -481,6 +481,27 @@ const bloomComponent = (extra) => ({
   check("nothing culled", plan.culledPasses, []);
 }
 
+// ─── Combine's output format ─────────────────────────────────────────────────
+// Without a tone map, f16 keeps values above 1 rather than clipping them at
+// combine.
+{
+  const formatOf = (toneMap) => {
+    const { plan, resourceOf } = declareFrame(
+      [64, 32],
+      { exposure: 0, toneMap },
+      ["combine"],
+    );
+    const combine = plan.passes.find((pass) =>
+      pass.subPasses.some((sub) => sub.name.startsWith("combine.main")),
+    );
+    return resourceOf(combine).descriptor.format;
+  };
+
+  console.log("\nCombine output format");
+  check("tone mapped: 8-bit sRGB", formatOf("aces"), "rgba8unorm-srgb");
+  check("toneMap: null: f16", formatOf(null), "rgba16float");
+}
+
 // ─── Depth-consuming effects under MSAA ──────────────────────────────────────
 // Everything reading depth sits out while the only depth is multisampled, and
 // runs once the pipeline republishes a resolved one — which is the whole reason

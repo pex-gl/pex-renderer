@@ -1539,7 +1539,10 @@ export interface PostProcessingComponentOptions {
    * opening the camera up produces more of them.
    */
   exposure?: number;
-  /** Tone map operator, or null to leave the image linear and un-mapped. */
+  /**
+   * Tone map operator, or null to leave the image linear and un-mapped: values
+   * above 1 are kept, in `rgba16float`, until the canvas clips them.
+   */
   toneMap?:
     | "aces"
     | "acesHill"

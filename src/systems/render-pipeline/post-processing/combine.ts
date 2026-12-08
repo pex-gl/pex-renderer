@@ -3,7 +3,10 @@ import {
   TONE_MAP_DEFINE,
 } from "../../../shaders/post-processing/combine.js";
 
-import type { DitherComponentOptions } from "../../../types.js";
+import type {
+  DitherComponentOptions,
+  PostProcessingComponentOptions,
+} from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
 // `2^bits - 1` of the formats that round. Float targets are left undithered.
@@ -29,6 +32,12 @@ const getDitherSettings = (
   frame: dither?.temporal ? frameIndex % 64 : 0,
 });
 
+// Later passes publishing "color" inherit it. Without a tone map, f16 keeps
+// values above 1 instead of clipping them; the canvas clips.
+const getOutputFormat = (
+  toneMap: PostProcessingComponentOptions["toneMap"],
+): GPUTextureFormat => (toneMap ? "rgba8unorm-srgb" : "rgba16float");
+
 /**
  * Composites the HDR chain and tonemaps it. Always declared: the tone map is
  * not optional, it is what turns an exposed image into a displayable one.
@@ -49,17 +58,13 @@ const combine: PostProcessingEffect = {
     const addsLensFlare = !!lensFlare && !!flare;
     const showsFog = !!fog && !!depth;
 
-    // Display-referred from here on: later passes publishing "color" inherit
-    // it.
-    const format: GPUTextureFormat = "rgba8unorm-srgb";
+    const format = getOutputFormat(postProcessing.toneMap);
     const ditherSettings = getDitherSettings(dither, format, frameIndex);
 
     addRenderPass({
       name: "combine.main",
       shader: combineShader,
       defines: new Set([
-        // Null leaves the image linear and un-mapped, which is what any
-        // external grading expects.
         ...(postProcessing.toneMap
           ? [`${TONE_MAP_DEFINE}${postProcessing.toneMap}`]
           : []),

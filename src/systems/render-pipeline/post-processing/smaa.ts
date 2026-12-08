@@ -9,6 +9,7 @@ import {
   smaaWeightsShader,
 } from "../../../shaders/post-processing/smaa.js";
 import { NAMESPACE } from "../../../utils.js";
+import { resolvePassFormat } from "../render-textures.js";
 import { createHistoryPair, createHistoryTracker } from "./history.js";
 
 import type { Entity, GpuContext, GpuTexture } from "../../../types.js";
@@ -102,9 +103,9 @@ const usesReprojection = (cameraEntity: Entity) => {
  * blended frame with the previous one — reprojected through the velocity buffer
  * temporal antialiasing and motion blur also read.
  *
- * The intermediate textures hold data, not color, so they opt out of the sRGB
- * format the rest of this stage uses. The histories do not: the blend and the
- * resolve mix colors, which the sRGB format does in linear space.
+ * The intermediate textures hold data, not color, so they opt out of the
+ * image's format. The histories keep it: the blend and the resolve mix colors,
+ * which both an sRGB and a float format do in linear space.
  */
 const smaa: PostProcessingEffect = {
   name: "smaa",
@@ -257,7 +258,11 @@ const smaa: PostProcessingEffect = {
       frameGraph,
       "smaa.history",
       cameraEntity.id,
-      { width, height, format: "rgba8unorm-srgb" },
+      {
+        width,
+        height,
+        format: resolvePassFormat(textures, { replacesColor: true }),
+      },
     );
     const historyValid = isHistoryValid(
       cameraEntity,
