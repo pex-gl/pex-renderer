@@ -739,6 +739,73 @@ const state = createGraphState();
   );
 }
 
+// ─── Storage reads and views ─────────────────────────────────────────────────
+// A uniform handle is assumed sampled. A storage read must say so, or the
+// texture is created without STORAGE_BINDING and fails validation at bind time.
+{
+  console.log("\nframe graph — storage reads and views");
+  const state = createGraphState();
+  const pool = createStubPool();
+
+  const api = createSetup(state, new Map());
+  const image = api.createTexture({
+    label: "image",
+    width: 64,
+    height: 32,
+    format: "rgba8unorm",
+    viewFormats: ["rgba8unorm-srgb"],
+    mipLevelCount: 4,
+  });
+  api.addPass({
+    name: "Fill",
+    colorAttachments: [{ texture: image }],
+    execute: noop,
+  });
+  api.addPass({
+    name: "StorageRead",
+    type: "compute",
+    reads: [{ handle: image, usage: GPUTextureUsage.STORAGE_BINDING }],
+    uniforms: { uImage: image },
+    neverCull: true,
+    execute: noop,
+  });
+
+  const view = api.getTextureView(image, {
+    baseMipLevel: 2,
+    format: "rgba8unorm-srgb",
+  });
+  const described = api.describe(view);
+  check(
+    "a view is described at its level, in its format",
+    [
+      described.width,
+      described.height,
+      described.mipLevelCount,
+      described.format,
+    ],
+    [16, 8, 1, "rgba8unorm-srgb"],
+  );
+  check(
+    "describing a view leaves the resource's descriptor alone",
+    [api.describe(image).width, api.describe(image).format],
+    [64, "rgba8unorm"],
+  );
+
+  const usage = compile(state, pool, {}).resources.find(
+    (r) => r.name === "image",
+  ).usage;
+  check(
+    "an explicit read usage lands on the resource",
+    (usage & GPUTextureUsage.STORAGE_BINDING) !== 0,
+    true,
+  );
+  check(
+    "and its uniform binding does not also flag it sampled",
+    (usage & GPUTextureUsage.TEXTURE_BINDING) !== 0,
+    false,
+  );
+}
+
 // ─── Attachment views ────────────────────────────────────────────────────────
 // A default view spans every layer and level, and a render attachment must
 // target exactly one of each. Getting this wrong fails validation at submit

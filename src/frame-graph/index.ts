@@ -2,7 +2,12 @@ import { beginFrame, endFrame } from "pex-gpu";
 import { getCommandsState, getFrameState } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
-import { createGraphState, requirePhase, resetGraphState } from "./state.js";
+import {
+  createGraphState,
+  isTextureDescriptor,
+  requirePhase,
+  resetGraphState,
+} from "./state.js";
 import {
   addResource,
   createPassEntry,
@@ -10,6 +15,7 @@ import {
   recordPassWrites,
 } from "./setup.js";
 import { ResourcePool } from "./pool.js";
+import { isTextureViewHandle } from "./types.js";
 import compilePlan from "./compile.js";
 import executePlan from "./execute.js";
 import inspectGraph from "./inspect.js";
@@ -33,6 +39,36 @@ import type {
 } from "./types.js";
 
 const DECLARE_HINT = "Declare resources and passes inside frameGraph.setup().";
+
+/**
+ * A texture as one of its views sees it, with pex-gpu `getTextureView`'s
+ * defaults: a base level or layer alone selects that one.
+ */
+const getViewDescriptor = (
+  descriptor: TextureDescriptor,
+  view: GPUTextureViewDescriptor,
+): TextureDescriptor => {
+  const level = view.baseMipLevel ?? 0;
+  const mipLevelCount =
+    view.mipLevelCount ??
+    (view.baseMipLevel === undefined
+      ? ResourcePool.resolveMipLevelCount(descriptor)
+      : 1);
+  const depth =
+    view.arrayLayerCount ??
+    (view.baseArrayLayer === undefined ? descriptor.depth : 1);
+
+  const resolved: TextureDescriptor = {
+    ...descriptor,
+    width: Math.max(1, descriptor.width >> level),
+    height: Math.max(1, descriptor.height >> level),
+    mipLevelCount,
+  };
+  delete resolved.mipmap;
+  if (view.format) resolved.format = view.format;
+  if (depth !== undefined) resolved.depth = depth;
+  return resolved;
+};
 
 /**
  * Retained-mode frame graph: passes and virtual resources are declared every
@@ -411,12 +447,19 @@ export class FrameGraph<
    * Readable from declaration onwards, so a pass sizes and formats its own
    * textures from what it is about to read instead of being handed those values
    * separately — the graph already holds them, and a copy is one more thing to
-   * keep in sync.
+   * keep in sync. A view is described as it selects: its format, and its size
+   * and levels from its base level.
    */
   describe(
-    handle: ResourceHandle,
+    handle: ResourceHandle | TextureViewHandle,
   ): Readonly<TextureDescriptor | BufferDescriptor> | undefined {
-    return this.state.resources[handle.index]?.descriptor;
+    if (!isTextureViewHandle(handle)) {
+      return this.state.resources[handle.index]?.descriptor;
+    }
+    const descriptor = this.state.resources[handle.handle.index]?.descriptor;
+    return descriptor && isTextureDescriptor(descriptor)
+      ? getViewDescriptor(descriptor, handle.descriptor)
+      : descriptor;
   }
 
   /**

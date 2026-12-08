@@ -3,6 +3,7 @@ import type {
   ComputeCommand,
   CreateBufferOptions,
   CreateTextureOptions,
+  GpuTextureView,
   RenderCommand,
   UniformValue,
   Uniforms,
@@ -54,6 +55,11 @@ export const isTextureViewHandle = (
   value !== null &&
   (value as TextureViewHandle).__frameGraphTextureView === true;
 
+/** The resource a handle or a view refers to. */
+export const toResourceHandle = (
+  texture: ResourceHandle | TextureViewHandle,
+): ResourceHandle => (isTextureViewHandle(texture) ? texture.handle : texture);
+
 /** What a handle stands for once allocated or imported. */
 export type PhysicalResource = GpuTexture | GpuBuffer;
 
@@ -76,6 +82,7 @@ export interface TextureDescriptor
       | "mipLevelCount"
       | "mipmap"
       | "viewDimension"
+      | "viewFormats"
     > {
   /**
    * Keep one dedicated texture across frames instead of drawing from the pool,
@@ -126,8 +133,13 @@ export type PassUniforms = Record<
 /** What a pass hands to its `execute` callback. */
 export interface PassContext {
   ctx: GpuContext;
-  /** Physical resource for a handle. Throws outside a pass's `execute`. */
-  resolveTexture: (handle: ResourceHandle) => GpuTexture;
+  /**
+   * Physical texture for a handle, or pex-gpu's view for a view. Throws
+   * outside a pass's `execute`.
+   */
+  resolveTexture: <T extends ResourceHandle | TextureViewHandle>(
+    texture: T,
+  ) => T extends TextureViewHandle ? GpuTextureView : GpuTexture;
   resolveBuffer: (handle: ResourceHandle) => GpuBuffer;
   /** `uniforms` with every handle replaced by its physical resource. */
   uniforms: Uniforms;
@@ -162,12 +174,12 @@ export type PassCommand =
   | Omit<ComputeCommand, "pass" | "uniforms">;
 
 /**
- * A write with an explicit usage flag, for a resource a `"raw"` pass touches
- * outside the attachment path (eg. `RENDER_ATTACHMENT` for a helper that opens
- * its own render passes on the raw encoder). A bare handle defaults to
- * `STORAGE_BINDING`/`STORAGE`, the compute-write case.
+ * A read or write with an explicit usage flag, where the default is wrong: a
+ * texture read as a storage texture (`STORAGE_BINDING`), or a resource a
+ * `"raw"` pass touches outside the attachment path (eg. `RENDER_ATTACHMENT`
+ * for a helper that opens its own render passes on the raw encoder).
  */
-export interface WriteDeclaration {
+export interface AccessDeclaration {
   handle: ResourceHandle;
   usage: GPUFlagsConstant;
 }
@@ -187,15 +199,16 @@ export interface PassDeclaration {
   depthStencilAttachment?: DepthStencilAttachmentDeclaration;
   /**
    * Resources read beyond those derived from handle-valued `uniforms`. Mesh
-   * passes need this: their bindings are per-draw.
+   * passes need this: their bindings are per-draw. A bare handle is sampled
+   * (`TEXTURE_BINDING`) or a storage buffer (`STORAGE`).
    */
-  reads?: ResourceHandle[];
+  reads?: (ResourceHandle | AccessDeclaration)[];
   /**
-   * Resources written outside the attachment path (storage textures, buffers,
-   * or — as a `{ handle, usage }` pair — whatever a `"raw"` pass's own commands
-   * need). Attachments are writes already and must not be repeated here.
+   * Resources written outside the attachment path. A bare handle is a storage
+   * texture (`STORAGE_BINDING`) or buffer (`STORAGE`). Attachments are writes
+   * already and must not be repeated here.
    */
-  writes?: (ResourceHandle | WriteDeclaration)[];
+  writes?: (ResourceHandle | AccessDeclaration)[];
   /**
    * Handle-valued entries become read edges and resolve before `execute`.
    * Except what the pass writes: a handle in `writes` binds the storage it

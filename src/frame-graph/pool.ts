@@ -47,7 +47,7 @@ export class ResourcePool {
       descriptor.height
     }x${descriptor.depth ?? 1}|s${descriptor.sampleCount ?? 1}|m${mipLevelCount}|${
       descriptor.viewDimension ?? "2d"
-    }|u${usage}`;
+    }|v${descriptor.viewFormats?.join(",") ?? ""}|u${usage}`;
   }
 
   /** What makes two requests the same upload. */

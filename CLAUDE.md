@@ -70,7 +70,8 @@ ordered pass list:
   passes declare `reads` explicitly because their bindings are per-draw. Two
   exceptions, both about what the pass writes: a handle listed in `writes` is
   the storage binding it writes through, and a view of a written handle reads
-  another sub-resource.
+  another sub-resource. A uniform handle is assumed sampled; a storage read is
+  declared in `reads` as `{ handle, usage: STORAGE_BINDING }`.
 - A pass may not read and write the same handle (WebGPU forbids sampling its own
   attachment). Sub-resource access — writing mip N while sampling N-1 — is
   `frameGraph.getTextureView(handle, { baseMipLevel })` on both sides, the
@@ -216,7 +217,16 @@ post-processing published. So splicing passes into a frame is just publishing
 `addRenderPass`/`addComputePass` publish only what an output names in
 `publish`, and nothing for a pass dropped by `overridePass`. An intermediate
 `debugRender` should show must be published too. Pass and register names are
-full names everywhere, built-in effects included: `name: "dof.main"`.
+full names everywhere, built-in effects included: `name: "dof.main"`. Both
+return, and publish, each output as written: a view stays a view.
+
+The register holds views as well as handles, which is how a compute pass
+replaces display-referred `"color"`: `-srgb` formats can't be storage, so
+`addComputePass` allocates the plain format with an `-srgb` view format, binds
+the plain texture, and publishes the `-srgb` view. The shader writes
+sRGB-encoded values; readers decode as before, and later outputs inherit `-srgb`.
+`storageTextures` entries carry WebGPU's `access`: `"read-only"` becomes a
+storage read, the other two a write.
 
 Renderer systems read the register too: a renderer exposes
 `inputs(passOptions) => string[]`, the pipeline resolves those names as it

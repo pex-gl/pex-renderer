@@ -8,7 +8,10 @@ import {
 } from "../../../shaders/post-processing/ssao.js";
 
 import type { Mat4 } from "pex-math";
-import type { ResourceHandle } from "../../../frame-graph/index.js";
+import type {
+  ResourceHandle,
+  TextureViewHandle,
+} from "../../../frame-graph/index.js";
 import type { RenderViewContext } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
@@ -20,9 +23,9 @@ const GTAO_DENOISE_DISABLED_BETA = 1e4;
 /** What both estimators need beyond the effect's own context. */
 interface EstimatorScope extends RenderViewContext {
   /** The scene's depth buffer, as the pre-pass left it. */
-  depth: ResourceHandle;
+  depth: ResourceHandle | TextureViewHandle;
   /** View-space normals, encoded to [0, 1]. */
-  normal: ResourceHandle;
+  normal: ResourceHandle | TextureViewHandle;
 }
 
 /** Everything both estimators derive from the camera and the viewport. */
@@ -105,7 +108,7 @@ function declareDepthPyramid(
     uniforms: { uDepthPyramid: params, uDepthTexture: depth },
     // One binding per level: a storage texture view is a single mip, and the
     // dispatch writes them all.
-    writes: Array.from({ length: DEPTH_MIP_LEVELS }, (_, level) => ({
+    storageTextures: Array.from({ length: DEPTH_MIP_LEVELS }, (_, level) => ({
       binding: `uDepthMip${level}`,
       texture: frameGraph.getTextureView(depthMips, { baseMipLevel: level }),
     })),
@@ -219,7 +222,7 @@ function declareGTAO(scope: EstimatorScope) {
   // The passes alternate between two textures rather than filtering one in
   // place: a pass may not read and write the same handle.
   let ao = estimate!;
-  let spare: ResourceHandle | undefined;
+  let spare: ResourceHandle | TextureViewHandle | undefined;
   for (let index = 0; index < denoisePasses; index++) {
     const source = ao;
     const last = index === denoisePasses - 1;
@@ -242,7 +245,7 @@ function declareGTAO(scope: EstimatorScope) {
           publish: [`ssao.denoise[${index}]`, ...(last ? published : [])],
         },
       ],
-    }) as [ResourceHandle];
+    }) as [ResourceHandle | TextureViewHandle];
     spare = source;
   }
 }

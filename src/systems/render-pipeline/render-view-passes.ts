@@ -11,6 +11,7 @@ import { isTextureDescriptor } from "../../frame-graph/state.js";
 import {
   isResourceHandle,
   isTextureViewHandle,
+  toResourceHandle,
 } from "../../frame-graph/types.js";
 import { resolvePassFormat } from "./render-textures.js";
 
@@ -32,6 +33,7 @@ import type {
   PassDeclaration,
   PassUniforms,
   ResourceHandle,
+  TextureDescriptor,
   TextureViewHandle,
 } from "../../frame-graph/index.js";
 
@@ -66,9 +68,19 @@ export interface PassDepthStencilAttachment {
   publish?: PassOutput["publish"];
 }
 
-/** An output of {@link ComputePassOptions}, bound as a storage texture. */
-export interface PassWrite extends PassOutput {
+/**
+ * A storage texture of {@link ComputePassOptions}.
+ *
+ * An allocated texture inheriting `"color"`'s display-referred `-srgb` format
+ * is allocated without the suffix, since `-srgb` formats can't be storage: the
+ * shader writes sRGB-encoded values (`encode(color, SRGB)`), and the `-srgb`
+ * view is what is returned and published, so readers decode as before.
+ */
+export interface PassStorageTexture extends PassOutput {
+  /** The WGSL variable name, as a `uniforms` key. */
   binding: string;
+  /** Must match the WGSL declaration. `"write-only"` by default. */
+  access?: GPUStorageTextureAccess;
 }
 
 export interface PassOptions {
@@ -93,7 +105,7 @@ export interface RenderPassOptions extends PassOptions {
 export interface ComputePassOptions extends PassOptions {
   /** WGSL generator, same contract as the renderer shaders. */
   compute: (defines: Set<string>) => string;
-  writes: PassWrite[];
+  storageTextures: PassStorageTexture[];
   dispatch: ComputeCommand["dispatch"];
 }
 
@@ -177,28 +189,28 @@ const toPublishedNames = (publish: PassOutput["publish"]): string[] => {
   return typeof publish === "string" ? [publish] : publish;
 };
 
-const toResourceHandle = (texture: ResourceHandle | TextureViewHandle) =>
-  isTextureViewHandle(texture) ? texture.handle : texture;
-
 const getOutputLabel = (name: string, viewId: number, index: number) => {
   const suffix = index ? `[${index}]` : "";
   return `${name}${suffix}.${viewId}`;
 };
 
-const getPassTexture = (
-  frameGraph: SystemOptions["frameGraph"],
+const isPassTextureDescriptor = (
+  texture: PassTexture,
+): texture is PassTextureDescriptor =>
+  !isResourceHandle(texture) && !isTextureViewHandle(texture);
+
+const getPassTextureDescriptor = (
   { renderView, textures }: PassScope,
   label: string,
-  { texture, publish }: PassOutput,
-): ResourceHandle | TextureViewHandle => {
-  if (isResourceHandle(texture) || isTextureViewHandle(texture)) return texture;
-
+  descriptor: PassTextureDescriptor,
+  publish: PassOutput["publish"],
+): TextureDescriptor & { format: GPUTextureFormat } => {
   const {
     size = [renderView.viewport[2], renderView.viewport[3]],
     format,
     mipLevelCount = 1,
-  } = texture;
-  return frameGraph.createTexture({
+  } = descriptor;
+  return {
     label,
     width: Math.max(1, Math.trunc(size[0]!)),
     height: Math.max(1, Math.trunc(size[1]!)),
@@ -208,36 +220,65 @@ const getPassTexture = (
         replacesColor: toPublishedNames(publish).includes("color"),
       }),
     mipLevelCount,
-  });
+  };
 };
 
-/** At the mip level written, not the texture's base size. */
+/** The texture a storage binding writes, and the form readers sample. */
+interface StorageTextureBinding {
+  bound: ResourceHandle | TextureViewHandle;
+  output: ResourceHandle | TextureViewHandle;
+}
+
+const SRGB_SUFFIX = "-srgb";
+
+const getStorageTextureBinding = (
+  frameGraph: SystemOptions["frameGraph"],
+  scope: PassScope,
+  label: string,
+  { texture, publish }: PassStorageTexture,
+): StorageTextureBinding => {
+  if (!isPassTextureDescriptor(texture)) {
+    return { bound: texture, output: texture };
+  }
+
+  const descriptor = getPassTextureDescriptor(scope, label, texture, publish);
+  const { format } = descriptor;
+  if (!format.endsWith(SRGB_SUFFIX)) {
+    const handle = frameGraph.createTexture(descriptor);
+    return { bound: handle, output: handle };
+  }
+
+  const handle = frameGraph.createTexture({
+    ...descriptor,
+    format: format.slice(0, -SRGB_SUFFIX.length) as GPUTextureFormat,
+    viewFormats: [format],
+  });
+  return {
+    bound: handle,
+    output: frameGraph.getTextureView(handle, { format }),
+  };
+};
+
+/** The size of the level written, from the first attachment or storage texture. */
 const getPassViewportSize = (
   frameGraph: SystemOptions["frameGraph"],
   renderView: CameraRenderView,
   texture: ResourceHandle | TextureViewHandle | undefined,
 ): number[] => {
-  const descriptor = texture && frameGraph.describe(toResourceHandle(texture));
-  if (!descriptor || !isTextureDescriptor(descriptor)) {
-    return [renderView.viewport[2], renderView.viewport[3]];
-  }
-  const level = isTextureViewHandle(texture)
-    ? (texture.descriptor.baseMipLevel ?? 0)
-    : 0;
-  return [
-    Math.max(1, descriptor.width >> level),
-    Math.max(1, descriptor.height >> level),
-  ];
+  const descriptor = texture && frameGraph.describe(texture);
+  return descriptor && isTextureDescriptor(descriptor)
+    ? [descriptor.width, descriptor.height]
+    : [renderView.viewport[2], renderView.viewport[3]];
 };
 
 const publishOutputs = (
   textures: RenderTextures,
   outputs: Pick<PassOutput, "publish">[],
-  handles: ResourceHandle[],
+  written: (ResourceHandle | TextureViewHandle)[],
 ) => {
   for (const [index, { publish }] of outputs.entries()) {
     for (const name of toPublishedNames(publish)) {
-      textures.set(name, handles[index]!);
+      textures.set(name, written[index]!);
     }
   }
 };
@@ -373,19 +414,22 @@ export default ({
       depthWriteEnabled,
       depthCompare,
     }: RenderPassOptions,
-  ): ResourceHandle[] {
+  ): (ResourceHandle | TextureViewHandle)[] {
     const { renderView, textures } = scope;
     const viewId = renderView.cameraEntity.id;
 
-    const attachments = colorAttachments.map((attachment, index) =>
-      getPassTexture(
-        frameGraph,
-        scope,
-        getOutputLabel(name, viewId, index),
-        attachment,
-      ),
+    const attachments = colorAttachments.map(({ texture, publish }, index) =>
+      isPassTextureDescriptor(texture)
+        ? frameGraph.createTexture(
+            getPassTextureDescriptor(
+              scope,
+              getOutputLabel(name, viewId, index),
+              texture,
+              publish,
+            ),
+          )
+        : texture,
     );
-    const handles = attachments.map(toResourceHandle);
 
     const blend = colorAttachments.some((attachment) => attachment.blend)
       ? colorAttachments.map((attachment) => attachment.blend)
@@ -433,17 +477,17 @@ export default ({
     }
 
     // Dropped by an override: nothing wrote them.
-    if (!frameGraph.addPass(declaration)) return handles;
+    if (!frameGraph.addPass(declaration)) return attachments;
 
-    publishOutputs(textures, colorAttachments, handles);
+    publishOutputs(textures, colorAttachments, attachments);
     if (depthStencilAttachment) {
       publishOutputs(
         textures,
         [depthStencilAttachment],
-        [toResourceHandle(depthStencilAttachment.texture)],
+        [depthStencilAttachment.texture],
       );
     }
-    return handles;
+    return attachments;
   },
 
   /** {@link RenderViewContext.addComputePass}. */
@@ -455,22 +499,32 @@ export default ({
       defines,
       constants,
       uniforms,
-      writes,
+      storageTextures,
       dispatch,
     }: ComputePassOptions,
-  ): ResourceHandle[] {
+  ): (ResourceHandle | TextureViewHandle)[] {
     const { renderView, textures } = scope;
     const viewId = renderView.cameraEntity.id;
 
-    const outputs = writes.map((write, index) =>
-      getPassTexture(
+    const bindings = storageTextures.map((storageTexture, index) =>
+      getStorageTextureBinding(
         frameGraph,
         scope,
         getOutputLabel(name, viewId, index),
-        write,
+        storageTexture,
       ),
     );
-    const handles = outputs.map(toResourceHandle);
+    const handles = bindings.map(({ bound }) => toResourceHandle(bound));
+    const isRead = (index: number) =>
+      storageTextures[index]!.access === "read-only";
+
+    // Several bindings may write levels of one texture: one write each.
+    const writes = new Set(handles.filter((_, index) => !isRead(index)));
+    // A level of a texture the pass also writes is ordered by that write, and
+    // already flagged as storage by it.
+    const reads = new Set(
+      handles.filter((handle, index) => isRead(index) && !writes.has(handle)),
+    );
 
     const pipeline = this.getPassPipeline(name, {
       compute,
@@ -481,16 +535,26 @@ export default ({
     const declared = frameGraph.addPass({
       name: `${name}.${viewId}`,
       type: "compute",
-      // Several bindings may write views of one texture: one write each.
-      writes: [...new Set(handles)],
+      reads: [...reads].map((handle) => ({
+        handle,
+        usage: GPUTextureUsage.STORAGE_BINDING,
+      })),
+      writes: [...writes],
       uniforms: {
         uPass: {
-          viewportSize: getPassViewportSize(frameGraph, renderView, outputs[0]),
+          viewportSize: getPassViewportSize(
+            frameGraph,
+            renderView,
+            bindings[0]?.bound,
+          ),
           time: this.time,
         },
         ...uniforms,
         ...Object.fromEntries(
-          writes.map(({ binding }, index) => [binding, outputs[index]!]),
+          storageTextures.map(({ binding }, index) => [
+            binding,
+            bindings[index]!.bound,
+          ]),
         ),
       },
       renderView,
@@ -500,8 +564,9 @@ export default ({
         dispatch,
       },
     });
-    if (declared) publishOutputs(textures, writes, handles);
 
-    return handles;
+    const outputs = bindings.map(({ output }) => output);
+    if (declared) publishOutputs(textures, storageTextures, outputs);
+    return outputs;
   },
 });

@@ -1086,6 +1086,64 @@ const bloomComponent = (extra) => ({
   }
 }
 
+// ─── A compute pass replacing display-referred color ────────────────────────
+// `-srgb` formats can't be storage textures. The pass writes the plain format
+// and publishes the `-srgb` view, so readers still decode and later passes
+// still inherit the display-referred format.
+{
+  console.log("\nCompute output replacing display-referred color");
+  const graph = new FrameGraph(undefined);
+  graph.pool = createStubPool();
+  const system = {
+    ...renderViewPassMethods({ ctx, frameGraph: graph }),
+    time: 0,
+  };
+  const renderView = { cameraEntity: { id: "cam" }, viewport: [0, 0, 64, 32] };
+
+  let textures;
+  let returned;
+  graph.setup(() => {
+    textures = new RenderTextures(graph, renderView);
+    textures.set(
+      "color",
+      graph.createTexture({
+        label: "color",
+        width: 64,
+        height: 32,
+        format: "rgba8unorm-srgb",
+      }),
+    );
+    [returned] = system.addComputePass(
+      { renderView, textures },
+      {
+        name: "sharpen",
+        compute: () => "",
+        uniforms: { uTexture: textures.get("color") },
+        storageTextures: [{ binding: "uOutput", texture: {}, publish: "color" }],
+        dispatch: [8, 4],
+      },
+    );
+    graph.exportTexture(returned.handle);
+  });
+
+  const allocated = graph.describe(returned.handle);
+  check(
+    "allocates the plain format, viewable as -srgb",
+    [allocated.format, allocated.viewFormats],
+    ["rgba8unorm", ["rgba8unorm-srgb"]],
+  );
+  check(
+    "binds the plain texture as storage",
+    graph.state.passes.at(-1).uniforms.uOutput === returned.handle,
+    true,
+  );
+  check(
+    "returns and publishes the -srgb view",
+    [textures.get("color") === returned, graph.describe(returned).format],
+    [true, "rgba8unorm-srgb"],
+  );
+}
+
 // ─── The shared uniform block ────────────────────────────────────────────────
 // A member the driver never writes reads as zero rather than throwing, and a
 // zero viewport size makes every texel size infinite.

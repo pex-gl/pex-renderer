@@ -302,7 +302,7 @@ export function createSSR({ ctx, renderEngine, cameraEntity, settings }) {
             baseMipLevel: level - 1,
           }),
         },
-        writes: [
+        storageTextures: [
           {
             binding: "uLevel",
             texture: frameGraph.getTextureView(hiZ, { baseMipLevel: level }),

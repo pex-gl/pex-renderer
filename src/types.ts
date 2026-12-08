@@ -4,6 +4,7 @@ import type {
   UniformValue,
   GpuContext,
   GpuTexture,
+  GpuTextureView,
   GpuBuffer,
   ExternalImageSource,
   RenderCommand,
@@ -28,7 +29,11 @@ import type {
   TrackballControlsOptions,
 } from "cameras";
 import type { Vec2, Vec3, Quat, Mat3, Mat4, TypedArray } from "pex-math";
-import type { FrameGraph, ResourceHandle } from "./frame-graph/index.js";
+import type {
+  FrameGraph,
+  ResourceHandle,
+  TextureViewHandle,
+} from "./frame-graph/index.js";
 import type createFullscreenGeometry from "./fullscreen-geometry.js";
 import type { LightKind } from "./systems/render-pipeline/shadow-mapping.js";
 import type { PostProcessingEffect } from "./systems/render-pipeline/post-processing.js";
@@ -1953,7 +1958,7 @@ export interface RendererPassOptions {
    * Resolved frame images, keyed by the register names the renderer asked for
    * through `inputs`. Missing entries mean nothing published that name.
    */
-  textures?: Record<string, GpuTexture> | undefined;
+  textures?: Record<string, GpuTexture | GpuTextureView> | undefined;
   /** Image-based lighting for this view, picked by the pipeline. */
   reflectionProbe?: ReflectionProbeCache | undefined;
   /** Depth-only pass into this light's shadow map. */
@@ -2012,7 +2017,7 @@ export interface DrawMeshesOptions {
   transparent?: boolean | undefined;
   transmitted?: boolean | undefined;
   cullMode?: GPUCullMode | undefined;
-  textures?: Record<string, GpuTexture> | undefined;
+  textures?: Record<string, GpuTexture | GpuTextureView> | undefined;
   prePass?: boolean | undefined;
   reflectionProbe?: ReflectionProbeCache | undefined;
 }
@@ -2127,12 +2132,15 @@ export interface RenderViewPassMethods {
     variant: PassPipelineVariant,
   ): RenderPipeline | ComputePipeline;
   /** {@link RenderViewContext.addRenderPass}, for the view in `scope`. */
-  addRenderPass(scope: PassScope, options: RenderPassOptions): ResourceHandle[];
+  addRenderPass(
+    scope: PassScope,
+    options: RenderPassOptions,
+  ): (ResourceHandle | TextureViewHandle)[];
   /** {@link RenderViewContext.addComputePass}, for the view in `scope`. */
   addComputePass(
     scope: PassScope,
     options: ComputePassOptions,
-  ): ResourceHandle[];
+  ): (ResourceHandle | TextureViewHandle)[];
 }
 export interface PostProcessingMethods {
   /** `null` marks an effect whose module failed to load, so it is not retried. */
@@ -2208,12 +2216,20 @@ export interface RenderViewContext extends FrameContext {
    */
   textures: RenderTextures;
   /**
-   * Declare one fullscreen triangle pass. Returns what each attachment wrote;
-   * only `publish` puts it in the register.
+   * Declare one fullscreen triangle pass. Returns each color attachment as
+   * written, allocated ones as their handle; only `publish` puts it in the
+   * register.
    */
-  addRenderPass: (options: RenderPassOptions) => ResourceHandle[];
-  /** Declare one dispatch. Returns what each write wrote. */
-  addComputePass: (options: ComputePassOptions) => ResourceHandle[];
+  addRenderPass: (
+    options: RenderPassOptions,
+  ) => (ResourceHandle | TextureViewHandle)[];
+  /**
+   * Declare one dispatch. Returns each storage texture as written, in the form
+   * readers sample: an allocated `-srgb` one as its `-srgb` view.
+   */
+  addComputePass: (
+    options: ComputePassOptions,
+  ) => (ResourceHandle | TextureViewHandle)[];
 }
 /** Each render pipeline stage, with the context its callbacks receive. */
 export type RenderPipelineStages = {

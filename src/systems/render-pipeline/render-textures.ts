@@ -1,7 +1,12 @@
 import { isTextureDescriptor } from "../../frame-graph/state.js";
+import { isTextureViewHandle } from "../../frame-graph/types.js";
 import { NAMESPACE } from "../../utils.js";
 
-import type { FrameGraph, ResourceHandle } from "../../frame-graph/index.js";
+import type {
+  FrameGraph,
+  ResourceHandle,
+  TextureViewHandle,
+} from "../../frame-graph/index.js";
 import type {
   InspectableRegister,
   RegisterPublication,
@@ -88,7 +93,7 @@ export class RenderTextures implements InspectableRegister {
    * Every handle published under a name, oldest first. History is what keeps a
    * mismatch local — see `get`.
    */
-  versions = new Map<string, ResourceHandle[]>();
+  versions = new Map<string, (ResourceHandle | TextureViewHandle)[]>();
   /**
    * Every publication in order, with how far into the frame it happened.
    * `versions` answers what a name holds; this answers when it changed, which
@@ -101,12 +106,16 @@ export class RenderTextures implements InspectableRegister {
     this.renderView = renderView;
   }
 
-  /** Publish `handle` as the current value of `name`. */
-  set(name: string, handle: ResourceHandle): void {
+  /**
+   * Publish `handle` as the current value of `name`. A view is published as
+   * itself: readers get that format, level or layer, eg. the `-srgb` view of
+   * an image a compute pass wrote encoded.
+   */
+  set(name: string, handle: ResourceHandle | TextureViewHandle): void {
     this.versions.getOrInsertComputed(name, () => []).push(handle);
     this.publications.push({
       name,
-      resource: handle.name,
+      resource: (isTextureViewHandle(handle) ? handle.handle : handle).name,
       declaredAfter: this.frameGraph.state.passes.length,
     });
   }
@@ -130,7 +139,7 @@ export class RenderTextures implements InspectableRegister {
   get(
     name: string,
     requirements: TextureRequirements = {},
-  ): ResourceHandle | undefined {
+  ): ResourceHandle | TextureViewHandle | undefined {
     const versions = this.versions.get(name);
     if (!versions) return undefined;
 
@@ -152,7 +161,7 @@ export class RenderTextures implements InspectableRegister {
   require(
     name: string,
     requirements: TextureRequirements = {},
-  ): ResourceHandle | undefined {
+  ): ResourceHandle | TextureViewHandle | undefined {
     const handle = this.get(name, requirements);
     if (handle) return handle;
 
@@ -165,7 +174,10 @@ export class RenderTextures implements InspectableRegister {
     return undefined;
   }
 
-  meets(handle: ResourceHandle, requirements: TextureRequirements): boolean {
+  meets(
+    handle: ResourceHandle | TextureViewHandle,
+    requirements: TextureRequirements,
+  ): boolean {
     const descriptor = this.frameGraph.describe(handle);
     if (!descriptor || !isTextureDescriptor(descriptor)) return false;
     if (requirements.format && descriptor.format !== requirements.format) {
@@ -186,14 +198,15 @@ export class RenderTextures implements InspectableRegister {
   }
 
   /** A handle as it reads in a diagnostic: name, format, size, sample count. */
-  explain(handle: ResourceHandle): string {
+  explain(handle: ResourceHandle | TextureViewHandle): string {
+    const { name } = isTextureViewHandle(handle) ? handle.handle : handle;
     const descriptor = this.frameGraph.describe(handle);
     if (!descriptor || !isTextureDescriptor(descriptor)) {
-      return `"${handle.name}" (not a texture)`;
+      return `"${name}" (not a texture)`;
     }
     const samples =
       (descriptor.sampleCount ?? 1) > 1 ? ` ×${descriptor.sampleCount}` : "";
-    return `"${handle.name}" (${descriptor.format} ${descriptor.width}×${descriptor.height}${samples})`;
+    return `"${name}" (${descriptor.format} ${descriptor.width}×${descriptor.height}${samples})`;
   }
 
   report(message: string): void {

@@ -9,7 +9,10 @@ import {
   lensFlareStreakShader,
 } from "../../../shaders/post-processing/lens-flare.js";
 
-import type { ResourceHandle } from "../../../frame-graph/index.js";
+import type {
+  ResourceHandle,
+  TextureViewHandle,
+} from "../../../frame-graph/index.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
 /**
@@ -307,9 +310,9 @@ const lensFlare: PostProcessingEffect = {
 
     // What the spikes grow out of: sharp, because a spike is the diffraction of
     // a peak and blurring the peak first spreads it into a band.
-    let bright: ResourceHandle;
+    let bright: ResourceHandle | TextureViewHandle;
     // What the ghosts and the halo resample. Blurred, because they magnify it.
-    let smooth: ResourceHandle;
+    let smooth: ResourceHandle | TextureViewHandle;
 
     if (fromBloom) {
       // Already through this filter pair on its way up bloom's pyramid.
@@ -330,7 +333,7 @@ const lensFlare: PostProcessingEffect = {
             publish: "lensFlare.bright",
           },
         ],
-      }) as [ResourceHandle];
+      }) as [ResourceHandle | TextureViewHandle];
       smooth = bright;
 
       // Halvings the bright pass has before a level stops having neighbours to
@@ -373,7 +376,7 @@ const lensFlare: PostProcessingEffect = {
               publish: `lensFlare.blurDown[${level}]`,
             },
           ],
-        }) as [ResourceHandle];
+        }) as [ResourceHandle | TextureViewHandle];
       }
 
       for (let level = levels - 1; level >= 0; level--) {
@@ -387,7 +390,7 @@ const lensFlare: PostProcessingEffect = {
               publish: `lensFlare.blurUp[${level}]`,
             },
           ],
-        }) as [ResourceHandle];
+        }) as [ResourceHandle | TextureViewHandle];
       }
     }
 

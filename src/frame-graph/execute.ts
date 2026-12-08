@@ -28,6 +28,7 @@ import type {
   PassUniforms,
   PhysicalResource,
   ResourceHandle,
+  TextureViewHandle,
 } from "./types.js";
 
 const RESOLVE_HINT =
@@ -204,8 +205,13 @@ export default function execute(
     );
     return physical(plan, handle);
   };
-  const resolveTexture = (handle: ResourceHandle) =>
-    resolve(handle) as GpuTexture;
+  const resolveTexture = ((texture: ResourceHandle | TextureViewHandle) =>
+    isTextureViewHandle(texture)
+      ? getTextureView(
+          resolve(texture.handle) as GpuTexture,
+          texture.descriptor,
+        )
+      : resolve(texture)) as PassContext["resolveTexture"];
   const resolveBuffer = (handle: ResourceHandle) =>
     resolve(handle) as GpuBuffer;
   // Render commands join the pass already open; compute commands open their

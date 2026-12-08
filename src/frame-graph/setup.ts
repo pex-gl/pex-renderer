@@ -19,6 +19,7 @@ import type {
   WriteSite,
 } from "./state.js";
 import type {
+  AccessDeclaration,
   PassDeclaration,
   PassUniforms,
   PhysicalResource,
@@ -213,9 +214,22 @@ export const createPassEntry = (
   return pass;
 };
 
-const getWriteHandle = (
-  write: NonNullable<PassDeclaration["writes"]>[number],
-): ResourceHandle => (isResourceHandle(write) ? write : write.handle);
+type Access = ResourceHandle | AccessDeclaration;
+
+const getAccessHandle = (access: Access): ResourceHandle =>
+  isResourceHandle(access) ? access : access.handle;
+
+/** A bare handle's usage: `textureUsage` for a texture, `STORAGE` for a buffer. */
+const getAccessUsage = (
+  state: GraphState,
+  access: Access,
+  textureUsage: GPUFlagsConstant,
+): GPUFlagsConstant => {
+  if (!isResourceHandle(access)) return access.usage;
+  return state.resources[access.index]?.kind === "buffer"
+    ? GPUBufferUsage.STORAGE
+    : textureUsage;
+};
 
 const getPassWrites = (
   pass: PassEntry,
@@ -232,7 +246,7 @@ const getPassWrites = (
     attachments.add(pass.depthStencilAttachment.handle.index);
   }
   const storage = new Set(
-    (writes ?? []).map((write) => getWriteHandle(write).index),
+    (writes ?? []).map((write) => getAccessHandle(write).index),
   );
   return { attachments, storage };
 };
@@ -242,10 +256,17 @@ export const recordPassReads = (
   pass: PassEntry,
   declaration: PassDeclaration,
 ): void => {
-  const uniformReads: UniformReads = {
-    reads: [...(declaration.reads ?? [])],
-    writtenViews: [],
-  };
+  // Explicit reads first: `readResource` keeps a resource's first usage, so a
+  // storage read is not also flagged as sampled by its uniform binding.
+  for (const read of declaration.reads ?? []) {
+    readResource(
+      state,
+      pass,
+      getAccessHandle(read),
+      getAccessUsage(state, read, GPUTextureUsage.TEXTURE_BINDING),
+    );
+  }
+  const uniformReads: UniformReads = { reads: [], writtenViews: [] };
   collectUniformReads(
     declaration.uniforms,
     getPassWrites(pass, declaration.writes),
@@ -256,9 +277,7 @@ export const recordPassReads = (
       state,
       pass,
       handle,
-      state.resources[handle.index]?.kind === "buffer"
-        ? GPUBufferUsage.STORAGE
-        : GPUTextureUsage.TEXTURE_BINDING,
+      getAccessUsage(state, handle, GPUTextureUsage.TEXTURE_BINDING),
     );
   }
   // Bound in a pass that writes another of its sub-resources. Sampled or a
@@ -266,16 +285,6 @@ export const recordPassReads = (
   for (const handle of uniformReads.writtenViews) {
     state.resources[handle.index]!.usage |= GPUTextureUsage.TEXTURE_BINDING;
   }
-};
-
-const getStorageWriteUsage = (
-  state: GraphState,
-  write: NonNullable<PassDeclaration["writes"]>[number],
-): GPUFlagsConstant => {
-  if (!isResourceHandle(write)) return write.usage;
-  return state.resources[write.index]?.kind === "buffer"
-    ? GPUBufferUsage.STORAGE
-    : GPUTextureUsage.STORAGE_BINDING;
 };
 
 export const recordPassWrites = (
@@ -315,8 +324,8 @@ export const recordPassWrites = (
     writeResource(
       state,
       pass,
-      getWriteHandle(write),
-      getStorageWriteUsage(state, write),
+      getAccessHandle(write),
+      getAccessUsage(state, write, GPUTextureUsage.STORAGE_BINDING),
     );
   }
 };

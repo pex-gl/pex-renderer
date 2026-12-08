@@ -15,6 +15,7 @@ import { blitShader } from "../../shaders/blit.js";
 import { grabPassShader } from "../../shaders/grab-pass.js";
 import { depthResolveShader } from "../../shaders/depth-resolve.js";
 import { RenderTextures } from "./render-textures.js";
+import { toResourceHandle } from "../../frame-graph/types.js";
 import { getDefaultViewport, getSkyboxEnvMap, mapValues } from "../../utils.js";
 
 import type {
@@ -33,6 +34,7 @@ import type {
   ColorAttachmentDeclaration,
   DepthStencilAttachmentDeclaration,
   ResourceHandle,
+  TextureViewHandle,
 } from "../../frame-graph/index.js";
 
 const BLIT_WGSL = blitShader();
@@ -490,7 +492,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
         depthClearValue?: number;
       } = {},
     ) => {
-      const inputs: Record<string, ResourceHandle> = {};
+      const inputs: Record<string, ResourceHandle | TextureViewHandle> = {};
       for (const renderer of renderers) {
         for (const input of renderer.inputs?.(passOptions) ?? []) {
           const handle = textures.get(input);
@@ -510,7 +512,11 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
             ...(depthClearValue !== undefined && { depthClearValue }),
           },
         }),
-        reads: [...shadowMaps, ...environmentReads, ...Object.values(inputs)],
+        reads: [
+          ...shadowMaps,
+          ...environmentReads,
+          ...Object.values(inputs).map(toResourceHandle),
+        ],
         renderView: renderPassView,
         execute: ({ resolveTexture }) => {
           this.drawMeshes({
@@ -636,7 +642,7 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
           ],
         });
 
-        declareGaussianPyramid(context, grab!, name);
+        declareGaussianPyramid(context, toResourceHandle(grab!), name);
       };
 
       transmission.layers.forEach(({ transmitted, transparents }, index) => {
@@ -755,15 +761,19 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     }
 
     // Latest version of each name, as readers in the frame saw it. Keeps the
-    // depth resolve from being culled under MSAA.
-    const outputTextures: Record<string, ResourceHandle> = {
-      ...mapValues(
-        attachmentTextures,
-        (handle, name) => textures.get(name) ?? handle,
-      ),
-      color,
-      ...(depthTexture && { depth: textures.get("depth") ?? depthTexture }),
-    };
+    // depth resolve from being culled under MSAA. A published view hands back
+    // its texture: see `PassStorageTexture` for the `-srgb` case.
+    const outputTextures: Record<string, ResourceHandle> = mapValues(
+      {
+        ...mapValues(
+          attachmentTextures,
+          (handle, name) => textures.get(name) ?? handle,
+        ),
+        color,
+        ...(depthTexture && { depth: textures.get("depth") ?? depthTexture }),
+      },
+      toResourceHandle,
+    );
     for (const handle of Object.values(outputTextures)) {
       frameGraph.exportTexture(handle);
     }
