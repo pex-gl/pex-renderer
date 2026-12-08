@@ -254,22 +254,18 @@ const smaa: PostProcessingEffect = {
     const width = renderView.viewport[2];
     const height = renderView.viewport[3];
     const parity = frameIndex % 2;
+    const descriptor = {
+      width,
+      height,
+      format: resolvePassFormat(textures, { replacesColor: true }),
+    };
     const histories = createHistoryPair(
       frameGraph,
       "smaa.history",
       cameraEntity.id,
-      {
-        width,
-        height,
-        format: resolvePassFormat(textures, { replacesColor: true }),
-      },
+      descriptor,
     );
-    const historyValid = isHistoryValid(
-      cameraEntity,
-      frameIndex,
-      width,
-      height,
-    );
+    const historyValid = isHistoryValid(cameraEntity, frameIndex, descriptor);
 
     // This frame's blend, kept for the next frame to resolve against.
     const [current] = addRenderPass({

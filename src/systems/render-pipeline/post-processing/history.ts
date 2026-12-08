@@ -5,13 +5,17 @@ import type {
   TextureDescriptor,
 } from "../../../frame-graph/index.js";
 
+/** What a history pair is allocated as: a change reallocates it. */
+export type HistoryDescriptor = Omit<TextureDescriptor, "label" | "persistent">;
+
 /**
  * What the last frame left behind for a camera, so this one can tell whether
  * the history textures hold anything worth blending.
  */
 interface HistoryState {
-  width: number;
-  height: number;
+  width: HistoryDescriptor["width"];
+  height: HistoryDescriptor["height"];
+  format: HistoryDescriptor["format"];
   frameIndex: number;
 }
 
@@ -24,7 +28,7 @@ interface HistoryState {
  *
  * The returned function records this frame and reports whether the previous
  * one's history is usable: not when the textures were just allocated (first
- * frame for this camera), reallocated (a resize changed their shape), left
+ * frame for this camera), reallocated (a resize or a format change), left
  * behind by a frame that is not the one immediately before this, or describing
  * a view this one does not continue from (a cut, via
  * `cameraSystem.resetTemporal`).
@@ -35,17 +39,17 @@ export function createHistoryTracker() {
   return (
     cameraEntity: Entity,
     frameIndex: number,
-    width: number,
-    height: number,
+    { width, height, format }: HistoryDescriptor,
   ): boolean => {
     const state = states.get(cameraEntity);
-    states.set(cameraEntity, { width, height, frameIndex });
+    states.set(cameraEntity, { width, height, format, frameIndex });
 
     return (
       !cameraEntity.camera!._temporalReset &&
       !!state &&
       state.width === width &&
       state.height === height &&
+      state.format === format &&
       state.frameIndex === frameIndex - 1
     );
   };
@@ -63,7 +67,7 @@ export const createHistoryPair = (
   frameGraph: FrameGraph,
   label: string,
   viewId: Entity["id"],
-  descriptor: Omit<TextureDescriptor, "label" | "persistent">,
+  descriptor: HistoryDescriptor,
 ): [ResourceHandle, ResourceHandle] => [
   frameGraph.createTexture({
     label: `${label}0.${viewId}`,

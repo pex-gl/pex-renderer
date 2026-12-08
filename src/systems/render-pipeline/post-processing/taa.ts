@@ -70,12 +70,7 @@ const taa: PostProcessingEffect = {
       viewId,
       descriptor,
     );
-    const historyValid = isHistoryValid(
-      cameraEntity,
-      frameIndex,
-      width,
-      height,
-    );
+    const historyValid = isHistoryValid(cameraEntity, frameIndex, descriptor);
 
     // Published whenever the scene pass ran with it; without it the resolve
     // falls back to camera reprojection from depth, which is exact for a static
