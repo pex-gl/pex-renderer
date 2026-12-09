@@ -86,6 +86,8 @@ ordered pass list:
   after its last in-graph use would let a later pass draw over what the caller
   is about to read. Anything handed back must be exported: the returned
   output textures, and the shadow maps the light system reads off the components.
+  `exportBuffer(handle)` is the same minus `TEXTURE_BINDING`; an imported
+  resource is exported already.
 - `createTexture({ persistent: true })` goes further: the resource keeps one
   dedicated texture **across** frames, never pooled. Export makes contents
   correct for the rest of the frame; persistent makes the *identity* stable,
@@ -226,7 +228,8 @@ replaces display-referred `"color"`: `-srgb` formats can't be storage, so
 the plain texture, and publishes the `-srgb` view. The shader writes
 sRGB-encoded values; readers decode as before, and later outputs inherit `-srgb`.
 `storageTextures` entries carry WebGPU's `access`: `"read-only"` becomes a
-storage read, the other two a write.
+storage read, the other two a write. `storageBuffers` entries carry WebGPU's buffer
+binding `type`: `"read-only-storage"` is a read, `"storage"` a write.
 
 Renderer systems read the register too: a renderer exposes
 `inputs(passOptions) => string[]`, the pipeline resolves those names as it

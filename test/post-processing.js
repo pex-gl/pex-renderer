@@ -1165,6 +1165,78 @@ const bloomComponent = (extra) => ({
   );
 }
 
+// ─── Compute storage buffers ─────────────────────────────────────────────────
+// A "storage" buffer is a write, a "read-only-storage" one a read, both flagged
+// STORAGE and bound under their binding name. A written buffer nothing reads
+// culls its pass unless exported.
+{
+  console.log("\nCompute storage buffers");
+  const declare = (exportWritten) => {
+    const graph = new FrameGraph(undefined);
+    graph.pool = createStubPool();
+    const system = {
+      ...renderViewPassMethods({ ctx, frameGraph: graph }),
+      time: 0,
+    };
+    const renderView = {
+      cameraEntity: { id: "cam" },
+      viewport: [0, 0, 64, 32],
+    };
+
+    let written;
+    let read;
+    graph.setup(() => {
+      const textures = new RenderTextures(graph, renderView);
+      written = graph.createBuffer({ label: "particles", size: 16 });
+      read = graph.createBuffer({ label: "emitters", size: 16 });
+      system.addComputePass(
+        { renderView, textures },
+        {
+          name: "simulate",
+          compute: () => "",
+          storageTextures: [],
+          storageBuffers: [
+            { binding: "uParticles", buffer: written },
+            { binding: "uEmitters", buffer: read, type: "read-only-storage" },
+          ],
+          dispatch: [1],
+        },
+      );
+      if (exportWritten) graph.exportBuffer(written);
+    });
+    return { graph, written, read };
+  };
+
+  const { graph, written, read } = declare(true);
+  const pass = graph.state.passes.at(-1);
+  check(
+    "writes a storage buffer, reads a read-only one",
+    [
+      pass.writes.map(({ resource }) => resource),
+      pass.reads.includes(read.index),
+    ],
+    [[written.index], true],
+  );
+  check(
+    "binds both by name",
+    [pass.uniforms.uParticles === written, pass.uniforms.uEmitters === read],
+    [true, true],
+  );
+  check(
+    "flags both STORAGE only",
+    [written, read].map(({ index }) => graph.state.resources[index].usage),
+    [GPUBufferUsage.STORAGE, GPUBufferUsage.STORAGE],
+  );
+  check("an exported buffer keeps its pass", graph.compile().culledPasses, []);
+  check(
+    "an unread buffer culls its pass",
+    declare(false)
+      .graph.compile()
+      .culledPasses.map(({ name }) => name),
+    ["simulate.cam"],
+  );
+}
+
 // ─── The shared uniform block ────────────────────────────────────────────────
 // A member the driver never writes reads as zero rather than throwing, and a
 // zero viewport size makes every texel size infinite.

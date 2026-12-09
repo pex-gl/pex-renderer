@@ -70,6 +70,14 @@ const getViewDescriptor = (
   return resolved;
 };
 
+const markExported = (state: GraphState, handle: ResourceHandle): void => {
+  const resource = state.resources[handle.index];
+  if (!resource) return;
+  resource.exported = true;
+  // Stands in for the reader the graph cannot see, so culling spares it.
+  resource.refCount++;
+};
+
 /**
  * Retained-mode frame graph: passes and virtual resources are declared every
  * frame, compiled into an execution plan, then executed.
@@ -245,13 +253,14 @@ export class FrameGraph<
    */
   exportTexture(handle: ResourceHandle): ResourceHandle {
     requirePhase(this.state, "declaring", "exportTexture", DECLARE_HINT);
+    markExported(this.state, handle);
+    return handle;
+  }
 
-    const resource = this.state.resources[handle.index];
-    if (resource) {
-      resource.exported = true;
-      // Stands in for the reader the graph cannot see, so culling spares it.
-      resource.refCount++;
-    }
+  /** As {@link FrameGraph.exportTexture}, for a buffer read outside the graph. */
+  exportBuffer(handle: ResourceHandle): ResourceHandle {
+    requirePhase(this.state, "declaring", "exportBuffer", DECLARE_HINT);
+    markExported(this.state, handle);
     return handle;
   }
 

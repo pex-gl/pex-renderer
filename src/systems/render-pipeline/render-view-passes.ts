@@ -30,6 +30,7 @@ import type {
 } from "../../types.js";
 import type { RenderTextures } from "./render-textures.js";
 import type {
+  AccessDeclaration,
   PassDeclaration,
   PassUniforms,
   ResourceHandle,
@@ -83,6 +84,15 @@ export interface PassStorageTexture extends PassOutput {
   access?: GPUStorageTextureAccess;
 }
 
+/** A storage buffer of {@link ComputePassOptions}. */
+export interface PassStorageBuffer {
+  /** The WGSL variable name, as a `uniforms` key. */
+  binding: string;
+  buffer: ResourceHandle;
+  /** Must match the WGSL declaration. `"storage"` by default. */
+  type?: Exclude<GPUBufferBindingType, "uniform">;
+}
+
 export interface PassOptions {
   /** The full pass name, such as `"dof.main"`. The view id is appended. */
   name: string;
@@ -106,6 +116,7 @@ export interface ComputePassOptions extends PassOptions {
   /** WGSL generator, same contract as the renderer shaders. */
   compute: (defines: Set<string>) => string;
   storageTextures: PassStorageTexture[];
+  storageBuffers?: PassStorageBuffer[];
   dispatch: ComputeCommand["dispatch"];
 }
 
@@ -500,6 +511,7 @@ export default ({
       constants,
       uniforms,
       storageTextures,
+      storageBuffers = [],
       dispatch,
     }: ComputePassOptions,
   ): (ResourceHandle | TextureViewHandle)[] {
@@ -522,9 +534,24 @@ export default ({
     const writes = new Set(handles.filter((_, index) => !isRead(index)));
     // A level of a texture the pass also writes is ordered by that write, and
     // already flagged as storage by it.
-    const reads = new Set(
-      handles.filter((handle, index) => isRead(index) && !writes.has(handle)),
-    );
+    const reads: AccessDeclaration[] = [
+      ...new Set(
+        handles.filter((handle, index) => isRead(index) && !writes.has(handle)),
+      ),
+    ].map((handle) => ({ handle, usage: GPUTextureUsage.STORAGE_BINDING }));
+
+    const storageUniforms: PassUniforms = {};
+    storageTextures.forEach(({ binding }, index) => {
+      storageUniforms[binding] = bindings[index]!.bound;
+    });
+    for (const { binding, buffer, type = "storage" } of storageBuffers) {
+      storageUniforms[binding] = buffer;
+      if (type === "storage") {
+        writes.add(buffer);
+      } else {
+        reads.push({ handle: buffer, usage: GPUBufferUsage.STORAGE });
+      }
+    }
 
     const pipeline = this.getPassPipeline(name, {
       compute,
@@ -535,10 +562,7 @@ export default ({
     const declared = frameGraph.addPass({
       name: `${name}.${viewId}`,
       type: "compute",
-      reads: [...reads].map((handle) => ({
-        handle,
-        usage: GPUTextureUsage.STORAGE_BINDING,
-      })),
+      reads,
       writes: [...writes],
       uniforms: {
         uPass: {
@@ -550,12 +574,7 @@ export default ({
           time: this.time,
         },
         ...uniforms,
-        ...Object.fromEntries(
-          storageTextures.map(({ binding }, index) => [
-            binding,
-            bindings[index]!.bound,
-          ]),
-        ),
+        ...storageUniforms,
       },
       renderView,
       command: {
