@@ -327,10 +327,10 @@ export const standardShader = (
   defines: Set<string> = new Set(),
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
   const { maxJoints = 256 } = options;
   const outputs = options.outputs ?? {};
-  const texCoords = options.texCoords || {};
+  const texCoords = options.texCoords ?? {};
 
   const tc = getTexCoordGetter(texCoords);
 

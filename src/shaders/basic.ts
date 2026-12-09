@@ -48,7 +48,7 @@ export const basicShader = (
   defines: Set<string> = new Set(),
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
   const outputs = options.outputs ?? {};
 
   const vertexFlags = getDefineFlags(VERTEX_DEFINE, defines);

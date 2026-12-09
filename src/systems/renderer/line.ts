@@ -270,7 +270,7 @@ export default ({ ctx }: SystemOptions): LineRendererSystem => ({
             baseColor: material.baseColor,
             lineWidth: material.lineWidth!,
           },
-          ...this.getHookUniforms(entity, options.frameIndex ?? NaN),
+          ...this.getHookUniforms(entity, options.frameIndex),
         },
       });
     }

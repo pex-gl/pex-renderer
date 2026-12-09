@@ -130,7 +130,7 @@ export default ({ ctx }: SystemOptions): BasicRendererSystem => ({
             { previousModelMatrix: !!options.outputs?.velocity },
           ),
           uMaterial: { baseColor: entity.material!.baseColor },
-          ...this.getHookUniforms(entity, options.frameIndex ?? NaN),
+          ...this.getHookUniforms(entity, options.frameIndex),
         },
       });
     }

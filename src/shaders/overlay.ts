@@ -8,7 +8,7 @@ export const overlayShader = (
   defines?: Set<string>,
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
 
   return /* wgsl */ `
 struct Overlay {

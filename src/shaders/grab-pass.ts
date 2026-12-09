@@ -16,7 +16,7 @@ export const grabPassShader = (
   defines: Set<string> = new Set(),
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
   const useDepth = defines.has("USE_DEPTH");
   const orthographic = defines.has("ORTHOGRAPHIC");
 

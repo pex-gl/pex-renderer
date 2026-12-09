@@ -162,7 +162,7 @@ export const depthPassShader = (
   defines: Set<string> = new Set(),
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
   const { maxJoints = 256 } = options;
 
   // Fetched whenever defined, not only for what this pass reads: the renderer

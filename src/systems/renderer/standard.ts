@@ -179,8 +179,18 @@ const isStandardMesh = (entity: Entity) =>
   entity._geometry &&
   entity._transform;
 
+export interface StandardRendererOptions extends SystemOptions {
+  /**
+   * Shadow filtering: 0 disables shadows, 1 and 2 take a single comparison, 3
+   * and 4 filter with 3x3 and 5x5 PCF (cube maps: PCF), 5 uses PCSS softened by
+   * each light's radius.
+   */
+  shadowQuality?: number;
+}
+
 /** Members the standard renderer adds to the base renderer. */
 export interface StandardRendererSystem extends BaseRendererSystem {
+  /** Read at every draw: see {@link StandardRendererOptions.shadowQuality}. */
   shadowQuality: number;
   debugRender: string;
   dummyTexture2D: GpuTexture;
@@ -258,7 +268,7 @@ export interface StandardRendererSystem extends BaseRendererSystem {
 export default ({
   ctx,
   shadowQuality = 4,
-}: SystemOptions & { shadowQuality?: number }): StandardRendererSystem => ({
+}: StandardRendererOptions): StandardRendererSystem => ({
   ...createBaseSystem({ ctx }),
   type: "standard-renderer",
   debug: false,
@@ -706,7 +716,7 @@ export default ({
       transmitted,
       cullMode,
       textures = {},
-      frameIndex = NaN,
+      frameIndex,
       reflectionProbe,
     } = options;
 
@@ -991,7 +1001,7 @@ export default ({
   ) {
     const normalOutput = !!options.outputs?.normal;
     const multisampled = !!options.multisampled;
-    const frameIndex = options.frameIndex ?? NaN;
+    const { frameIndex } = options;
     const uFrame = this.getFrameUniforms(renderView);
 
     // A depth-only multisampled pre-pass has no way to express a cutout:
@@ -1053,7 +1063,7 @@ export default ({
     const light = options.shadowMappingLight;
     const shadow = options.lightShadow;
     const linear = !!shadow?.cubemap;
-    const frameIndex = options.frameIndex ?? NaN;
+    const { frameIndex } = options;
 
     const uFrame = {
       ...this.getFrameUniforms(renderView),

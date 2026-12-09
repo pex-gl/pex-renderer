@@ -7,7 +7,7 @@ export const reversibleToneMapShader = (
   defines?: Set<string>,
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
 
   return /* wgsl */ `
 @group(0) @binding(0) var uTexture: texture_2d<f32>;

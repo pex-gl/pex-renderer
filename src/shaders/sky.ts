@@ -19,7 +19,7 @@ export const skyShader = (
   defines?: Set<string>,
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
   const outputs = options.outputs ?? {};
 
   return /* wgsl */ `

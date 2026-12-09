@@ -42,7 +42,7 @@ export const skyboxShader = (
   defines: Set<string> = new Set(),
   options: PipelineShaderOptions = {},
 ): string => {
-  const hooks = options.hooks || {};
+  const hooks = options.hooks ?? {};
   const outputs = options.outputs ?? {};
 
   const { msaa: useMSAA, backgroundBlur: useBackgroundBlur } = getDefineFlags(
