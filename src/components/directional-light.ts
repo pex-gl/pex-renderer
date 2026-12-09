@@ -1,4 +1,36 @@
-import type { DirectionalLightComponentOptions } from "../types.js";
+import type { LightShadowInternals } from "../systems/light.js";
+import type { Color } from "../types.js";
+
+export interface DirectionalLightComponentOptions extends LightShadowInternals {
+  color?: Color;
+  /**
+   * Illuminance in lux (lm/m²) on a surface facing the light — the unit
+   * `KHR_lights_punctual` uses. Distance-independent: a directional light is
+   * infinitely far away, so it does not fall off. Midday sun is around 100 000
+   * lx, an overcast sky around 1000 lx.
+   */
+  intensity?: number;
+  /** Shadow-map rasterizer constant depth bias. */
+  depthBias?: number;
+  /**
+   * Shadow-map rasterizer slope-scaled depth bias, the effective term on a
+   * float depth map (raise to remove acne).
+   */
+  depthBiasSlopeScale?: number;
+  /**
+   * Upper bound on the applied depth bias to limit peter-panning (0 disables
+   * the clamp).
+   */
+  depthBiasClamp?: number;
+  /**
+   * Soft-shadow (PCSS) light size. A directional light is at infinity, so this
+   * reads as an angular size relative to the shadow frustum: larger widens the
+   * penumbra.
+   */
+  bulbRadius?: number;
+  castShadows?: boolean;
+  shadowMapSize?: number;
+}
 
 /** Directional light component */
 export default (options?: DirectionalLightComponentOptions) => ({

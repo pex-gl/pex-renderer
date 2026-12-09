@@ -1,13 +1,43 @@
 import { NAMESPACE } from "../../utils.js";
-
+import type { GpuContext } from "pex-gpu";
+import type { SystemOptions } from "../../types.js";
+import type { Entity } from "../../entity.js";
 import type {
-  Entity,
-  GpuContext,
-  PostProcessingMethods,
   RenderPipelineSystem,
   RenderViewContext,
-  SystemOptions,
-} from "../../types.js";
+} from "./render-pipeline.js";
+
+/** The members this module mixes into the render pipeline system. */
+export interface PostProcessingMethods {
+  /** `null` marks an effect whose module failed to load, so it is not retried. */
+  postProcessingEffects: Map<string, PostProcessingEffect | null>;
+  postProcessingLoading: Map<string, Promise<void>>;
+  loadPostProcessingEffect(entry: {
+    name: string;
+    load: () => Promise<{ default: PostProcessingEffect }>;
+  }): Promise<void> | undefined;
+  /**
+   * Append the pending loads of the effects enabled on `cameraEntity`, and of
+   * their assets, to `pending`, or to a new array on the first one. `undefined`
+   * when nothing is pending.
+   */
+  loadPostProcessing(
+    cameraEntity: Entity,
+    pending?: Promise<unknown>[],
+  ): Promise<unknown>[] | undefined;
+  enabledPostProcessingEffects(
+    cameraEntity: Entity,
+  ): Generator<PostProcessingEffect>;
+  postProcessingColorAttachments(cameraEntity: Entity): string[];
+  postProcessingEffectsByStage(
+    cameraEntity: Entity,
+  ): Map<string, PostProcessingEffect[]>;
+  renderPostProcessing(
+    stage: string,
+    context: RenderViewContext,
+    effects: PostProcessingEffect[] | undefined,
+  ): void;
+}
 
 /**
  * A built-in effect module, fetched on demand.

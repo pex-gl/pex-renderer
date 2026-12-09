@@ -1,8 +1,7 @@
 import { createBuffer } from "pex-gpu";
 
 import { fullscreenTriangle, quad } from "./utils.js";
-
-import type { GpuBuffer, GpuContext } from "./types.js";
+import type { GpuBuffer, GpuContext } from "pex-gpu";
 
 export interface FullscreenGeometry {
   /** Single oversized triangle: one primitive, no seam down the diagonal. */

@@ -23,7 +23,7 @@ import {
   DISPLACEMENT_FUNCTION,
 } from "./wgsl.js";
 import type { FeatureField } from "../systems/renderer/base.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 const VERTEX_DEFINE = {
   normal: "USE_NORMALS",

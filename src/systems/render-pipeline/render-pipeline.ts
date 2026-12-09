@@ -17,17 +17,15 @@ import { depthResolveShader } from "../../shaders/depth-resolve.js";
 import { RenderTextures } from "./render-textures.js";
 import { toResourceHandle } from "../../frame-graph/handles.js";
 import { getDefaultViewport, getSkyboxEnvMap, mapValues } from "../../utils.js";
-
+import type { GpuTexture, GpuTextureView, RenderPipeline } from "pex-gpu";
 import type {
-  DrawMeshesOptions,
-  Entity,
-  FrameContext,
+  CameraRenderView,
+  RenderView,
   RendererPassOptions,
   RendererStage,
-  RenderPipelineStages,
-  RenderPipelineUpdateOptions,
-  CameraRenderView,
-  RenderViewContext,
+  RendererSystem,
+  ShadowCastingLightComponentOptions,
+  SystemLoad,
   SystemOptions,
 } from "../../types.js";
 import type {
@@ -36,6 +34,153 @@ import type {
   ResourceHandle,
   TextureViewHandle,
 } from "../../frame-graph/types.js";
+import type { Entity } from "../../entity.js";
+import type { FragmentOutputs } from "../../shaders/wgsl.js";
+import type { LightShadow, ShadowMappingMethods } from "./shadow-mapping.js";
+import type { ReflectionProbeCache } from "../reflection-probe.js";
+import type { FrameContext, Samplers } from "../../render-engine.js";
+import type {
+  ComputePassOptions,
+  RenderPassOptions,
+  RenderViewPassMethods,
+} from "./render-view-passes.js";
+import type { PostProcessingMethods } from "./post-processing.js";
+import type { CullingMethods } from "./culling.js";
+import type { SortingMethods } from "./sorting.js";
+
+/** One mesh pass' inputs, as the pipeline hands them to `drawMeshes`. */
+export interface DrawMeshesOptions {
+  renderers: RendererSystem[];
+  renderView: RenderView;
+  entitiesInView: Entity[];
+  /** The pass' extra fragment outputs, beyond colour. */
+  outputs?: FragmentOutputs | undefined;
+  msaa?: boolean | undefined;
+  shadowMappingLight?: ShadowCastingLightComponentOptions | undefined;
+  lightShadow?: LightShadow | undefined;
+  shadowScope?: string | undefined;
+  transparent?: boolean | undefined;
+  transmitted?: boolean | undefined;
+  cullMode?: GPUCullMode | undefined;
+  textures?: Record<string, GpuTexture | GpuTextureView> | undefined;
+  prePass?: boolean | undefined;
+  reflectionProbe?: ReflectionProbeCache | undefined;
+}
+
+/** Per-frame values the render engine threads into one camera's pipeline pass. */
+export interface RenderPipelineUpdateOptions {
+  time?: number | undefined;
+  frameIndex?: number | undefined;
+  renderers?: RendererSystem[] | undefined;
+  renderView?: CameraRenderView | undefined;
+}
+
+/** The render pipeline system's own state and top-level orchestration. */
+export interface RenderPipelineCore {
+  type: string;
+  time: number;
+  /** Frames rendered, from the engine. Indexes every per-frame sequence. */
+  frameIndex: number;
+  debug: boolean;
+  debugRender: string;
+  reversibleToneMap: boolean;
+  /** Draw depth (+ normal) before shading. See render-pipeline.ts. */
+  depthPrePass: boolean;
+  transmissionLayers: number;
+  /** Set when the canvas is configured `alphaMode: "premultiplied"`. */
+  premultipliedAlpha: boolean;
+  samplers: Samplers;
+  blitPipeline: RenderPipeline;
+  blitPremultipliedPipeline: RenderPipeline;
+  /** Resolve the depth buffer under MSAA so effects can sample it. */
+  depthResolve: boolean;
+  /** Main pass attachments every view gets. `"color"` and `"depth"` always. */
+  colorAttachments: Set<string>;
+  colorFormat: GPUTextureFormat;
+  depthFormat: GPUTextureFormat;
+  /** Per-attachment format overrides, for attachments not holding colour. */
+  colorAttachmentFormats: Record<string, GPUTextureFormat>;
+
+  drawMeshes(options: DrawMeshesOptions): void;
+  update(
+    entities: Entity[],
+    options?: RenderPipelineUpdateOptions,
+  ): Record<string, ResourceHandle>;
+  load: SystemLoad;
+  dispose(entities: Entity[]): void;
+}
+
+/**
+ * Context of the `colorAttachments` stage: what the main pass should produce
+ * for one view, before any of it has been allocated.
+ *
+ * A module joins the frame at an injection point, but the attachments it wants
+ * to read have to exist before the pass that writes them is declared — earlier
+ * than any stage that hands over {@link RenderTextures}. Adding a name here is
+ * how anything outside the pipeline asks for one.
+ *
+ * Union only: there is no way to withdraw a name another module asked for.
+ * Each name is an attachment on the main pass, so the set changing relayouts it
+ * and recompiles every material pipeline — a requirement that flickers frame to
+ * frame is far more expensive than one that is simply always on.
+ */
+export interface ColorAttachmentsContext extends FrameContext {
+  renderView: CameraRenderView;
+  /** Add a name to request it. `"color"` and `"depth"` are always present. */
+  colorAttachments: Set<string>;
+}
+
+/** Context of every per-view stage after `colorAttachments`, and of each built-in effect. */
+export interface RenderViewContext extends FrameContext {
+  renderView: CameraRenderView;
+  /**
+   * The frame's images: `"color"`, the main pass attachments (`"depth"`,
+   * `"normal"`, `"emissive"`) and whatever passes published so far.
+   */
+  textures: RenderTextures;
+  /**
+   * Declare one fullscreen triangle pass. Returns each color attachment as
+   * written, allocated ones as their handle; only `publish` puts it in the
+   * register.
+   */
+  addRenderPass: (
+    options: RenderPassOptions,
+  ) => (ResourceHandle | TextureViewHandle)[];
+  /**
+   * Declare one dispatch. Returns each storage texture as written, in the form
+   * readers sample: an allocated `-srgb` one as its `-srgb` view.
+   */
+  addComputePass: (
+    options: ComputePassOptions,
+  ) => (ResourceHandle | TextureViewHandle)[];
+}
+
+/** Each render pipeline stage, with the context its callbacks receive. */
+export type RenderPipelineStages = {
+  [K in (typeof RENDER_PIPELINE_STAGES)[number]]: K extends "colorAttachments"
+    ? ColorAttachmentsContext
+    : RenderViewContext;
+};
+
+/**
+ * The render-pipeline-system object built in
+ * systems/render-pipeline/render-pipeline.ts by spreading RenderViewPassMethods,
+ * ShadowMappingMethods, PostProcessingMethods, CullingMethods and
+ * SortingMethods into one literal
+ * alongside RenderPipelineCore. Declared once here rather than in any single
+ * one of those files because each calls back into members another one
+ * contributes (a shadow pass calls `drawMeshes`, post-processing reads `time`):
+ * a contributor types its return as its own slice (e.g.
+ * `ShadowMappingMethods`) intersected with `ThisType<RenderPipelineSystem>`, so
+ * `this` resolves across all of them instead of being typed from that one
+ * file's own object literal alone.
+ */
+export type RenderPipelineSystem = RenderPipelineCore &
+  RenderViewPassMethods &
+  ShadowMappingMethods &
+  PostProcessingMethods &
+  CullingMethods &
+  SortingMethods;
 
 const BLIT_WGSL = blitShader();
 const BLIT_PREMULTIPLIED_WGSL = blitShader(

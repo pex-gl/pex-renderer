@@ -3,12 +3,20 @@ import { aabb } from "pex-geom";
 
 import type { AABB } from "pex-geom";
 import type { Mat4, Vec3 } from "pex-math";
-import type {
-  CameraComponentOptions,
-  Entity,
-  SortingMethods,
-  TransmissionLayer,
-} from "../../types.js";
+import type { Entity } from "../../entity.js";
+import type { CameraComponentOptions } from "../../components/camera.js";
+
+/** The members this module mixes into the render pipeline system. */
+export interface SortingMethods {
+  sortEntities(entities: Entity[], camera: CameraComponentOptions): Entity[];
+}
+
+/** Transmissive entities sharing one grab, and the transparents over them. */
+export interface TransmissionLayer {
+  transmitted: Entity[];
+  /** In front of `transmitted`, so the next layer's grab holds them. */
+  transparents: Entity[];
+}
 
 /** @internal */
 export interface DrawKey {

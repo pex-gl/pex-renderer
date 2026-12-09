@@ -1,4 +1,11 @@
-import type { GridHelperComponentOptions } from "../types.js";
+import type { Color } from "../types.js";
+
+export interface GridHelperComponentOptions {
+  color?: Color;
+  size?: number;
+  /** Lines per axis. */
+  step?: number;
+}
 
 /** Grid helper component */
 export default (options?: GridHelperComponentOptions) => ({

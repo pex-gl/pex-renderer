@@ -13,7 +13,7 @@ import { resolvePbrSpecularGlossiness } from "./extensions/KHR_materials_pbrSpec
 import { resolveDisplacement } from "./extensions/PEX_materials_displacement.js";
 
 import type * as GLTF from "types-gltf";
-import type { GpuContext } from "../../types.js";
+import type { GpuContext } from "pex-gpu";
 import type { ResolvedGltf, ResolvedMaterial } from "./types.js";
 
 /**

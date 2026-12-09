@@ -1,4 +1,4 @@
-import type { AxesHelperComponentOptions } from "../types.js";
+export type AxesHelperComponentOptions = Record<string, never>;
 
 /** Axes helper component */
 export default (options?: AxesHelperComponentOptions) => ({ ...options });

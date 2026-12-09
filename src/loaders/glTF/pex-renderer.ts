@@ -29,13 +29,11 @@ import type {
   ResolvedLight,
   ResolvedMaterial,
 } from "./types.js";
-import type {
-  Entity,
-  GeometryComponentOptions,
-  MaterialComponentOptions,
-  SkinComponentOptions,
-  TransformComponentOptions,
-} from "../../types.js";
+import type { Entity } from "../../entity.js";
+import type { GeometryComponentOptions } from "../../components/geometry.js";
+import type { MaterialComponentOptions } from "../../components/material.js";
+import type { SkinComponentOptions } from "../../components/skin.js";
+import type { TransformComponentOptions } from "../../components/transform.js";
 
 // glTF attribute semantic -> pex geometry component field.
 const PEX_ATTRIBUTE_NAME_MAP: Record<string, string> = {

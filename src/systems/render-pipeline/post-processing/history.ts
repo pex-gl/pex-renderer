@@ -1,9 +1,9 @@
-import type { Entity } from "../../../types.js";
 import type {
   ResourceHandle,
   TextureDescriptor,
 } from "../../../frame-graph/types.js";
 import type { FrameGraph } from "../../../frame-graph/frame-graph.js";
+import type { Entity } from "../../../entity.js";
 
 /** What a history pair is allocated as: a change reallocates it. */
 export type HistoryDescriptor = Omit<TextureDescriptor, "label" | "persistent">;

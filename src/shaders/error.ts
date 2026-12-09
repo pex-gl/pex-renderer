@@ -14,8 +14,7 @@ import {
   VELOCITY_MEMBERS,
   FRAGMENT_VELOCITY,
 } from "./wgsl.js";
-
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 const VERTEX_DEFINE = {
   instancedOffset: "USE_INSTANCED_OFFSET",

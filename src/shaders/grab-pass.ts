@@ -1,5 +1,5 @@
 import { fragmentOutputStruct, vertexOutputStruct } from "./wgsl.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 /**
  * Copies the main pass's color target into the grab texture, and its depth into

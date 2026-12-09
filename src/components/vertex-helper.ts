@@ -1,4 +1,10 @@
-import type { VertexHelperComponentOptions } from "../types.js";
+import type { Color } from "../types.js";
+
+export interface VertexHelperComponentOptions {
+  color?: Color;
+  size?: number;
+  attribute?: string;
+}
 
 /** Vertex helper component */
 export default (options?: VertexHelperComponentOptions) => ({

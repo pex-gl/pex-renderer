@@ -11,7 +11,7 @@ import {
   FRAGMENT_VELOCITY,
 } from "./wgsl.js";
 import { ROUGHNESS_LEVELS } from "./reflection-probe.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 const PASS_DEFINE = {
   msaa: "USE_MSAA",

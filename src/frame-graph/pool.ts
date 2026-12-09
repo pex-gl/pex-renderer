@@ -1,7 +1,6 @@
 import { createBuffer, createTexture } from "pex-gpu";
 import { getFullMipLevelCount, getTextureByteSize } from "pex-gpu/internals";
-
-import type { GpuBuffer, GpuContext, GpuTexture } from "../types.js";
+import type { GpuBuffer, GpuContext, GpuTexture } from "pex-gpu";
 import type { BufferDescriptor, TextureDescriptor } from "./types.js";
 
 export interface PooledTexture {

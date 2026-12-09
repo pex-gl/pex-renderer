@@ -5,7 +5,7 @@ import {
   sceneOutputMembers,
   vertexOutputStruct,
 } from "./wgsl.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 // This shader bakes the analytic Preetham sky model (shaders.sky) into an
 // equirectangular env map: a fullscreen quad, no Frame/Model bind groups.

@@ -1,4 +1,20 @@
-import type { Entity, System, World, WorldOptions } from "./types.js";
+import type { System } from "./types.js";
+import type { Entity } from "./entity.js";
+
+export interface WorldOptions {
+  entities?: Entity[];
+  systems?: System[];
+}
+
+export interface World {
+  entities: Entity[];
+  systems: System[];
+  add: (entity: Entity) => Entity;
+  addSystem: (system: System) => System;
+  update: (deltaTime?: number) => void;
+  /** Omitted entities dispose the whole world. */
+  dispose: (entities?: Entity | Entity[]) => void;
+}
 
 export default ({ entities = [], systems = [] }: WorldOptions = {}): World => {
   let prevTime = performance.now();

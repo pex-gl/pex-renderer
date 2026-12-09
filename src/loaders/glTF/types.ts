@@ -1,11 +1,8 @@
 import type * as GLTF from "types-gltf";
 import type { transcodeKtx2 } from "pex-loaders";
-import type {
-  GpuBuffer,
-  GpuTexture,
-  MaterialTexture,
-  MorphAttribute,
-} from "../../types.js";
+import type { GpuBuffer, GpuTexture } from "pex-gpu";
+import type { MaterialTexture } from "../../components/material.js";
+import type { MorphAttribute } from "../../components/morph.js";
 
 // pex-loaders re-exports the function but not its result type.
 

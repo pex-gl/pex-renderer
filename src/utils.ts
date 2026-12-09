@@ -3,12 +3,10 @@ import { avec4, mat2x3, mat3, mat4, quat, vec3, vec4 } from "pex-math";
 
 import type { AABB } from "pex-geom";
 import type { Mat3, Mat4, Vec3 } from "pex-math";
-import type {
-  GpuContext,
-  Viewport,
-  ShaderHooks,
-  SkyboxComponentOptions,
-} from "./types.js";
+import type { GpuContext } from "pex-gpu";
+import type { Viewport } from "./types.js";
+import type { ShaderHooks } from "./shaders/wgsl.js";
+import type { SkyboxComponentOptions } from "./components/skybox.js";
 
 // pex-math vectors and matrices are `number[]` of a known length, which
 // `noUncheckedIndexedAccess` cannot see — indexing one otherwise yields

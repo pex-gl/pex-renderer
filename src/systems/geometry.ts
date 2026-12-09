@@ -5,15 +5,33 @@ import { createBuffer, updateBuffer, isGpuBuffer } from "pex-gpu";
 import { NAMESPACE, TEMP_AABB } from "../utils.js";
 
 import type { GpuBuffer, GpuContext, VertexAttribute } from "pex-gpu";
+import type { SystemOptions } from "../types.js";
 import type {
-  AttributeData,
-  Entity,
-  EntityId,
   GeometryAttribute,
-  GeometryCache,
+  GeometryAttributeData,
   GeometryComponentOptions,
-  SystemOptions,
-} from "../types.js";
+} from "../components/geometry.js";
+import type { Entity, EntityId } from "../entity.js";
+
+// Draw-relevant fields (count/instanceCount/indices) are declared as always
+// present: they feed pex-gpu draw commands directly and may legitimately be
+// undefined at runtime (inferred by pex-gpu), which exactOptionalPropertyTypes
+// would otherwise reject when spread into a RenderCommand.
+/** Geometry GPU resources cached per entity by the geometry system. */
+export interface GeometryCache {
+  geometry: GeometryComponentOptions | null;
+  /**
+   * Vertex attributes by WGSL input name. Always descriptors: a bare buffer,
+   * which pex-gpu also accepts, is normalised into one on the way in.
+   */
+  attributes: Record<string, VertexAttribute>;
+  /** Index buffer, carrying the byte offset the draw starts at. */
+  indices: GpuBuffer & { offset?: number | undefined };
+  count: number;
+  instanceCount: number;
+  topology?: GPUPrimitiveTopology | undefined;
+  customAttributes?: string[];
+}
 
 /** @internal */
 export type SourceAttribute = GeometryAttribute & { dirty?: boolean };
@@ -21,7 +39,7 @@ export type SourceAttribute = GeometryAttribute & { dirty?: boolean };
 /** @internal */
 export type CachedAttributes = GeometryCache["attributes"];
 
-const isAttributeData = (value: unknown): value is AttributeData =>
+const isAttributeData = (value: unknown): value is GeometryAttributeData =>
   ArrayBuffer.isView(value) || Array.isArray(value);
 
 const getAttributeDescriptor = (attribute: SourceAttribute) =>
@@ -36,8 +54,11 @@ const isAttribute = (value: unknown): value is SourceAttribute | GpuBuffer =>
       isAttributeData((value as { data?: unknown }).data)));
 
 /** @internal */
-export const getAttributeData = (attribute: SourceAttribute): AttributeData =>
-  getAttributeDescriptor(attribute)?.data ?? (attribute as AttributeData);
+export const getAttributeData = (
+  attribute: SourceAttribute,
+): GeometryAttributeData =>
+  getAttributeDescriptor(attribute)?.data ??
+  (attribute as GeometryAttributeData);
 
 /**
  * Component properties holding vertex data, as opposed to draw state.
@@ -111,7 +132,7 @@ const bufferCache = (ctx: GpuContext) =>
   buffersPerContext.getOrInsertComputed(ctx, () => new WeakSet<GpuBuffer>());
 
 /** Element count pex-gpu will write for `data`: an array of vectors flattens. */
-const elementCount = (data: AttributeData) => {
+const elementCount = (data: GeometryAttributeData) => {
   if (ArrayBuffer.isView(data)) return data.length;
   return data.length * (Array.isArray(data[0]) ? data[0].length : 1);
 };
@@ -122,7 +143,7 @@ const elementCount = (data: AttributeData) => {
  * scanning the values, which only createBuffer does.
  */
 function bytesPerElement(
-  data: AttributeData,
+  data: GeometryAttributeData,
   usage: "vertex" | "index",
   buffer?: GpuBuffer,
 ) {
@@ -157,7 +178,7 @@ export interface BufferOptions {
  */
 function shouldReuse(
   buffer: GpuBuffer,
-  data: AttributeData,
+  data: GeometryAttributeData,
   count: number,
   { usage, capacity }: BufferOptions,
 ) {
@@ -175,7 +196,7 @@ function shouldReuse(
 function writeBuffer(
   ctx: GpuContext,
   buffer: GpuBuffer | undefined,
-  data: AttributeData,
+  data: GeometryAttributeData,
   options: BufferOptions,
 ) {
   const { usage, capacity, label } = options;
@@ -209,7 +230,7 @@ function keepPreviousBuffer(
   name: string,
   previousName: string,
   attribute: VertexAttribute,
-  data: AttributeData,
+  data: GeometryAttributeData,
   options: BufferOptions,
 ) {
   const previous = attributes[previousName];

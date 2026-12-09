@@ -1,7 +1,93 @@
 import { mapValues } from "../utils.js";
 
 import type { FeatureField } from "../systems/renderer/base.js";
-import type { FragmentOutputs } from "../types.js";
+
+/**
+ * WGSL injected at fixed points of a pipeline shader, plus the declarations
+ * that cannot be written as free text: a vertex attribute needs an `@location`
+ * inside the generated `VertexInput`, an inter-stage variable a member of the
+ * shared `VertexOutput`, and a uniform a `@group`/`@binding` the generator
+ * alone can allocate without colliding.
+ *
+ * Vertex hooks read the geometry through `attributes.<name>` (`normal`,
+ * `tangent`, `texCoord0`, `texCoord1`, `vertexColor`, `offset`, `scale`,
+ * `rotation`, `color`), which holds a value with no effect when the geometry
+ * has no such attribute. Every define is a `bool` override, so a hook can
+ * branch on `USE_INSTANCED_OFFSET` and the like in any variant.
+ */
+export interface ShaderHooks {
+  /**
+   * Extra vertex attributes, name to WGSL type. Located after the pass' own
+   * attributes and read as `input.<name>`; the value comes from
+   * `geometry.attributes.<name>`, which pex-gpu resolves by that name.
+   */
+  attributes?: Record<string, string>;
+  /**
+   * Extra inter-stage variables, name to WGSL type. Written as `output.<name>`
+   * in a vertex hook and read as `input.<name>` in a fragment one. They count
+   * against `maxInterStageShaderVariables` alongside the pass' own.
+   */
+  interStage?: Record<string, string>;
+  /**
+   * Extra bindings in the material bind group, name to WGSL type. A `texture_*`
+   * type becomes a texture plus its sampler, named `<name>` and
+   * `<name>Sampler`; everything else becomes a field of the `uHooks` uniform
+   * block, read as `uHooks.<name>`.
+   */
+  bindings?: Record<string, string>;
+  vertDeclarationsEnd?: string;
+  vertBeforeTransform?: string;
+  vertEnd?: string;
+  fragDeclarationsEnd?: string;
+  fragBeforeTextures?: string;
+  fragBeforeLighting?: string;
+  fragAfterLighting?: string;
+  fragEnd?: string;
+}
+
+/**
+ * Which optional MRT fragment outputs a pipeline shader should emit, beyond
+ * color.
+ *
+ * Only presence is read. The render pipeline passes the pass's attachment
+ * handles as the values rather than booleans, so nothing may depend on the
+ * value's type.
+ */
+export interface FragmentOutputs {
+  normal?: unknown;
+  emissive?: unknown;
+  /** Screen-space motion vectors, for temporal reprojection and motion blur. */
+  velocity?: unknown;
+  /** Per-pixel mask marking surfaces a temporal filter should not trust. */
+  responsive?: unknown;
+  /** Outputs added from outside the engine, which key their own variants. */
+  [name: string]: unknown;
+}
+
+/** Options accepted by the pipeline WGSL generators in src/shaders. */
+export interface PipelineShaderOptions {
+  hooks?: ShaderHooks | undefined;
+  /** Optional MRT fragment outputs (normal, emissive, velocity) to emit. */
+  outputs?: FragmentOutputs | undefined;
+  /** Size of the skinning joint matrix array. */
+  maxJoints?: number | undefined;
+  /** Per-texture texture coordinate set index (0 or 1), e.g. { baseColor: 1 }. */
+  texCoords?: Record<string, number> | undefined;
+  /**
+   * Distinct shadow map sizes in use, each one array texture binding. The only
+   * thing about a scene's lights the generated WGSL depends on — how many
+   * lights of which type it holds is uniform data (see shaders/light.ts).
+   */
+  shadow2DBuckets?: number | undefined;
+  shadowCubeBuckets?: number | undefined;
+  /**
+   * WGSL expression written over the shaded colour instead of it, for
+   * inspecting one term of the surface: a `PBRData` member (`"data.roughness"`)
+   * or anything else in scope at the end of the fragment stage
+   * (`"input.normalView"`). Standard renderer only.
+   */
+  debugRender?: string | undefined;
+}
 
 // Binding primitives
 

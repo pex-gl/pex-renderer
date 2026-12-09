@@ -3,18 +3,15 @@ import type {
   ComputeCommand,
   CreateBufferOptions,
   CreateTextureOptions,
+  GpuBuffer,
+  GpuContext,
+  GpuTexture,
   GpuTextureView,
   RenderCommand,
   UniformValue,
   Uniforms,
 } from "pex-gpu";
-
-import type {
-  GpuBuffer,
-  GpuContext,
-  GpuTexture,
-  RenderView,
-} from "../types.js";
+import type { RenderView } from "../types.js";
 
 // ─── Handles ─────────────────────────────────────────────────────────────────
 

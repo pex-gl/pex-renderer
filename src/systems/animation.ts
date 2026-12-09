@@ -1,12 +1,9 @@
 import { vec3, vec4, quat } from "pex-math";
 
 import { TEMP_QUAT, TEMP_VEC3 } from "../utils.js";
-
-import type {
-  AnimationComponentOptions,
-  Entity,
-  SystemUpdateOptions,
-} from "../types.js";
+import type { SystemUpdateOptions } from "../types.js";
+import type { AnimationComponentOptions } from "../components/animation.js";
+import type { Entity } from "../entity.js";
 
 function updateAnimation(
   animation: AnimationComponentOptions,

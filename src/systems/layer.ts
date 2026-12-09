@@ -1,4 +1,4 @@
-import type { Entity } from "../types.js";
+import type { Entity } from "../entity.js";
 
 /**
  * Layer system

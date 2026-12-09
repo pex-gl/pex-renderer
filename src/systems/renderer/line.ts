@@ -11,13 +11,13 @@ import {
 
 import type { Attributes, GpuBuffer } from "pex-gpu";
 import type {
-  PipelineShaderOptions,
-  Entity,
   RendererPassOptions,
   RenderView,
   SystemOptions,
 } from "../../types.js";
 import type { BaseRendererSystem } from "./base.js";
+import type { PipelineShaderOptions } from "../../shaders/wgsl.js";
+import type { Entity } from "../../entity.js";
 
 // Reused per draw; the Model struct carries a normalMatrix the line shader
 // never reads, but WGSL struct packing still requires the member.

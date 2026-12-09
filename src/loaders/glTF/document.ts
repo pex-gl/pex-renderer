@@ -15,12 +15,13 @@ import { resolveLightsImageBased } from "./extensions/EXT_lights_image_based.js"
 
 import type * as GLTF from "types-gltf";
 import type { KHR_lights_punctual } from "types-gltf/extensions";
-import type { GpuContext, ReflectionProbePrebakedData } from "../../types.js";
+import type { GpuContext } from "pex-gpu";
 import type { ResolvedBuffer, ResolvedCamera, ResolvedLight } from "./types.js";
 import type { DracoOptions } from "./extensions/KHR_draco_mesh_compression.js";
 import type { ResolvedAnimationChannel } from "./animation.js";
 import type { PunctualLight } from "./light.js";
 import type { ResolvedNodeTransform } from "./node.js";
+import type { ReflectionProbePrebakedData } from "../../components/reflection-probe.js";
 
 export interface ResolvedGltfNode {
   name: string;

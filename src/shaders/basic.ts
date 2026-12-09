@@ -22,7 +22,7 @@ import {
 } from "./wgsl.js";
 
 import type { FeatureField } from "../systems/renderer/base.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 const VERTEX_DEFINE = {
   vertexColor: "USE_VERTEX_COLORS",

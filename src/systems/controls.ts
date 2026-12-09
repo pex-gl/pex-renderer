@@ -2,17 +2,27 @@ import { quat, utils, vec3 } from "pex-math";
 import { CameraType, KeyboardManager, PointerManager } from "cameras";
 
 import type { Quat, Vec3 } from "pex-math";
-import type { InteractiveArea, Lens } from "cameras";
 import type {
-  CameraComponentOptions,
-  Controls,
-  ControlsComponentOptions,
-  Entity,
-  EntityId,
-  SystemOptions,
-  SystemUpdateOptions,
-  TransformComponentOptions,
-} from "../types.js";
+  FirstPersonControls,
+  FlyControls,
+  InteractiveArea,
+  Lens,
+  MapControls,
+  OrbitControls,
+  TrackballControls,
+} from "cameras";
+import type { SystemOptions, SystemUpdateOptions } from "../types.js";
+import type { CameraComponentOptions } from "../components/camera.js";
+import type { ControlsComponentOptions } from "../components/controls.js";
+import type { Entity, EntityId } from "../entity.js";
+import type { TransformComponentOptions } from "../components/transform.js";
+
+export type Controls =
+  | OrbitControls
+  | MapControls
+  | TrackballControls
+  | FirstPersonControls
+  | FlyControls;
 
 /** @internal */
 export interface ControlsCache {

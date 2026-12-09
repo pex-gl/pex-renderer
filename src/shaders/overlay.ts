@@ -2,7 +2,7 @@
 // the bounds rect (in 0-1 viewport space) and the source texture at group 0.
 
 import { fragmentOutputStruct, vertexOutputStruct } from "./wgsl.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 export const overlayShader = (
   defines?: Set<string>,

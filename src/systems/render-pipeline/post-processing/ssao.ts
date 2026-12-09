@@ -12,8 +12,8 @@ import type {
   ResourceHandle,
   TextureViewHandle,
 } from "../../../frame-graph/types.js";
-import type { RenderViewContext } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
+import type { RenderViewContext } from "../render-pipeline.js";
 
 /** Pixels one workgroup covers: 8x8 threads, each handling a 2x2 block. */
 const DEPTH_PYRAMID_TILE = 16;

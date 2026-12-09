@@ -6,15 +6,14 @@ import { errorShader } from "../../shaders/error.js";
 
 import createBaseSystem, { outputsKey } from "./base.js";
 import { definesKey, hooksKey } from "../../utils.js";
-
 import type {
-  PipelineShaderOptions,
-  Entity,
   RendererPassOptions,
   RenderView,
   SystemOptions,
 } from "../../types.js";
 import type { BaseRendererSystem } from "./base.js";
+import type { PipelineShaderOptions } from "../../shaders/wgsl.js";
+import type { Entity } from "../../entity.js";
 
 // Reused per draw: uniforms are packed synchronously at submit(), so a single
 // scratch matrix is safe across entities within a frame. Unused by the unlit

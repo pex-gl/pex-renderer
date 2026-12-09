@@ -9,13 +9,14 @@ import type {
   ColorAttachment,
   ComputeCommand,
   DepthStencilAttachment,
+  GpuBuffer,
+  GpuContext,
+  GpuTexture,
   GpuTextureView,
   RenderCommand,
   RenderPassDescriptor,
   Uniforms,
 } from "pex-gpu";
-
-import type { GpuBuffer, GpuContext, GpuTexture } from "../types.js";
 import type { GraphState } from "./state.js";
 import type { PassProfiler } from "./profile.js";
 import type {

@@ -12,8 +12,8 @@ import { resolveDracoPrimitive } from "./extensions/KHR_draco_mesh_compression.j
 import { resolveMaterial } from "./material.js";
 
 import type * as GLTF from "types-gltf";
+import type { GpuContext } from "pex-gpu";
 import type { DracoOptions } from "./extensions/KHR_draco_mesh_compression.js";
-import type { GpuContext, MorphAttribute } from "../../types.js";
 import type {
   ResolvedGeometry,
   ResolvedGltf,
@@ -22,6 +22,7 @@ import type {
   ResolvedPrimitive,
   TypedArray,
 } from "./types.js";
+import type { MorphAttribute } from "../../components/morph.js";
 
 /**
  * Resolves a primitive/instancing attributes map into GPU-backed descriptors

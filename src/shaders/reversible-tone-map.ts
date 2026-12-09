@@ -1,7 +1,7 @@
 import { shaders as SHADERS } from "pex-shaders";
 
 import { fragmentOutputStruct, vertexOutputStruct } from "./wgsl.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 export const reversibleToneMapShader = (
   defines?: Set<string>,

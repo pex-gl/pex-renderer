@@ -9,8 +9,9 @@ import type {
   KHR_texture_basisu,
   KHR_texture_transform,
 } from "types-gltf/extensions";
-import type { GpuContext, MaterialTexture } from "../../types.js";
+import type { GpuContext } from "pex-gpu";
 import type { ResolvedGltf, ResolvedImage } from "./types.js";
+import type { MaterialTexture } from "../../components/material.js";
 
 // https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Constants#Textures
 const GL_NEAREST = 9728;

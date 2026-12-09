@@ -5,12 +5,9 @@ import { skyShader } from "../shaders/sky.js";
 import createFullscreenGeometry from "../fullscreen-geometry.js";
 
 import type { Vec3 } from "pex-math";
-import type {
-  Entity,
-  EntityId,
-  SkyboxComponentOptions,
-  SystemOptions,
-} from "../types.js";
+import type { SystemOptions } from "../types.js";
+import type { Entity, EntityId } from "../entity.js";
+import type { SkyboxComponentOptions } from "../components/skybox.js";
 
 // Sky parameters packed, in order, into the shader's `parameters: vec4f`.
 const parameters = [

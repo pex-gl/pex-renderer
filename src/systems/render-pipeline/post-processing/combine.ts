@@ -2,12 +2,11 @@ import {
   combineShader,
   TONE_MAP_DEFINE,
 } from "../../../shaders/post-processing/combine.js";
-
+import type { PostProcessingEffect } from "../post-processing.js";
 import type {
   DitherComponentOptions,
   PostProcessingComponentOptions,
-} from "../../../types.js";
-import type { PostProcessingEffect } from "../post-processing.js";
+} from "../../../components/post-processing.js";
 
 // `2^bits - 1` of the formats that round. Float targets are left undithered.
 const DITHER_LEVELS: Partial<Record<GPUTextureFormat, number>> = {

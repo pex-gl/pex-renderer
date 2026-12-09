@@ -9,7 +9,30 @@ import {
 } from "../utils.js";
 
 import type { Mat4, Vec3 } from "pex-math";
-import type { Entity, LightShadowInternals, TransformCache } from "../types.js";
+import type { AABB } from "pex-geom";
+import type { LightShadow } from "./render-pipeline/shadow-mapping.js";
+import type { Entity } from "../entity.js";
+import type { TransformCache } from "./transform.js";
+
+/** Fields the light system and the render pipeline write on a light. */
+export interface LightShadowInternals {
+  /**
+   * `intensity` converted to the unit the shaders integrate — illuminance (lx)
+   * for a directional light, luminous intensity (cd) for point and spot,
+   * luminance (cd/m²) for area. Added by the light system.
+   */
+  _intensity?: number;
+  _viewMatrix?: Mat4;
+  _direction?: Vec3;
+  /**
+   * One shadow per declaration scope, keyed the way the pipeline scopes shadow
+   * passes (`""` for an unlayered camera). Added by the render pipeline.
+   */
+  _shadows?: Map<string, LightShadow>;
+  /** Frustum-fitting scratch, reused across frames to avoid reallocating. */
+  _sceneBboxInLightSpace?: AABB;
+  _sceneBbox?: AABB;
+}
 
 const Z_UP_4 = Object.freeze([0, 0, 1, 0]);
 

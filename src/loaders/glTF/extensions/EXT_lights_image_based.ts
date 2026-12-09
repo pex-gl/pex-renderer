@@ -1,6 +1,6 @@
 import type * as GLTF from "types-gltf";
-import type { ReflectionProbePrebakedData } from "../../../types.js";
 import type { ResolvedGltf } from "../types.js";
+import type { ReflectionProbePrebakedData } from "../../../components/reflection-probe.js";
 
 /** @internal */
 export interface ImageBasedLight {

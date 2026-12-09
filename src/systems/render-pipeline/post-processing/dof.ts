@@ -12,8 +12,8 @@ import {
 } from "../../../shaders/post-processing/dof.js";
 
 import type { ResourceHandle } from "../../../frame-graph/types.js";
-import type { Entity } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
+import type { Entity } from "../../../entity.js";
 
 /**
  * Colour and the signed circle of confusion; the two fields; all half

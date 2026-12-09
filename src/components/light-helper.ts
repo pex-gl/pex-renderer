@@ -1,4 +1,4 @@
-import type { LightHelperComponentOptions } from "../types.js";
+export type LightHelperComponentOptions = Record<string, never>;
 
 /** Light helper component */
 export default (options?: LightHelperComponentOptions) => ({ ...options });

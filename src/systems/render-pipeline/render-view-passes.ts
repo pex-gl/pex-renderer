@@ -21,13 +21,7 @@ import type {
   RenderCommand,
   RenderPipeline,
 } from "pex-gpu";
-import type {
-  CameraRenderView,
-  RenderPipelineSystem,
-  RenderViewContext,
-  RenderViewPassMethods,
-  SystemOptions,
-} from "../../types.js";
+import type { CameraRenderView, SystemOptions } from "../../types.js";
 import type { RenderTextures } from "./render-textures.js";
 import type {
   AccessDeclaration,
@@ -37,6 +31,31 @@ import type {
   TextureDescriptor,
   TextureViewHandle,
 } from "../../frame-graph/types.js";
+import type {
+  RenderPipelineSystem,
+  RenderViewContext,
+} from "./render-pipeline.js";
+
+/** The members this module mixes into the render pipeline system. */
+export interface RenderViewPassMethods {
+  fullscreen: ReturnType<typeof createFullscreenGeometry>;
+  passPipelines: Map<string, RenderPipeline | ComputePipeline>;
+  drawFullscreen(command: RenderCommand): void;
+  getPassPipeline(
+    key: string,
+    variant: PassPipelineVariant,
+  ): RenderPipeline | ComputePipeline;
+  /** {@link RenderViewContext.addRenderPass}, for the view in `scope`. */
+  addRenderPass(
+    scope: PassScope,
+    options: RenderPassOptions,
+  ): (ResourceHandle | TextureViewHandle)[];
+  /** {@link RenderViewContext.addComputePass}, for the view in `scope`. */
+  addComputePass(
+    scope: PassScope,
+    options: ComputePassOptions,
+  ): (ResourceHandle | TextureViewHandle)[];
+}
 
 /**
  * A texture for the pass to allocate. `size` defaults to the viewport, `format`

@@ -13,22 +13,20 @@ import type { GeomBuilder } from "geom-builder";
 import type { AABB } from "pex-geom";
 import type { Mat4, TypedArray, Vec3 } from "pex-math";
 import type { Vec3Elements } from "../utils.js";
+import type { Color, CameraRenderView } from "../types.js";
 import type {
-  AttributeData,
-  CameraComponentOptions,
-  CameraHelperComponentOptions,
-  Color,
-  Entity,
-  EntityId,
   GeometryAttribute,
+  GeometryAttributeData,
   GeometryComponentOptions,
-  GridHelperComponentOptions,
-  PointLightComponentOptions,
-  RenderEngine,
-  CameraRenderView,
-  SkinComponentOptions,
-  SpotLightComponentOptions,
-} from "../types.js";
+} from "../components/geometry.js";
+import type { CameraComponentOptions } from "../components/camera.js";
+import type { CameraHelperComponentOptions } from "../components/camera-helper.js";
+import type { Entity, EntityId } from "../entity.js";
+import type { GridHelperComponentOptions } from "../components/grid-helper.js";
+import type { PointLightComponentOptions } from "../components/point-light.js";
+import type { RenderEngine } from "../render-engine.js";
+import type { SkinComponentOptions } from "../components/skin.js";
+import type { SpotLightComponentOptions } from "../components/spot-light.js";
 
 /**
  * Geom-builder's arrays, named after the attributes it was created with, plus
@@ -479,7 +477,7 @@ const getGrid = (grid: GridHelperComponentOptions) => [
     .map((p) => p.toReversed()),
 ];
 /** One flat typed array, or one array per vertex. */
-const isFlatArray = (data: AttributeData): data is TypedArray =>
+const isFlatArray = (data: GeometryAttributeData): data is TypedArray =>
   !Array.isArray(data[0]);
 
 const getVertexAttributeData = (
@@ -510,13 +508,13 @@ const getVertexVector = (
   const isPositionsFlatArray = isFlatArray(positions);
   const positionCount = positions.length / (isPositionsFlatArray ? 3 : 1);
 
-  const offsets = geometry.offsets as AttributeData | undefined;
+  const offsets = geometry.offsets as GeometryAttributeData | undefined;
   const isOffsetsFlatArray = !!offsets && isFlatArray(offsets);
 
-  const scales = geometry.scales as AttributeData | undefined;
+  const scales = geometry.scales as GeometryAttributeData | undefined;
   const isScalesFlatArray = !!scales && isFlatArray(scales);
 
-  const rotations = geometry.rotations as AttributeData | undefined;
+  const rotations = geometry.rotations as GeometryAttributeData | undefined;
   const isRotationsFlatArray = !!rotations && isFlatArray(rotations);
 
   const lines: Vec3[] = Array.from({ length: instances * positionCount * 2 });

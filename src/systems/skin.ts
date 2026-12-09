@@ -1,6 +1,6 @@
 import { mat4 } from "pex-math";
-
-import type { Entity, SkinComponentOptions } from "../types.js";
+import type { Entity } from "../entity.js";
+import type { SkinComponentOptions } from "../components/skin.js";
 
 function updateSkin(skin: SkinComponentOptions) {
   const joints = skin.joints!;

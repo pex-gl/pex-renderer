@@ -2,8 +2,7 @@ import { createTimestampQuery } from "pex-gpu";
 
 import { NAMESPACE } from "../utils.js";
 
-import type { TimestampQuery } from "pex-gpu";
-import type { GpuContext } from "../types.js";
+import type { GpuContext, TimestampQuery } from "pex-gpu";
 
 /** One pass' measured GPU time, in milliseconds. */
 export interface PassTiming {

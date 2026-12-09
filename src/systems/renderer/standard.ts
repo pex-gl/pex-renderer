@@ -28,21 +28,23 @@ import type { Mat4 } from "pex-math";
 import type { LightType } from "../../shaders/light.js";
 import type { BaseRendererSystem, FeatureField } from "./base.js";
 import type {
-  PipelineShaderOptions,
-  Entity,
   LightComponentOptions,
-  MaterialComponentOptions,
-  MaterialHooks,
-  MaterialTexture,
   RendererPassOptions,
   RenderView,
   Shadow2DLightComponentOptions,
   ShadowCastingLightComponentOptions,
-  LightShadow,
   SystemLoad,
   SystemOptions,
-  TextureTransform,
 } from "../../types.js";
+import type { PipelineShaderOptions } from "../../shaders/wgsl.js";
+import type { Entity } from "../../entity.js";
+import type {
+  MaterialComponentOptions,
+  MaterialHooks,
+  MaterialTexture,
+  TextureTransform,
+} from "../../components/material.js";
+import type { LightShadow } from "../render-pipeline/shadow-mapping.js";
 
 /**
  * A light the frame declared no shadow for. The struct members still have to

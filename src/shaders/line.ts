@@ -18,7 +18,7 @@ import {
 } from "./wgsl.js";
 
 import type { FeatureField } from "../systems/renderer/base.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 // Line feature defines. The vertex flags come off the geometry attributes, the
 // material flags off the material component (see LINE_*_FIELDS below).

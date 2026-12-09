@@ -1,21 +1,700 @@
-import type {
-  BloomComponentOptions,
-  ColorCorrectionComponentOptions,
-  DitherComponentOptions,
-  DoFComponentOptions,
-  FilmGrainComponentOptions,
-  FogComponentOptions,
-  FXAAComponentOptions,
-  LensFlareComponentOptions,
-  LutComponentOptions,
-  MSAAComponentOptions,
-  PostProcessingComponentOptions,
-  SMAAComponentOptions,
-  MotionBlurComponentOptions,
-  SSAOComponentOptions,
-  TAAComponentOptions,
-  VignetteComponentOptions,
-} from "../types.js";
+import type { Vec2, Vec3 } from "pex-math";
+import type { GpuTexture } from "pex-gpu";
+import type { Color } from "../types.js";
+
+export interface SSAOComponentOptions {
+  type?: "sao" | "gtao";
+  /**
+   * How far to take the term towards full occlusion: 0 leaves surfaces
+   * unoccluded, 1 applies the estimate as computed.
+   */
+  mix?: number;
+  /** World (view space) size of the occlusion sphere, in meters. */
+  radius?: number;
+  brightness?: number;
+  contrast?: number;
+
+  /** SAO: samples per pixel. */
+  saoSamples?: number;
+  /**
+   * SAO: scales the occlusion sum before the anti-tone map; useful range is
+   * roughly 0.1 to 1. GTAO uses `finalValuePower`.
+   */
+  intensity?: number;
+  /** SAO: bias against occlusion in smooth corners, in meters. */
+  bias?: number;
+  /** SAO: turns of the sampling spiral. Prime, so taps don't line up. */
+  spiralTurns?: number;
+  /**
+   * SAO: reach of the bilateral blur either side of a pixel, in pixels, or
+   * negative to leave the estimate raw. Nine taps span it.
+   */
+  blurRadius?: number;
+  /** SAO: how sharply the bilateral blur rejects a depth difference. */
+  blurSharpness?: number;
+
+  /**
+   * GTAO: azimuthal slices of the horizon search, and the only control over the
+   * low-frequency blotching a spatial denoiser cannot remove. Three is enough
+   * alongside `taa`, which rotates the azimuths per frame and averages the
+   * error between them; without it, raise this rather than `denoisePasses` when
+   * the occlusion reads as a pattern instead of grain.
+   */
+  slices?: number;
+  /** GTAO: steps along each slice. The total tap count is `slices` times it. */
+  stepsPerSlice?: number;
+  /**
+   * GTAO: also estimate the average unoccluded direction, which then drives the
+   * irradiance lookup and the specular occlusion cone instead of the surface
+   * normal and the flat visibility term. Costs the buffer's other three
+   * channels and a handful of transcendentals per slice.
+   */
+  bentNormals?: boolean;
+  /**
+   * GTAO: lets the tuned radius differ from the ground-truth one, countering
+   * biases screen-space gathering has no way to avoid. Expected range [0.3,
+   * 3.0].
+   */
+  radiusMultiplier?: number;
+  /** GTAO: fraction of the radius over which a sample fades out. [0, 1] */
+  falloffRange?: number;
+  /**
+   * GTAO: 1 spreads samples evenly along a slice, higher pulls them towards the
+   * center, where the small crevices are. Expected range [1, 3].
+   */
+  sampleDistributionPower?: number;
+  /**
+   * GTAO: discards samples behind the center sooner, countering a depth buffer
+   * that holds no thickness information. Expected range [0, 0.7].
+   */
+  thinOccluderCompensation?: number;
+  /** GTAO: `occlusion = pow(occlusion, finalValuePower)`. [0.5, 5.0] */
+  finalValuePower?: number;
+  /**
+   * GTAO: trades memory bandwidth against temporal stability and thin-object
+   * accuracy — higher reads a coarser depth mip at the same offset. [0, 30]
+   */
+  depthMipSamplingOffset?: number;
+  /** GTAO: edge-aware denoise passes. 0 leaves the estimate raw. */
+  denoisePasses?: number;
+  /** GTAO: the denoiser's center tap weight. Higher blurs less. */
+  denoiseBlurBeta?: number;
+}
+
+export interface DoFComponentOptions {
+  /**
+   * Take the circle of confusion from the camera's own optics — `focalLength`,
+   * `fStop` and the sensor height the camera system fitted to the viewport.
+   *
+   * False swaps in {@link DoFComponentOptions.blurriness},
+   * {@link DoFComponentOptions.focusRange} and
+   * {@link DoFComponentOptions.focusFalloff}, which describe the same curve for
+   * a scene that has no camera to speak of. Both produce a radius in the same
+   * units through the same cap, so switching changes the curve and never the
+   * scale.
+   *
+   * An orthographic camera has no lens: it defocuses as the one its `fov`
+   * describes would, zoom included. Either way depth is measured from the
+   * camera, so moving an orthographic camera along its axis changes the blur
+   * but not the framing.
+   */
+  physical?: boolean;
+  /** The point to focus on in meters. */
+  focusDistance?: number;
+  /**
+   * Read the depth buffer to find the first intersecting object to focus on
+   * instead of a fixed focus distance.
+   *
+   * A median over a small cross rather than one texel, so a thin object
+   * crossing the reticle does not rack the whole image's focus onto it.
+   */
+  focusOnScreenPoint?: boolean;
+  /** The normalized screen point to focus on when "focusOnScreenPoint" is true. */
+  screenPoint?: Vec2;
+  /**
+   * Multiplier on the circle of confusion, when `physical`. The f-stop and the
+   * focal length decide the blur; this is the artistic override for a shot that
+   * wants more of it than the lens gives.
+   */
+  focusScale?: number;
+  /**
+   * Background blur at infinity, as a fraction of viewport height, when
+   * `physical` is false. The foreground's is unbounded and stops at
+   * {@link DoFComponentOptions.maxCoCRadius}, which is how a real lens behaves.
+   */
+  blurriness?: number;
+  /**
+   * Depth of the in-focus zone around the focus distance in meters, when
+   * `physical` is false.
+   */
+  focusRange?: number;
+  /**
+   * How sharply blur ramps outside that zone, when `physical` is false. 1 is
+   * linear, above holds focus longer then blurs faster, below leaves the zone
+   * immediately.
+   */
+  focusFalloff?: number;
+  /**
+   * Largest circle of confusion radius, as a fraction of viewport height.
+   *
+   * A cap, and also the sample budget: the gather spends
+   * {@link DoFComponentOptions.nearRings}, {@link DoFComponentOptions.farRings}
+   * and {@link DoFComponentOptions.samples} taps over whatever radius the
+   * neighbourhood asks for, so this decides how thinly they can ever be spread.
+   * A fraction of height rather than pixels, which is what keeps one setting
+   * blurring over the same fraction of the image at every resolution.
+   */
+  maxCoCRadius?: number;
+  /**
+   * Most concentric rings the near field's gather may spend. Quality, not
+   * radius.
+   *
+   * A cap rather than a count: one ring per pixel of radius resolves a disc
+   * exactly, so the gather takes that many until this binds. Below it a small
+   * circle of confusion costs proportionally fewer taps; above it the rings
+   * spread and the mip chain covers the gap, which shows as coverage falling
+   * off in steps one ring apart.
+   *
+   * Rings are evenly spaced and carry samples in proportion to their
+   * circumference, so tap density is uniform per unit area and one mip level
+   * serves the whole kernel. Raising this converges on a flat disc; it does not
+   * change how far the blur reaches.
+   *
+   * Separate from {@link DoFComponentOptions.farRings} because the two spans are
+   * not comparable: a foreground scatters in from wherever it is, so the near
+   * field is sized by the neighbourhood, where the far field is sized by one
+   * pixel's own defocus. The near field is therefore the one a shared cap
+   * starves.
+   */
+  nearRings?: number;
+  /**
+   * Most concentric rings the far field's gather may spend. Quality, not
+   * radius. See {@link DoFComponentOptions.nearRings}.
+   */
+  farRings?: number;
+  /**
+   * Samples in the first ring; ring i carries i times this. Quality, not
+   * radius.
+   */
+  samples?: number;
+  /**
+   * Let each ring of the far field occlude the rings beyond it, approximating a
+   * depth ordering within the background: two background surfaces at different
+   * depths then read as two surfaces rather than one average. Off is the plain
+   * weighted sum, where the further one bleeds through.
+   *
+   * Only within the background. How far the background bleeds over the geometry
+   * in front of it is capped by that geometry's own defocus, which is
+   * unconditional and not this.
+   */
+  ringOcclusion?: boolean;
+  /**
+   * Filter the gathered fields before compositing, which is what removes the
+   * ring structure a modest sample budget leaves behind. One pass and two half
+   * resolution textures.
+   */
+  postFilter?: boolean;
+  /**
+   * Blur the sharp image by its own small radius where the half-resolution
+   * gather is too coarse to describe one — about one to three pixels.
+   *
+   * What stops focus racking from popping as content crosses that width. Three
+   * extra full-resolution taps.
+   */
+  transitionBlur?: boolean;
+  /**
+   * Per-channel displacement of the bokeh, as a fraction of its radius. 0 skips
+   * the three taps it costs.
+   *
+   * Only the fringing that scales with the circle of confusion belongs here.
+   * The lateral kind scales with distance from the optical centre instead,
+   * which is a different function of a different variable and belongs with
+   * distortion and vignetting, after the tone map.
+   */
+  chromaticAberration?: number;
+  /**
+   * Threshold for out of focus highlights, on the luma of the exposed image —
+   * the units bloom thresholds in, so the two effects agree on what counts as
+   * bright.
+   */
+  luminanceThreshold?: number;
+  /**
+   * Extra punch for out of focus highlights, as a multiplier approaching `1 +
+   * luminanceGain`. Artistic, and off by default.
+   *
+   * Not an energy correction, despite what the control is usually called
+   * elsewhere: a normalised gather of unclamped radiance already spreads a
+   * highlight over its disc correctly, since a point of radiance `L` covering
+   * one pixel over a disc of area `A` arrives at `L / A` per pixel on its own.
+   * The boost older depth of field carries exists because a clamped pipeline
+   * destroyed the highlight's real intensity before the blur ran. Nothing is
+   * clamped here, so raising this makes bokeh brighter than the lens would —
+   * which is a look, not a fix.
+   */
+  luminanceGain?: number;
+  /**
+   * Half-width of the ramp into the highlight boost, as a fraction of
+   * {@link DoFComponentOptions.luminanceThreshold}. 0 is a hard cutoff, 0.5 a
+   * wide fade.
+   *
+   * The boost is multiplied by a per-pixel circle of confusion, which is never
+   * perfectly steady, so a hard cutoff turns a highlight sitting at the
+   * threshold into one that blinks instead of one that fades in as it
+   * defocuses.
+   */
+  luminanceKnee?: number;
+  /**
+   * Show the circle of confusion instead of the image: near red, far blue, the
+   * tile's gather radius green.
+   */
+  debug?: boolean;
+}
+
+export interface MSAAComponentOptions {
+  /** Multisample anti-aliasing samples: 1 or 4. */
+  sampleCount?: number;
+}
+
+export interface FXAAComponentOptions {
+  /** For edge luma threshold: 0 to 4. */
+  quality?: number;
+  /** Higher = softer. Helps mitigate fireflies but will blur small details. */
+  subPixelQuality?: number;
+}
+
+export interface SMAAComponentOptions {
+  /** 0 to 3 (60/80/95/99% of the quality). */
+  quality?: number;
+  edges?: "luma" | "color" | "depth";
+  /**
+   * Lower the luma or color edge threshold where the depth buffer has an edge,
+   * scaling it up everywhere else: geometry stays antialiased while texture
+   * detail is left alone.
+   */
+  predication?: boolean;
+  /** Depth difference counting as an edge for predication. */
+  predicationThreshold?: number;
+  /** How much predication scales the edge threshold up: 1 to 5. */
+  predicationScale?: number;
+  /** How much predication lowers the threshold at depth edges: 0 to 1. */
+  predicationStrength?: number;
+  /**
+   * `"t2x"` jitters the camera between two sub-pixel positions and resolves
+   * each frame with the previous one. Temporal antialiasing supersedes it: with
+   * `taa` on, this runs as 1x.
+   */
+  mode?: "1x" | "t2x";
+  /**
+   * T2x only: reproject the previous frame through the velocity buffer rather
+   * than blending it in place, which ghosts anything moving.
+   */
+  reprojection?: boolean;
+  /**
+   * T2x reprojection: the higher, the sooner a pixel whose motion changed stops
+   * blending with its history. 0 to 80.
+   */
+  reprojectionWeightScale?: number;
+}
+
+export interface MotionBlurComponentOptions {
+  /**
+   * Fraction of the frame the shutter is open, scaling the motion that is
+   * smeared along. 1 blurs the whole frame's motion; 0 skips the effect.
+   */
+  intensity?: number;
+  /** Samples gathered per pixel. The reference uses 35. */
+  samples?: number;
+  /**
+   * Tile size in pixels, and so the longest motion the filter can represent:
+   * the neighbourhood pass reaches exactly one tile out, and anything moving
+   * further arrives from a tile nothing looked at. Raising it widens the
+   * longest streak and coarsens where streaks begin and end.
+   */
+  tileSize?: number;
+  /**
+   * Bias on the unblurred centre sample's weight. Higher keeps more of the
+   * original pixel, which is what stops thin features thinning out.
+   */
+  centerWeightBias?: number;
+  /**
+   * How quickly sampling swings from across the dominant motion to along the
+   * pixel's own as that motion grows.
+   */
+  directionBlend?: number;
+  /** Baseline jitter in pixels, divided by the sample count. */
+  jitterScale?: number;
+  /**
+   * How far from a tile border a pixel starts borrowing the neighbouring tile's
+   * motion, trading a visible seam between tiles for noise.
+   */
+  tileBlend?: number;
+}
+
+export interface TAAComponentOptions {
+  /**
+   * Paint what the resolve decided rather than what it produced: red where
+   * there is no history to blend, orange where reprojection was rejected,
+   * yellow where the depth test called it a disocclusion, magenta where the
+   * history was off-screen, and otherwise blue with green rising as the
+   * neighbourhood clip had to overrule the history.
+   *
+   * Published as `"taa.debug"` from a pass of its own, so reading it does not
+   * disturb the accumulator.
+   */
+  debug?: boolean;
+  /**
+   * Weight given to the current frame, so roughly one over the number of frames
+   * accumulated. Lower converges further and ghosts more; the jitter sequence
+   * is eight frames long, so below ~0.05 the window outruns it.
+   */
+  blendFactor?: number;
+  /**
+   * Half-width of the variance term of the history clipping box, in standard
+   * deviations of the 3x3 neighbourhood.
+   *
+   * It can only widen that box, never narrow it: the floor is the
+   * neighbourhood's own rounded min/max extent, which a converged history lies
+   * inside by construction. So raising it lets more ghosting survive on noisy
+   * content whose real range exceeds one 3x3, and lowering it does nothing
+   * below ~1.
+   */
+  varianceGamma?: number;
+  /**
+   * Contrast-adaptive sharpening applied after the resolve, winning back the
+   * softness that resampling the history every frame introduces. 0 skips the
+   * pass; 1 is the reference's strongest setting.
+   */
+  sharpness?: number;
+  /**
+   * How far the depth recorded where a pixel reprojects to may differ from the
+   * depth that pixel's surface would have had there, as a fraction of it,
+   * before the history is taken to describe something else and thrown away.
+   *
+   * This is what catches a surface that was hidden last frame and is visible
+   * now: neighbourhood clipping only asks whether the history looks plausible
+   * beside its neighbours, which an occluder of similar colour passes while
+   * being entirely the wrong surface. Costs one full-screen pass and one
+   * half-float texture kept between frames; 0 skips both.
+   */
+  disocclusionTolerance?: number;
+}
+
+export interface FogComponentOptions {
+  color?: Color;
+  start?: number;
+  density?: number;
+  /**
+   * Opacity the fog never exceeds, so the background stays visible at any
+   * distance — infinitely far under an infinite far plane, where it would
+   * otherwise turn entirely into the fog colour.
+   */
+  maxOpacity?: number;
+  /**
+   * Distance from the camera, in meters, past which nothing is fogged. Excludes
+   * the background, e.g. a sky that already holds its own haze, once larger
+   * than the scene. Infinite by default: everything is fogged.
+   */
+  cutoffDistance?: number;
+  sunPosition?: Vec3;
+  sunDispertion?: number;
+  sunIntensity?: number;
+  sunColor?: Color;
+  inscatteringCoeffs?: Vec3;
+}
+
+export interface BloomComponentOptions {
+  /** The bloom quality: 0 or 1 (0 is faster but flickers). */
+  quality?: number;
+  /** The function used to determine the brightness of a pixel for the threshold. */
+  colorFunction?: "luma" | "luminance" | "average";
+  /** The brightness value at which pixels are filtered out for the threshold. */
+  threshold?: number;
+  /**
+   * Half-width of the ramp into the glare, as a fraction of
+   * {@link BloomComponentOptions.threshold}. 0 is a hard cutoff, 0.5 a wide
+   * fade.
+   *
+   * Content sitting at the threshold is what it is for: a hard cutoff turns any
+   * few-percent wobble in such a pixel — a temporal resolve's residual, a thin
+   * line's coverage — into a swing across the whole cutoff, which reads as
+   * flicker in the glare.
+   */
+  softKnee?: number;
+  /** The source texture for the threshold. */
+  source?: "color" | "emissive";
+  /** The strength of the bloom effect. */
+  intensity?: number;
+  /**
+   * Per-level gain applied as the pyramid is built: how much glare gets blended
+   * in, not how far it spreads. {@link BloomComponentOptions.levels} is what
+   * sets the extent.
+   */
+  radius?: number;
+  /**
+   * Levels in the downsample pyramid, each doubling how far the glare spreads.
+   *
+   * Omitted means as many as the viewport has texels for — the widest, haziest
+   * bloom, and the only choice that is resolution-independent. A lower count is
+   * the tighter, more contained look, and nothing else exposes it.
+   */
+  levels?: number;
+}
+
+export interface LensFlareComponentOptions {
+  /** Overall strength, applied where the flare is added to the image. */
+  intensity?: number;
+  /** Multiplies every family. A lens coating tints what it fails to transmit. */
+  tint?: number[];
+  /**
+   * Brightness above which a pixel flares, after exposure.
+   *
+   * Well above bloom's: bloom glares off anything past the display's white,
+   * while a ghost is a source bright enough to reflect twice off coated glass
+   * and still register. A low value here puts faint copies of the whole image
+   * across the frame.
+   */
+  threshold?: number;
+  /** Half-width of the ramp into the flare, as a fraction of the threshold. */
+  softKnee?: number;
+  /**
+   * "bloom" reads bloom's pyramid instead of thresholding again, which costs
+   * nothing in a scene that already pays for bloom — at the price of the cutoff
+   * and the softness both becoming bloom's, and of
+   * {@link LensFlareComponentOptions.blur} selecting a pyramid level rather than
+   * running a filter.
+   *
+   * Falls back to its own bright pass whenever bloom is off.
+   */
+  source?: false | "bloom";
+  /**
+   * Ceiling on the bright pass, in exposed units, applied before the threshold.
+   *
+   * A flare spreads a source's energy over an area, so what survives at a given
+   * distance is the source's value times a falloff — and since display white is
+   * a fixed number, the distance at which a flare stops being visible grows
+   * with the source. Without a ceiling a bright enough highlight draws spikes
+   * across the whole frame. Raise it for more reach, not
+   * {@link LensFlareComponentOptions.streakLength}.
+   */
+  clamp?: number;
+  /**
+   * Dual-filter blur levels applied to the bright pass before the ghosts and
+   * the halo resample it, and so how soft they are.
+   *
+   * They magnify what they read — a ghost at scale three covers nine times the
+   * area of its source — and no filter recovers detail a quarter-resolution
+   * pass never had, so the softness has to be in the texture. Nearly free: each
+   * level is a quarter the area of the one above it.
+   *
+   * The streaks read the unblurred pass instead. A spike is the diffraction of
+   * a peak, and a blurred peak diffracts into a band.
+   */
+  blur?: number;
+  /**
+   * Ghosts per family. Each is the aperture imaged by one pair of internal
+   * reflections, so the count is how many surface pairs the lens is standing in
+   * for.
+   */
+  ghosts?: number;
+  /** Ghosts on the far side of the optical axis from their source. */
+  ghostIntensity?: number;
+  /** Ghosts on the source's own side, from an odd number of reflections. */
+  reversedIntensity?: number;
+  /**
+   * Ghosts wrapped around the axis in polar coordinates, so a bright point
+   * draws an arc rather than a disc. The family that reads as a lens rather
+   * than as a row of discs.
+   */
+  warpedIntensity?: number;
+  /**
+   * Scale of the first ghost, as a multiple of the source's distance from the
+   * axis.
+   */
+  ghostStart?: number;
+  /**
+   * Exponent the scales grow by. Above 1 the ghosts crowd near the axis and
+   * spread towards the frame edge, which is what a real ghost series does; 1 is
+   * an even march no lens produces.
+   */
+  ghostSpacing?: number;
+  /** Multiplied in per ghost, so the series fades as it marches out. */
+  ghostDimmer?: number;
+  /** The ring drawn by everything at a fixed distance from the optical axis. */
+  haloIntensity?: number;
+  /** That distance, in screen heights. */
+  haloRadius?: number;
+  /**
+   * Radial dispersion, as a fraction of the frame.
+   *
+   * Lateral: it grows with distance from the optical axis and vanishes on it,
+   * so it fringes the frame edges and never the middle. Past a few percent the
+   * families separate into three coloured copies instead of fringing.
+   */
+  chromaticAberration?: number;
+  /** Steps in the spectral sweep. Under three the sweep bands visibly. */
+  chromaticSamples?: number;
+  /**
+   * How strongly flares are suppressed near the optical axis, 0 to 1.
+   *
+   * Every family's coordinates converge there, so without it a source draws
+   * every ghost on top of itself.
+   */
+  vignette?: number;
+  /**
+   * The diaphragm's diffraction spikes.
+   *
+   * Needs a diaphragm: with {@link PostProcessingComponentOptions.blades} under
+   * three the aperture is round and produces none, unless
+   * {@link LensFlareComponentOptions.streakDirections} names axes directly.
+   */
+  streakIntensity?: number;
+  /**
+   * Length of a whole spike, as a fraction of viewport width — it reaches half
+   * of this in each direction from the source. 0.5 spans half the frame; 2 runs
+   * off both edges, which a bright enough source really does.
+   */
+  streakLength?: number;
+  /**
+   * Brightness a pixel needs to spike, on top of the flare threshold.
+   *
+   * Its own cutoff because a spike is the peak's artifact: what should streak
+   * is the few sources bright enough to diffract visibly, not everything that
+   * cleared the threshold for a ghost.
+   */
+  streakThreshold?: number;
+  /** Rotates the spikes, in radians, on top of the diaphragm's own rotation. */
+  streakRotation?: number;
+  /**
+   * Passes the streak filter is allowed, each six taps at an eighth resolution.
+   *
+   * A budget, not a length: how many are used follows from
+   * {@link LensFlareComponentOptions.streakLength}, because the stride can only
+   * grow so far between passes before the spike breaks into beads, and reaching
+   * further than that costs another pass. Set below what a length needs and the
+   * spike comes out short rather than beaded.
+   */
+  streakIterations?: number;
+  /**
+   * Spike axes, or 0 to take them from the diaphragm.
+   *
+   * 1 is the single streak a cylindrical anamorphic element gives, which is not
+   * the aperture's doing and so has no blade count behind it. Each axis is
+   * bidirectional, so it draws two spikes.
+   */
+  streakDirections?: number;
+}
+
+export interface LutComponentOptions {
+  texture: GpuTexture;
+}
+
+export interface ColorCorrectionComponentOptions {
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  hue?: number;
+}
+
+export interface VignetteComponentOptions {
+  radius?: number;
+  intensity?: number;
+}
+
+export interface FilmGrainComponentOptions {
+  quality?: number;
+  size?: number;
+  intensity?: number;
+  colorIntensity?: number;
+  luminanceIntensity?: number;
+  speed?: number;
+}
+
+/**
+ * Dithers the output where its format rounds (8 and 10-bit), hiding banding in
+ * smooth gradients. Leave off for an image meant for further editing: export
+ * the float image instead.
+ */
+export interface DitherComponentOptions {
+  /**
+   * Vary the pattern every frame so it averages out on screen. Off for a static
+   * one.
+   */
+  temporal?: boolean;
+}
+
+export interface PostProcessingComponentOptions {
+  ssao?: SSAOComponentOptions;
+  dof?: DoFComponentOptions;
+  bloom?: BloomComponentOptions;
+  fog?: FogComponentOptions;
+  vignette?: VignetteComponentOptions;
+  lut?: LutComponentOptions;
+  colorCorrection?: ColorCorrectionComponentOptions;
+  fxaa?: FXAAComponentOptions;
+  smaa?: SMAAComponentOptions;
+  taa?: TAAComponentOptions;
+  motionBlur?: MotionBlurComponentOptions;
+  msaa?: MSAAComponentOptions;
+  filmGrain?: FilmGrainComponentOptions;
+  dither?: DitherComponentOptions;
+  lensFlare?: LensFlareComponentOptions;
+  /**
+   * Diaphragm blades. Under three the aperture is round.
+   *
+   * On the parent rather than on one effect because more than one images it:
+   * {@link DoFComponentOptions} draws its bokeh as the opening itself, and
+   * {@link LensFlareComponentOptions} draws its starburst as that opening's
+   * diffraction pattern — one lens, so one description.
+   *
+   * The bokeh's shape holds at every defocus amount, as a real aperture's does:
+   * a six-bladed diaphragm is hexagonal whether the disc is three pixels or
+   * three hundred. What makes a small bokeh look round is that a three-pixel
+   * hexagon cannot be resolved, which is a sampling limit rather than the shape
+   * changing.
+   */
+  blades?: number;
+  /** Diaphragm rotation in radians. */
+  bladeRotation?: number;
+  /**
+   * Rounds the blades off, 0 straight to 1 circular.
+   *
+   * Rounds the starburst away with them: a curved blade has no straight edge to
+   * diffract a spike off, so a fully circular diaphragm produces none.
+   */
+  bladeCurvature?: number;
+  /**
+   * Grading exposure in stops, applied after every effect and before the tone
+   * map — positive brightens.
+   *
+   * Distinct from {@link CameraComponentOptions}' exposure, which is the
+   * sensor's: this brightens the bloom and flare already in the image, where
+   * opening the camera up produces more of them.
+   */
+  exposure?: number;
+  /**
+   * Tone map operator, or null to leave the image linear and un-mapped: values
+   * above 1 are kept, in `rgba16float`, until the canvas clips them.
+   */
+  toneMap?:
+    | "aces"
+    | "acesHill"
+    | "agx"
+    | "agxGolden"
+    | "agxNeedle"
+    | "agxPunchy"
+    | "filmic"
+    | "hejl"
+    | "lottes"
+    | "neutral"
+    | "reinhard"
+    | "reinhard2"
+    | "reinhardJodie"
+    | "uchimura"
+    | "uncharted2"
+    | "unreal"
+    | null;
+  opacity?: number;
+}
 
 /**
  * The post-processing factory, doubling as a namespace of subcomponent

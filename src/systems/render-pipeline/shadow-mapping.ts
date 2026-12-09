@@ -14,19 +14,103 @@ import {
 } from "../../utils.js";
 
 import type { AABB } from "pex-geom";
-import type { Mat4, Vec3 } from "pex-math";
+import type { Mat4, Vec2, Vec3 } from "pex-math";
+import type { GpuTexture } from "pex-gpu";
 import type {
-  Entity,
-  PointLightComponentOptions,
-  RendererSystem,
-  RenderPipelineSystem,
   RenderView,
+  RendererSystem,
   ShadowCastingLightComponentOptions,
-  ShadowMappingMethods,
-  LightShadow,
   SystemOptions,
 } from "../../types.js";
 import type { ResourceHandle } from "../../frame-graph/types.js";
+import type { Entity } from "../../entity.js";
+import type { PointLightComponentOptions } from "../../components/point-light.js";
+import type { RenderPipelineSystem } from "./render-pipeline.js";
+
+/**
+ * What one light's shadow map is, for one declaration scope.
+ *
+ * Everything here depends on the caster set as well as the light — the frustum
+ * is fitted to it, and the bucket slot is handed out per scope — so it cannot
+ * live flat on the component: a light without a `layer` is declared once per
+ * camera layer, and a single set of fields would leave every camera but the
+ * last shading against another scope's projection.
+ */
+export interface LightShadow {
+  /** Whether the map is a cube (point lights) rather than a 2D layer. */
+  cubemap: boolean;
+  /**
+   * The size-bucketed array this map is a layer of, shared with every other
+   * caster of the same size: which bucket binding the shader samples, and the
+   * light's slot in it.
+   */
+  bucket: number;
+  layer: number;
+  /** The fitted frustum, which PCSS linearises the stored depth against. */
+  near: number;
+  far: number;
+  /**
+   * The bulb radius as a fraction of the map, which is what makes a penumbra
+   * scale with the light's physical size: PCSS works in shadow-map UV, and the
+   * same bulb covers more of a map fitted tightly to the casters than of one
+   * that spans the scene. Measured where the projection holds it constant —
+   * across the box for an orthographic light, at the near plane for a
+   * perspective one.
+   */
+  radiusUV: Vec2;
+  /** Fitted to the scope's casters, so it must be sampled with its own map. */
+  projectionMatrix: Mat4;
+  /** Resolved during execution; unset when the light did not cast this scope. */
+  texture: GpuTexture | undefined;
+}
+
+/** The members this module mixes into the render pipeline system. */
+export interface ShadowMappingMethods {
+  checkLight(
+    light: ShadowCastingLightComponentOptions,
+    lightEntity: Entity,
+  ): true | undefined;
+  getLightVolumeTest(
+    lightEntity: Entity,
+    light: ShadowCastingLightComponentOptions,
+  ): (worldBounds: AABB) => boolean;
+  getLightShadow(
+    light: ShadowCastingLightComponentOptions,
+    scope: string,
+  ): LightShadow;
+  computeLightProperties(
+    lightEntity: Entity,
+    light: ShadowCastingLightComponentOptions,
+    participants: Entity[],
+    shadow: LightShadow,
+  ): void;
+  computePointLightProperties(
+    lightEntity: Entity,
+    light: PointLightComponentOptions,
+    participants: Entity[],
+    shadow: LightShadow,
+  ): void;
+  createShadowMapBucket(
+    size: number,
+    count: number,
+    cubemap: boolean,
+    scope: string,
+  ): ResourceHandle;
+  declareShadowMaps(
+    entities: Entity[],
+    renderers: RendererSystem[],
+    layer: string | undefined,
+  ): { shadowMaps: ResourceHandle[] };
+  renderShadowMap(
+    kind: LightKind,
+    lightEntity: Entity,
+    entities: Entity[],
+    renderers: RendererSystem[],
+    scope: string,
+    shadowMap: ResourceHandle,
+    shadow: LightShadow,
+  ): void;
+}
 
 const MIN_NEAR = 0.01;
 

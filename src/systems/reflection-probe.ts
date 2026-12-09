@@ -18,15 +18,37 @@ import {
   reflectionProbePrefilterShader,
 } from "../shaders/reflection-probe.js";
 
-import type { Mat4, Vec3 } from "pex-math";
+import type { Mat3, Mat4, Vec3 } from "pex-math";
+import type { GpuBuffer, GpuTexture } from "pex-gpu";
 import type { ResourceHandle } from "../frame-graph/types.js";
-import type {
-  Entity,
-  EntityId,
-  GpuTexture,
-  ReflectionProbePrebakedData,
-  SystemOptions,
-} from "../types.js";
+import type { SystemOptions } from "../types.js";
+import type { Entity, EntityId } from "../entity.js";
+import type { ReflectionProbePrebakedData } from "../components/reflection-probe.js";
+
+/**
+ * Baked image-based lighting resources for a reflection probe entity. Field
+ * naming follows the glTF `EXT_lights_image_based` vocabulary (specular
+ * cubemap
+ *
+ * - Irradiance coefficients) so a future loader maps onto it directly.
+ */
+export interface ReflectionProbeCache {
+  /** Prefiltered specular radiance cubemap (roughness mapped to mip level). */
+  specularTexture: GpuTexture;
+  /** L2 spherical harmonics diffuse irradiance coefficients (9 × vec4f). */
+  irradianceCoefficients: GpuBuffer;
+  /** Trilinear sampler for the specular cubemap. */
+  sampler: GPUSampler;
+  /**
+   * Mip levels in specularTexture; drives the shader's roughness-to-lod
+   * mapping.
+   */
+  roughnessLevels: number;
+  /** Rotation applied to the sampled reflection/normal directions. */
+  rotation?: Mat3 | undefined;
+  /** Multiplier applied to the probe's indirect diffuse + specular output. */
+  intensity?: number | undefined;
+}
 
 // Base cube face size; the prefiltered roughness levels are its mip chain.
 const CUBEMAP_SIZE = 256;

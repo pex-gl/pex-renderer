@@ -21,19 +21,73 @@ import createSkyboxRenderer from "./systems/renderer/skybox.js";
 
 import { FrameGraph } from "./frame-graph/frame-graph.js";
 import { getDefaultViewport, mapValues } from "./utils.js";
-
+import type { GpuContext, GpuTexture } from "pex-gpu";
 import type {
-  BakesContext,
-  Entity,
-  GpuContext,
-  GpuTexture,
-  RenderEngineOptions,
-  RenderEngineStages,
   CameraRenderView,
+  RendererSystem,
   System,
+  SystemLoad,
   SystemOptions,
 } from "./types.js";
 import type { ResourceHandle } from "./frame-graph/types.js";
+import type { Entity } from "./entity.js";
+import type { RenderPipelineStages } from "./systems/render-pipeline/render-pipeline.js";
+
+export interface RenderEngineOptions {
+  width?: number;
+  height?: number;
+  renderers?: RendererSystem[];
+  /** Overrides the engine's accumulated time for this render call. */
+  time?: number;
+}
+
+// `debug` is a method here, not the `System` flag of the same name.
+export interface RenderEngine extends Omit<System, "debug" | "load"> {
+  /** Resolves to each camera's output textures, keyed by name. */
+  render: (
+    entities: Entity[],
+    cameraEntities: Entity | Entity[],
+    options?: RenderEngineOptions,
+  ) => Record<string, GpuTexture>[];
+  load: SystemLoad;
+  debug: (enable: boolean) => void;
+  systems: System[];
+  renderers: RendererSystem[];
+}
+
+/**
+ * The pipeline's samplers, bound by its own passes and handed to every
+ * post-processing sub-pass.
+ */
+export interface Samplers {
+  /** Filtered, clamped: color reads, the blit, and the SMAA lookups. */
+  linear: GPUSampler;
+  /** Unfiltered, clamped: depth and motion vector reads. */
+  nearest: GPUSampler;
+  /** Filtered, repeating: the tiled SSAO noise textures. */
+  linearRepeat: GPUSampler;
+}
+
+/** What every stage callback receives. */
+export interface FrameContext {
+  ctx: GpuContext;
+  frameGraph: FrameGraph<RenderEngineStages>;
+  time: number;
+  /** Frames rendered. Indexes temporal sequences and detects a gap. */
+  frameIndex: number;
+  samplers: Samplers;
+}
+
+/** Context of the `bakes` stage, entered once per frame before any view. */
+export interface BakesContext extends FrameContext {
+  /** Set when a callback declares a bake, so the frame flushes it. */
+  declared: boolean;
+}
+
+/** Each render engine stage, with the context its callbacks receive. */
+export type RenderEngineStages = RenderPipelineStages & {
+  bakes: BakesContext;
+};
 
 /**
  * Every stage a frame enters, in order: `bakes` once per frame, then

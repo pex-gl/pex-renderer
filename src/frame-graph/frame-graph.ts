@@ -20,8 +20,7 @@ import compilePlan from "./compile.js";
 import executePlan from "./execute.js";
 import inspectGraph from "./inspect.js";
 import { PassProfiler } from "./profile.js";
-
-import type { GpuBuffer, GpuContext, GpuTexture } from "../types.js";
+import type { GpuBuffer, GpuContext, GpuTexture } from "pex-gpu";
 import type { GraphState } from "./state.js";
 import type { PoolStats } from "./pool.js";
 import type { GraphInspection } from "./inspect.js";

@@ -9,13 +9,9 @@ import {
 } from "../utils.js";
 
 import type { FrustumBounds } from "cameras";
-import type {
-  CameraComponentOptions,
-  Entity,
-  SystemOptions,
-  SystemUpdateOptions,
-  Viewport,
-} from "../types.js";
+import type { SystemOptions, SystemUpdateOptions, Viewport } from "../types.js";
+import type { CameraComponentOptions } from "../components/camera.js";
+import type { Entity } from "../entity.js";
 
 /**
  * A camera after the component has applied its defaults. The math below reads

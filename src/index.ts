@@ -11,6 +11,9 @@ export {
   /** Every stage a frame enters, in order. */
   RENDER_ENGINE_STAGES,
 } from "./render-engine.js";
+export type * from "./entity.js";
+export type * from "./render-engine.js";
+export type * from "./world.js";
 export * from "./fullscreen-geometry.js";
 export { default as createFullscreenGeometry } from "./fullscreen-geometry.js";
 

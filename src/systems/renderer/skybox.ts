@@ -11,16 +11,15 @@ import {
   getSkyboxEnvMap,
 } from "../../utils.js";
 import createFullscreenGeometry from "../../fullscreen-geometry.js";
-
 import type {
-  PipelineShaderOptions,
-  Entity,
   RendererPassOptions,
   RenderView,
-  SkyboxComponentOptions,
   SystemOptions,
 } from "../../types.js";
 import type { BaseRendererSystem } from "./base.js";
+import type { PipelineShaderOptions } from "../../shaders/wgsl.js";
+import type { Entity } from "../../entity.js";
+import type { SkyboxComponentOptions } from "../../components/skybox.js";
 
 const IDENTITY_MAT3 = mat3.create();
 const IDENTITY_MAT4 = mat4.create();

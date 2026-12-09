@@ -6,7 +6,7 @@ import {
   getDefineFlags,
   vertexOutputStruct,
 } from "./wgsl.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { PipelineShaderOptions } from "./wgsl.js";
 
 const PASS_DEFINE = {
   premultipliedAlpha: "USE_PREMULTIPLIED_ALPHA",

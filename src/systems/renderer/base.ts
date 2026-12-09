@@ -16,22 +16,26 @@ import type {
   VertexAttribute,
 } from "pex-gpu";
 import type { Mat2x3, Mat3, Mat4, Vec2, Vec3 } from "pex-math";
-import type { ModelStructOptions } from "../../shaders/wgsl.js";
+import type {
+  ModelStructOptions,
+  PipelineShaderOptions,
+} from "../../shaders/wgsl.js";
+import type {
+  RendererPassOptions,
+  RendererSystem,
+  RenderView,
+  SystemDispose,
+  SystemOptions,
+  SystemUpdate,
+} from "../../types.js";
 import type {
   BlendMode,
   MaterialComponentOptions,
   MaterialTexture,
-  Entity,
-  PipelineShaderOptions,
-  RendererPassOptions,
-  RendererSystem,
-  RenderView,
-  SkinComponentOptions,
-  SystemDispose,
-  SystemOptions,
-  SystemUpdate,
   TextureTransform,
-} from "../../types.js";
+} from "../../components/material.js";
+import type { Entity } from "../../entity.js";
+import type { SkinComponentOptions } from "../../components/skin.js";
 
 /**
  * One packed uniform block; pex-gpu does not export `PackableValue` itself.

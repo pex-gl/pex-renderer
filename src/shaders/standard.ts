@@ -36,8 +36,7 @@ import { ROUGHNESS_LEVELS, SH_COEFFICIENT_COUNT } from "./reflection-probe.js";
 import { LIGHT_STRUCTS } from "./light.js";
 import type { LightType } from "./light.js";
 import type { FeatureField } from "../systems/renderer/base.js";
-import type { MaterialTextureBinding } from "./wgsl.js";
-import type { PipelineShaderOptions } from "../types.js";
+import type { MaterialTextureBinding, PipelineShaderOptions } from "./wgsl.js";
 
 const MATERIAL_DEFINE = {
   unlitWorkflow: "USE_UNLIT_WORKFLOW",

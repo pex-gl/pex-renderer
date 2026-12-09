@@ -4,8 +4,7 @@ import { NAMESPACE } from "../utils.js";
 import { isTextureDescriptor } from "./state.js";
 
 import { ResourcePool } from "./pool.js";
-
-import type { GpuTexture } from "../types.js";
+import type { GpuTexture } from "pex-gpu";
 import type {
   AttachmentSite,
   GraphState,

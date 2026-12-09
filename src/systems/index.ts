@@ -18,9 +18,12 @@ export type * from "./camera.js";
 export type * from "./controls.js";
 export * from "./geometry.js";
 export type * from "./helper.js";
+export type * from "./light.js";
 export type * from "./reflection-probe.js";
 export type * from "./skybox.js";
+export type * from "./transform.js";
 
+export type * from "./render-pipeline/culling.js";
 export { default as cullingPipelineMethods } from "./render-pipeline/culling.js";
 export * from "./render-pipeline/post-processing.js";
 export { default as postProcessingPipelineMethods } from "./render-pipeline/post-processing.js";

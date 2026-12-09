@@ -1,4 +1,8 @@
-import type { SkeletonHelperComponentOptions } from "../types.js";
+import type { Color } from "../types.js";
+
+export interface SkeletonHelperComponentOptions {
+  color?: Color | Color[];
+}
 
 /** Skeleton helper component */
 export default (options?: SkeletonHelperComponentOptions) => ({

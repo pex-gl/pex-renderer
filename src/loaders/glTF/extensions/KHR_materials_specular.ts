@@ -2,7 +2,7 @@ import { resolveTexture } from "../texture.js";
 
 import type * as GLTF from "types-gltf";
 import type { KHR_materials_specular } from "types-gltf/extensions";
-import type { GpuContext } from "../../../types.js";
+import type { GpuContext } from "pex-gpu";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
 /** @internal */

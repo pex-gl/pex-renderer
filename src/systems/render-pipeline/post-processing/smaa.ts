@@ -11,9 +11,9 @@ import {
 import { NAMESPACE } from "../../../utils.js";
 import { resolvePassFormat } from "../render-textures.js";
 import { createHistoryPair, createHistoryTracker } from "./history.js";
-
-import type { Entity, GpuContext, GpuTexture } from "../../../types.js";
+import type { GpuContext, GpuTexture } from "pex-gpu";
 import type { PostProcessingEffect } from "../post-processing.js";
+import type { Entity } from "../../../entity.js";
 
 // `quality` indexes the reference's presets. Low and medium drop diagonal and
 // corner detection outright, which is most of what makes them cheap.

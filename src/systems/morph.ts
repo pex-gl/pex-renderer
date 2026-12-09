@@ -1,8 +1,8 @@
+import type { Entity } from "../entity.js";
 import type {
-  Entity,
   MorphAttribute,
   MorphComponentOptions,
-} from "../types.js";
+} from "../components/morph.js";
 
 function blendScalar(
   source: number,

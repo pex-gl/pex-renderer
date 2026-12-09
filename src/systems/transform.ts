@@ -4,14 +4,24 @@ import { aabb } from "pex-geom";
 import { TEMP_AABB, TEMP_MAT4, TEMP_BOUNDS_POINTS } from "../utils.js";
 
 import type { AABB } from "pex-geom";
-import type { Mat4 } from "pex-math";
-import type {
-  Entity,
-  EntityId,
-  MaterialComponentOptions,
-  TransformCache,
-  TransformComponentOptions,
-} from "../types.js";
+import type { Mat4, Vec3 } from "pex-math";
+import type { TransformComponentOptions } from "../components/transform.js";
+import type { Entity, EntityId } from "../entity.js";
+import type { MaterialComponentOptions } from "../components/material.js";
+
+/** Transform state cached per entity by the transform system. */
+export interface TransformCache {
+  transform: TransformComponentOptions;
+  modelMatrix: Mat4;
+  /** Last frame's `modelMatrix`, for reprojecting between frames. */
+  previousModelMatrix: Mat4;
+  /** Cleared once the first `modelMatrix` has been copied into the previous. */
+  hasPreviousModelMatrix: boolean;
+  localModelMatrix: Mat4;
+  worldPosition: Vec3;
+  /** World bounds of the entity's own geometry, without its descendants'. */
+  geometryWorldBounds: AABB;
+}
 
 function updateModelMatrix(matrix: Mat4, transform: TransformComponentOptions) {
   mat4.identity(matrix);
