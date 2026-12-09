@@ -117,7 +117,35 @@ export interface CameraComponentOptions {
 }
 
 /** Camera component */
-export default (options?: CameraComponentOptions) => ({
+/** A camera component: its options, with the factory defaults applied. */
+export type CameraComponent = CameraComponentOptions &
+  Required<
+    Pick<
+      CameraComponentOptions,
+      | "projection"
+      | "near"
+      | "far"
+      | "zoom"
+      | "fov"
+      | "size"
+      | "backgroundColor"
+      | "culling"
+      | "blit"
+      | "sensorSize"
+      | "sensorFit"
+      | "fStop"
+      | "shutterSpeed"
+      | "iso"
+      | "exposureCompensation"
+      | "aspect"
+      | "projectionMatrix"
+      | "viewMatrix"
+      | "inverseViewMatrix"
+      | "frustum"
+    >
+  >;
+
+export default (options?: CameraComponentOptions): CameraComponent => ({
   projection: "perspective",
   near: 0.01,
   far: 1000,

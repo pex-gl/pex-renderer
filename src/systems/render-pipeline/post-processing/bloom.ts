@@ -95,8 +95,8 @@ const bloom: PostProcessingEffect = {
         ...(emissive ? ["USE_EMISSIVE_TEXTURE"] : []),
         ...(component.source === "color" ? ["USE_SOURCE_COLOR"] : []),
         ...(fromEmissive ? ["USE_SOURCE_EMISSIVE"] : []),
-        ...(COLOR_FUNCTION_DEFINE[component.colorFunction!]
-          ? [COLOR_FUNCTION_DEFINE[component.colorFunction!]!]
+        ...(COLOR_FUNCTION_DEFINE[component.colorFunction]
+          ? [COLOR_FUNCTION_DEFINE[component.colorFunction]!]
           : []),
       ]),
       uniforms: {
@@ -108,7 +108,7 @@ const bloom: PostProcessingEffect = {
           uTextureSampler: samplers.linear,
         }),
         uBloom: {
-          threshold: component.threshold!,
+          threshold: component.threshold,
           // Half-width of the ramp into the glare, as a fraction of the
           // threshold. Content sitting at the threshold is the case it exists
           // for: without it, anything that moves such a pixel by a few percent
@@ -139,7 +139,7 @@ const bloom: PostProcessingEffect = {
         uniforms: {
           uTexture: source,
           uTextureSampler: samplers.linear,
-          uDownsample: { intensity: component.radius! },
+          uDownsample: { intensity: component.radius },
         },
         colorAttachments: [
           {

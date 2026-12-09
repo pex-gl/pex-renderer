@@ -138,18 +138,18 @@ function updateAnimation(
       const transform = channel.target.transform!;
 
       if (isRotation) {
-        quat.set(transform.rotation!, TEMP_QUAT);
+        quat.set(transform.rotation, TEMP_QUAT);
         transform.dirty = true;
       } else
         switch (channel.path) {
           case "translation": {
-            vec3.set(transform.position!, TEMP_VEC3);
+            vec3.set(transform.position, TEMP_VEC3);
             transform.dirty = true;
 
             break;
           }
           case "scale": {
-            vec3.set(transform.scale!, TEMP_VEC3);
+            vec3.set(transform.scale, TEMP_VEC3);
             transform.dirty = true;
 
             break;

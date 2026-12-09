@@ -37,8 +37,26 @@ export interface AreaLightComponentOptions extends LightShadowInternals {
   _halfExtentY?: Vec3;
 }
 
+/** An area light component: its options, with the factory defaults applied. */
+export type AreaLightComponent = AreaLightComponentOptions &
+  Required<
+    Pick<
+      AreaLightComponentOptions,
+      | "color"
+      | "intensity"
+      | "disk"
+      | "doubleSided"
+      | "depthBias"
+      | "depthBiasSlopeScale"
+      | "depthBiasClamp"
+      | "bulbRadius"
+      | "castShadows"
+      | "shadowMapSize"
+    >
+  >;
+
 /** Area light component */
-export default (options?: AreaLightComponentOptions) => ({
+export default (options?: AreaLightComponentOptions): AreaLightComponent => ({
   color: [1, 1, 1, 1],
   // Luminous power (lm), spread over the emitting surface: scaling the light
   // up dims it, since the same power covers more area.

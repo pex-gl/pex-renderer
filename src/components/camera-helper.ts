@@ -14,8 +14,14 @@ export interface CameraHelperComponentOptions {
   safeAreas?: boolean;
 }
 
+/** A camera helper component: its options, with the factory defaults applied. */
+export type CameraHelperComponent = CameraHelperComponentOptions &
+  Required<Pick<CameraHelperComponentOptions, "color">>;
+
 /** Camera helper component */
-export default (options?: CameraHelperComponentOptions) => ({
+export default (
+  options?: CameraHelperComponentOptions,
+): CameraHelperComponent => ({
   color: [1, 1, 1, 1],
   ...options,
 });

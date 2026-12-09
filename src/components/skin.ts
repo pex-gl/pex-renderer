@@ -23,4 +23,6 @@ export interface SkinComponentOptions {
 }
 
 /** Skin component */
-export default (options?: SkinComponentOptions) => ({ ...options });
+export default (options?: SkinComponentOptions): SkinComponentOptions => ({
+  ...options,
+});

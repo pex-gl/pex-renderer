@@ -10,40 +10,8 @@ import {
 
 import type { FrustumBounds } from "cameras";
 import type { SystemOptions, SystemUpdateOptions, Viewport } from "../types.js";
-import type { CameraComponentOptions } from "../components/camera.js";
+import type { CameraComponent } from "../components/camera.js";
 import type { Entity } from "../entity.js";
-
-/**
- * A camera after the component has applied its defaults. The math below reads
- * these fields directly rather than re-checking each one.
- *
- * @internal
- */
-export type ResolvedCameraComponent = CameraComponentOptions &
-  Required<
-    Pick<
-      CameraComponentOptions,
-      | "projection"
-      | "near"
-      | "far"
-      | "aspect"
-      | "zoom"
-      | "fov"
-      | "size"
-      | "fStop"
-      | "shutterSpeed"
-      | "iso"
-      | "sensorSize"
-      | "sensorFit"
-      | "projectionMatrix"
-      | "viewMatrix"
-      | "inverseViewMatrix"
-      | "frustum"
-    >
-  >;
-
-const resolvedCamera = (entity: Entity) =>
-  entity.camera as ResolvedCameraComponent;
 
 // WebGPU clip space. Jitter is not part of the projection but a shader uniform,
 // so `projectionMatrix` stays unjittered for view position reconstruction.
@@ -58,7 +26,7 @@ const resolvedCamera = (entity: Entity) =>
 const DEPTH = { depthRange: "zero-to-one", reversedZ: true } as const;
 const TEMP_BOUNDS: FrustumBounds = [0, 0, 0, 0];
 
-function computeFrustum(camera: ResolvedCameraComponent) {
+function computeFrustum(camera: CameraComponent) {
   computeFrustumPlanes(
     camera.frustum,
     camera.projectionMatrix,
@@ -138,7 +106,7 @@ function updateCameraJitter(
  * knowing which effects are switched on. Assumes one update per rendered frame,
  * which is the same assumption `deltaTime` already makes.
  */
-function updateCameraViewProjection(camera: ResolvedCameraComponent) {
+function updateCameraViewProjection(camera: CameraComponent) {
   const previous = (camera._previousViewProjectionMatrix ??= mat4.create());
   const viewProjection = (camera._viewProjectionMatrix ??= mat4.create());
   const inverse = (camera._inverseViewProjectionMatrix ??= mat4.create());
@@ -177,7 +145,7 @@ function updateCameraViewProjection(camera: ResolvedCameraComponent) {
  * number either way, and the sign follows the photographic convention: positive
  * opens up, one stop per unit.
  */
-function updateCameraExposure(camera: ResolvedCameraComponent) {
+function updateCameraExposure(camera: CameraComponent) {
   camera._exposure = lens.exposureFromEV100(
     lens.ev100(camera.fStop, camera.shutterSpeed, camera.iso) -
       (camera.exposureCompensation ?? 0),
@@ -190,7 +158,7 @@ function updateCameraExposure(camera: ResolvedCameraComponent) {
  *
  * A view renders a part of a larger frame, so the lens frames the whole of it.
  */
-function updateCameraLens(camera: ResolvedCameraComponent, viewport: Viewport) {
+function updateCameraLens(camera: CameraComponent, viewport: Viewport) {
   const [width, height] = camera.view?.totalSize ?? [viewport[2], viewport[3]];
   camera.aspect = width / height;
 
@@ -209,7 +177,7 @@ function updateCameraLens(camera: ResolvedCameraComponent, viewport: Viewport) {
     lens.focalLengthFromFov(camera.fov, camera._sensorHeight) * camera.zoom;
 }
 
-function updateCameraProjection(camera: ResolvedCameraComponent) {
+function updateCameraProjection(camera: CameraComponent) {
   const orthographic = camera.projection === "orthographic";
 
   let bounds;
@@ -252,7 +220,7 @@ function updateCameraProjection(camera: ResolvedCameraComponent) {
  * World transform, so a camera parented to another entity follows it. Last
  * frame's view is kept for the view depth temporal effects compare against.
  */
-function updateCameraView(camera: ResolvedCameraComponent, entity: Entity) {
+function updateCameraView(camera: CameraComponent, entity: Entity) {
   camera._previousViewMatrix ??= mat4.create();
   mat4.set(camera._previousViewMatrix, camera.viewMatrix);
   mat4.set(camera.inverseViewMatrix, entity._transform!.modelMatrix);
@@ -322,7 +290,7 @@ export default ({ ctx }: SystemOptions) => ({
 
       if (entity.camera) {
         if (!this.checkCamera(null, entity)) continue;
-        const camera = resolvedCamera(entity);
+        const camera = entity.camera;
         const viewport = camera.viewport || getDefaultViewport(ctx);
 
         updateCameraLens(camera, viewport);

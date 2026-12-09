@@ -22,7 +22,7 @@ Rendering correctness is validated through the visual examples under `examples/`
 
 The core model (see README "Architecture" section):
 
-- **Components are plain data objects.** Each file in `components/` exports a factory function (e.g. `components.geometry(options)`) that returns `{ ...defaults, ...options }`. No behavior lives on components.
+- **Components are plain data objects.** Each file in `components/` exports a factory function (e.g. `components.geometry(options)`) that returns `{ ...defaults, ...options }`, typed `XComponent`: its `XComponentOptions` with the defaulted keys required, so systems read them without `!`. `Entity` fields and nested slots (`postProcessing.bloom`) hold the component type. No behavior lives on components.
 - **Systems are functions.** Each file in `systems/` exports a factory `(options) => ({ type, update(entities, ...), dispose(entities) })`. Systems mutate components/entities in place and cache derived GPU resources (buffers, textures, programs) keyed by `entity.id` on an internal `cache` object (e.g. `systems/geometry.js`'s `cache[entity.id]`, exposed back on the entity as `entity._geometry`).
 - **Systems communicate through components**, not directly with each other. Data flows: components → systems compute/cache → renderer systems consume for draw calls.
 - **System order is maintained by the caller** — there's no scheduler. `render-engine.js` shows the canonical order: `animation → skin → geometry → morph → transform → layer → skybox → camera`, then per-camera in `render()`: `helper → reflectionProbe → light → renderPipeline`.

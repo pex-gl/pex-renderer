@@ -269,7 +269,7 @@ export default ({ ctx }: SystemOptions): LineRendererSystem => ({
             { previousModelMatrix: !!options.outputs?.velocity },
           ),
           uMaterial: {
-            baseColor: material.baseColor!,
+            baseColor: material.baseColor,
             lineWidth: material.lineWidth!,
           },
           ...this.getHookUniforms(entity, options.frameIndex ?? NaN),

@@ -143,7 +143,7 @@ const smaa: PostProcessingEffect = {
     // The image SMAA starts from, before any of its passes chains its own.
     const color = textures.get("color");
 
-    const preset = SMAA.PRESETS[QUALITIES[component.quality!] ?? "high"];
+    const preset = SMAA.PRESETS[QUALITIES[component.quality] ?? "high"];
 
     // The camera jitters for T2x only while temporal antialiasing is off, which
     // is what running as 1x under it amounts to.
@@ -161,8 +161,8 @@ const smaa: PostProcessingEffect = {
       name: "smaa.edges",
       shader: smaaEdgesShader,
       defines: new Set([
-        ...(EDGES_DEFINE[component.edges!]
-          ? [EDGES_DEFINE[component.edges!]!]
+        ...(EDGES_DEFINE[component.edges]
+          ? [EDGES_DEFINE[component.edges]!]
           : []),
         ...(predication ? ["USE_SMAA_PREDICATION"] : []),
       ]),
@@ -170,9 +170,9 @@ const smaa: PostProcessingEffect = {
         ...preset.edges,
         SMAA_SRGB_INPUT: true,
         ...(predication && {
-          SMAA_PREDICATION_THRESHOLD: component.predicationThreshold!,
-          SMAA_PREDICATION_SCALE: component.predicationScale!,
-          SMAA_PREDICATION_STRENGTH: component.predicationStrength!,
+          SMAA_PREDICATION_THRESHOLD: component.predicationThreshold,
+          SMAA_PREDICATION_SCALE: component.predicationScale,
+          SMAA_PREDICATION_STRENGTH: component.predicationStrength,
         }),
       },
       uniforms: {
@@ -289,7 +289,7 @@ const smaa: PostProcessingEffect = {
       shader: smaaResolveShader,
       defines: blendDefines,
       constants: {
-        SMAA_REPROJECTION_WEIGHT_SCALE: component.reprojectionWeightScale!,
+        SMAA_REPROJECTION_WEIGHT_SCALE: component.reprojectionWeightScale,
       },
       uniforms: {
         uTexture: current!,

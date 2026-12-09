@@ -80,7 +80,7 @@ const combine: PostProcessingEffect = {
         uTexture: textures.get("color")!,
         uTextureSampler: samplers.linear,
         uCombine: {
-          viewMatrix: camera.viewMatrix!,
+          viewMatrix: camera.viewMatrix,
           fogColor: fog?.color ?? [0, 0, 0],
           fogStart: fog?.start ?? 0,
           sunPosition: fog?.sunPosition ?? [0, 1, 0],
@@ -94,7 +94,7 @@ const combine: PostProcessingEffect = {
           fogInvCutoffDistance: 1 / (fog?.cutoffDistance ?? Infinity),
           inverseProjectionMatrix: camera._inverseProjectionMatrix!,
           // Authored in stops, applied as a gain.
-          exposure: 2 ** postProcessing.exposure!,
+          exposure: 2 ** postProcessing.exposure,
           bloomIntensity: bloom?.intensity ?? 0,
           lensFlareIntensity: lensFlare?.intensity ?? 0,
           vignetteRadius: vignette?.radius ?? 0,

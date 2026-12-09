@@ -100,4 +100,6 @@ export interface GeometryComponentOptions {
 }
 
 /** Geometry component */
-export default (options?: GeometryComponentOptions) => ({ ...options });
+export default (
+  options?: GeometryComponentOptions,
+): GeometryComponentOptions => ({ ...options });

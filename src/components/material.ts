@@ -264,8 +264,47 @@ export interface MaterialHooks extends ShaderHooks {
   uniforms?: (entity: Entity) => Record<string, UniformValue>;
 }
 
+/**
+ * A material component: its options, with the defaults of the line or the
+ * standard variant applied.
+ */
+export type MaterialComponent = MaterialComponentOptions &
+  (
+    | Required<
+        Pick<
+          MaterialComponentOptions,
+          | "baseColor"
+          | "depthWriteEnabled"
+          | "castShadows"
+          | "lineWidth"
+          | "lineResolution"
+          | "perspectiveScaling"
+        >
+      >
+    | Required<
+        Pick<
+          MaterialComponentOptions,
+          | "baseColor"
+          | "emissiveStrength"
+          | "emissiveExposure"
+          | "metallic"
+          | "roughness"
+          | "ior"
+          | "normalTextureScale"
+          | "occlusionTextureStrength"
+          | "clearcoatNormalTextureScale"
+          | "displacementScale"
+          | "displacementMidlevel"
+          | "responsiveAA"
+          | "cullMode"
+          | "castShadows"
+          | "receiveShadows"
+        >
+      >
+  );
+
 /** Material component */
-export default (options?: MaterialComponentOptions) => {
+export default (options?: MaterialComponentOptions): MaterialComponent => {
   if (options?.type === "line") {
     return {
       baseColor: [1, 1, 1, 1],

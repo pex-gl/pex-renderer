@@ -63,7 +63,7 @@ const final: PostProcessingEffect = {
           FXAA_EDGE_THRESHOLD_MIN: edge.min,
           FXAA_EDGE_THRESHOLD_MAX: edge.max,
         }),
-        ...(filmGrain && { FILM_GRAIN_QUALITY: filmGrain.quality! }),
+        ...(filmGrain && { FILM_GRAIN_QUALITY: filmGrain.quality }),
       },
       uniforms: {
         uTexture: color,

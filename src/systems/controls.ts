@@ -160,13 +160,13 @@ export default ({ ctx }: SystemOptions) => ({
     if (!target && !hasTarget(controls)) {
       controls.setPose(
         controls.getPosition(vec3.create(), true),
-        transform.rotation!,
+        transform.rotation,
         false,
       );
     }
     // Zoom is not a controller option. Saved after it, so `reset` returns to
     // the camera as created rather than to the controller defaults.
-    controls.zoomTo(camera.zoom!, false).saveState();
+    controls.zoomTo(camera.zoom, false).saveState();
 
     const pointerManager = new PointerManager(
       element ?? ctx.canvas,
@@ -185,9 +185,9 @@ export default ({ ctx }: SystemOptions) => ({
       pointer: pointerManager,
       keyboard: keyboardManager,
       settings,
-      position: [...transform.position!],
-      rotation: [...transform.rotation!],
-      zoom: camera.zoom!,
+      position: [...transform.position],
+      rotation: [...transform.rotation],
+      zoom: camera.zoom,
     };
   },
   /**
@@ -273,7 +273,7 @@ export default ({ ctx }: SystemOptions) => ({
       }
       vec3.set(cached.position, position);
       quat.set(cached.rotation, rotation);
-      cached.zoom = camera.zoom!;
+      cached.zoom = camera.zoom;
     }
   },
   dispose(entities?: Entity[]) {

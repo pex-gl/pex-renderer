@@ -195,7 +195,7 @@ const dof: PostProcessingEffect = {
       focusDistance: (component.focusDistance ?? 7) * 1000,
 
       focalLength: camera._focalLength!,
-      fStop: camera.fStop!,
+      fStop: camera.fStop,
       // Sensor millimetres to half-resolution pixels of radius: one halving for
       // diameter to radius, one for the grid. The sensor height is the one the
       // camera system fitted to the viewport, so this follows sensorFit rather

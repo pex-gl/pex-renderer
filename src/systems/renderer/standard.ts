@@ -628,8 +628,8 @@ export default ({
           position: e._transform!.worldPosition,
           direction: light._direction!,
           color: lightColor(light),
-          innerConeAngle: light.innerConeAngle!,
-          outerConeAngle: light.outerConeAngle!,
+          innerConeAngle: light.innerConeAngle,
+          outerConeAngle: light.outerConeAngle,
           invSqrFalloff: light._invSqrFalloff!,
           viewMatrix: light._viewMatrix!,
           ...shadow2D(light),
@@ -765,7 +765,7 @@ export default ({
       const pipeline = this.getPipeline(entity, passOptions, materialFeatures);
 
       const materialUniforms = materialFeatures.uniforms;
-      materialUniforms.uMaterial.baseColor = entity.material!.baseColor!;
+      materialUniforms.uMaterial.baseColor = entity.material!.baseColor;
 
       // The same options shaders/standard.ts generated modelStruct with, so the
       // block matches the struct. getDefines has folded the vertex-attribute

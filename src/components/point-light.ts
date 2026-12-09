@@ -32,8 +32,23 @@ export interface PointLightComponentOptions extends LightShadowInternals {
   shadowMapSize?: number;
 }
 
+/** A point light component: its options, with the factory defaults applied. */
+export type PointLightComponent = PointLightComponentOptions &
+  Required<
+    Pick<
+      PointLightComponentOptions,
+      | "color"
+      | "intensity"
+      | "range"
+      | "depthBiasNormalized"
+      | "bulbRadius"
+      | "castShadows"
+      | "shadowMapSize"
+    >
+  >;
+
 /** Point light component */
-export default (options?: PointLightComponentOptions) => ({
+export default (options?: PointLightComponentOptions): PointLightComponent => ({
   color: [1, 1, 1, 1],
   // Luminous power (lm), about a 75 W incandescent bulb. Reads as almost
   // nothing against the default sun; an interior wants the camera stopped down

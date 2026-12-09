@@ -131,7 +131,7 @@ export default ({ ctx }: SystemOptions): BasicRendererSystem => ({
             // The shader declares no skin bindings, so the block carries none.
             { previousModelMatrix: !!options.outputs?.velocity },
           ),
-          uMaterial: { baseColor: entity.material!.baseColor! },
+          uMaterial: { baseColor: entity.material!.baseColor },
           ...this.getHookUniforms(entity, options.frameIndex ?? NaN),
         },
       });

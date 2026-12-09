@@ -99,22 +99,22 @@ export default () => ({
       } = entities[i]!;
 
       // Luminance already, so the shader takes it as authored.
-      if (ambientLight) ambientLight._intensity = ambientLight.intensity!;
+      if (ambientLight) ambientLight._intensity = ambientLight.intensity;
 
       if (directionalLight) {
         this.updateLight(directionalLight, _transform);
         // Illuminance already, so the shader takes it as authored.
-        directionalLight._intensity = directionalLight.intensity!;
+        directionalLight._intensity = directionalLight.intensity;
       }
 
       if (spotLight) {
         this.updateLight(spotLight, _transform);
         spotLight._intensity = spotPowerToIntensity(
-          spotLight.intensity!,
-          spotLight.outerConeAngle!,
+          spotLight.intensity,
+          spotLight.outerConeAngle,
           spotLight.focusedSpot,
         );
-        spotLight._invSqrFalloff = getInvSqrFalloff(spotLight.range!);
+        spotLight._invSqrFalloff = getInvSqrFalloff(spotLight.range);
       }
 
       if (areaLight) {
@@ -135,7 +135,7 @@ export default () => ({
           1,
         );
         areaLight._intensity = areaPowerToLuminance(
-          areaLight.intensity!,
+          areaLight.intensity,
           2 * vec3.length(halfExtentX),
           2 * vec3.length(halfExtentY),
           areaLight.disk,
@@ -145,8 +145,8 @@ export default () => ({
 
       if (pointLight) {
         this.updateLight(pointLight);
-        pointLight._intensity = pointPowerToIntensity(pointLight.intensity!);
-        pointLight._invSqrFalloff = getInvSqrFalloff(pointLight.range!);
+        pointLight._intensity = pointPowerToIntensity(pointLight.intensity);
+        pointLight._invSqrFalloff = getInvSqrFalloff(pointLight.range);
       }
     }
   },

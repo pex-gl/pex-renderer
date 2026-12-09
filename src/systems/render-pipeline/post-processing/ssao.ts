@@ -134,13 +134,13 @@ function declareGTAO(scope: EstimatorScope) {
     getEstimatorScope(scope);
 
   const bentNormals = !!component.bentNormals;
-  const denoisePasses = component.denoisePasses!;
+  const denoisePasses = component.denoisePasses;
 
   // The projection in the one form the estimator needs it: a view position is
   // (ndcToViewMul * uv + ndcToViewAdd) * clip w. The vertical terms are negated
   // because a screen coordinate's V points down where view space's Y points up.
   const { p00, p11, offsetX, offsetY, clipW } = getProjectionTerms(
-    camera.projectionMatrix!,
+    camera.projectionMatrix,
   );
   const ndcToViewMul = [2 / p00, -2 / p11];
 
@@ -154,19 +154,19 @@ function declareGTAO(scope: EstimatorScope) {
     viewportSize,
     viewportPixelSize,
     clipW,
-    effectRadius: component.radius!,
-    radiusMultiplier: component.radiusMultiplier!,
-    effectFalloffRange: component.falloffRange!,
-    sampleDistributionPower: component.sampleDistributionPower!,
-    thinOccluderCompensation: component.thinOccluderCompensation!,
-    finalValuePower: component.finalValuePower!,
-    mix: component.mix!,
-    depthMipSamplingOffset: component.depthMipSamplingOffset!,
+    effectRadius: component.radius,
+    radiusMultiplier: component.radiusMultiplier,
+    effectFalloffRange: component.falloffRange,
+    sampleDistributionPower: component.sampleDistributionPower,
+    thinOccluderCompensation: component.thinOccluderCompensation,
+    finalValuePower: component.finalValuePower,
+    mix: component.mix,
+    depthMipSamplingOffset: component.depthMipSamplingOffset,
     denoiseBlurBeta: denoisePasses
-      ? component.denoiseBlurBeta!
+      ? component.denoiseBlurBeta
       : GTAO_DENOISE_DISABLED_BETA,
-    brightness: component.brightness!,
-    contrast: component.contrast!,
+    brightness: component.brightness,
+    contrast: component.contrast,
     // Rotates the slice azimuths per frame, which is what lets a temporal
     // filter average out the error between them — the reference's own
     // "frameIndex % 64 if using TAA or 0 otherwise". Held at 0 without one:
@@ -179,8 +179,8 @@ function declareGTAO(scope: EstimatorScope) {
     inverseProjectionMatrix: camera._inverseProjectionMatrix!,
     // The filter's falloff is expressed against the radius the estimator
     // actually gathers over, which is the tuned one.
-    effectRadius: component.radius! * component.radiusMultiplier!,
-    falloffRange: component.falloffRange!,
+    effectRadius: component.radius * component.radiusMultiplier,
+    falloffRange: component.falloffRange,
   });
 
   // Visibility alone fits one channel. The bent normal takes the other three,
@@ -200,8 +200,8 @@ function declareGTAO(scope: EstimatorScope) {
     shader: gtaoShader,
     ...(denoisePasses && { defines: new Set(["USE_GTAO_EDGES"]) }),
     constants: {
-      GTAO_NUM_SLICES: component.slices!,
-      GTAO_NUM_STEPS_PER_SLICE: component.stepsPerSlice!,
+      GTAO_NUM_SLICES: component.slices,
+      GTAO_NUM_STEPS_PER_SLICE: component.stepsPerSlice,
       USE_GTAO_BENT_NORMALS: bentNormals,
       // Nothing follows to restore the packing scale, so the estimator applies
       // it itself.
@@ -278,7 +278,7 @@ function declareSAO(scope: EstimatorScope) {
   // different matrix but the same fov, and reconstructing through the fov would
   // put every sample on a surface the scene does not have.
   const { p00, p11, offsetX, offsetY, clipW } = getProjectionTerms(
-    camera.projectionMatrix!,
+    camera.projectionMatrix,
   );
 
   const params = {
@@ -290,11 +290,11 @@ function declareSAO(scope: EstimatorScope) {
     ],
     clipW,
     projScale: 0.5 * height * p11,
-    intensity: component.intensity!,
-    radius: component.radius!,
-    bias: component.bias!,
-    brightness: component.brightness!,
-    contrast: component.contrast!,
+    intensity: component.intensity,
+    radius: component.radius,
+    bias: component.bias,
+    brightness: component.brightness,
+    contrast: component.contrast,
   };
 
   const format: GPUTextureFormat = "r8unorm";
@@ -303,8 +303,8 @@ function declareSAO(scope: EstimatorScope) {
     name: "ssao.main",
     shader: saoShader,
     constants: {
-      SAO_NUM_SAMPLES: component.saoSamples!,
-      SAO_NUM_SPIRAL_TURNS: component.spiralTurns!,
+      SAO_NUM_SAMPLES: component.saoSamples,
+      SAO_NUM_SPIRAL_TURNS: component.spiralTurns,
     },
     uniforms: {
       uSAO: params,
@@ -321,13 +321,13 @@ function declareSAO(scope: EstimatorScope) {
   });
 
   // A negative radius turns the blur off, leaving the raw estimate.
-  if (component.blurRadius! < 0) return;
+  if (component.blurRadius < 0) return;
   const blur = (axis: number[]) => ({
     uBlur: {
       axis,
-      radius: component.blurRadius!,
+      radius: component.blurRadius,
       inverseProjectionMatrix: camera._inverseProjectionMatrix!,
-      sharpness: component.blurSharpness!,
+      sharpness: component.blurSharpness,
     },
     uDepthTexture: depth,
     uDepthTextureSampler: samplers.nearest,

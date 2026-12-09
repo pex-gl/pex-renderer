@@ -48,8 +48,28 @@ export interface SpotLightComponentOptions extends LightShadowInternals {
   shadowMapSize?: number;
 }
 
+/** A spot light component: its options, with the factory defaults applied. */
+export type SpotLightComponent = SpotLightComponentOptions &
+  Required<
+    Pick<
+      SpotLightComponentOptions,
+      | "color"
+      | "intensity"
+      | "outerConeAngle"
+      | "innerConeAngle"
+      | "focusedSpot"
+      | "range"
+      | "depthBias"
+      | "depthBiasSlopeScale"
+      | "depthBiasClamp"
+      | "bulbRadius"
+      | "castShadows"
+      | "shadowMapSize"
+    >
+  >;
+
 /** Spot light component */
-export default (options?: SpotLightComponentOptions) => ({
+export default (options?: SpotLightComponentOptions): SpotLightComponent => ({
   color: [1, 1, 1, 1],
   // Luminous power (lm), about a 75 W incandescent bulb.
   intensity: 1000,

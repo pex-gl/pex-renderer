@@ -248,7 +248,7 @@ const lensFlare: PostProcessingEffect = {
     // flare drawn about the viewport centre would drift against its own source.
     // One expression covers both projections — the perspective divide is the
     // identity when w stays 1.
-    const projectionMatrix = camera.projectionMatrix!;
+    const projectionMatrix = camera.projectionMatrix;
     const axisW = -projectionMatrix[11]! + projectionMatrix[15]! || 1;
     const axisX = (-projectionMatrix[8]! + projectionMatrix[12]!) / axisW;
     const axisY = (-projectionMatrix[9]! + projectionMatrix[13]!) / axisW;

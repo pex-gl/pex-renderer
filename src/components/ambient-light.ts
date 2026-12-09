@@ -14,8 +14,14 @@ export interface AmbientLightComponentOptions {
   _intensity?: number;
 }
 
+/** An ambient light component: its options, with the factory defaults applied. */
+export type AmbientLightComponent = AmbientLightComponentOptions &
+  Required<Pick<AmbientLightComponentOptions, "color" | "intensity">>;
+
 /** Ambient light component */
-export default (options?: AmbientLightComponentOptions) => ({
+export default (
+  options?: AmbientLightComponentOptions,
+): AmbientLightComponent => ({
   color: [1, 1, 1, 1],
   // Luminance (cd/m²), the unit image-based lighting uses: a stand-in for an
   // environment of uniform brightness, not an extra lamp.

@@ -32,8 +32,26 @@ export interface DirectionalLightComponentOptions extends LightShadowInternals {
   shadowMapSize?: number;
 }
 
+/** A directional light component: its options, with the factory defaults applied. */
+export type DirectionalLightComponent = DirectionalLightComponentOptions &
+  Required<
+    Pick<
+      DirectionalLightComponentOptions,
+      | "color"
+      | "intensity"
+      | "depthBias"
+      | "depthBiasSlopeScale"
+      | "depthBiasClamp"
+      | "bulbRadius"
+      | "castShadows"
+      | "shadowMapSize"
+    >
+  >;
+
 /** Directional light component */
-export default (options?: DirectionalLightComponentOptions) => ({
+export default (
+  options?: DirectionalLightComponentOptions,
+): DirectionalLightComponent => ({
   color: [1, 1, 1, 1],
   // Illuminance (lx). A clear midday sun, which the camera's default exposure
   // is metered for.

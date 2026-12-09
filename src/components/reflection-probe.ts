@@ -33,6 +33,8 @@ export interface ReflectionProbeComponentOptions {
 }
 
 /** Reflection probe component */
-export default (options?: ReflectionProbeComponentOptions) => ({
+export default (
+  options?: ReflectionProbeComponentOptions,
+): ReflectionProbeComponentOptions => ({
   ...options,
 });

@@ -47,8 +47,22 @@ export interface SkyboxComponentOptions {
   _skyTextureChanged?: boolean;
 }
 
+/** A skybox component: its options, with the factory defaults applied. */
+export type SkyboxComponent = SkyboxComponentOptions &
+  Required<
+    Pick<
+      SkyboxComponentOptions,
+      | "backgroundBlur"
+      | "intensity"
+      | "turbidity"
+      | "rayleigh"
+      | "mieCoefficient"
+      | "mieDirectionalG"
+    >
+  >;
+
 /** Skybox component */
-export default (options?: SkyboxComponentOptions) => ({
+export default (options?: SkyboxComponentOptions): SkyboxComponent => ({
   // Shared
   backgroundBlur: 0,
   // Irradiance the environment produces, in lux — what calibrates it into the

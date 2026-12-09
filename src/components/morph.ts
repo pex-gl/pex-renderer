@@ -28,8 +28,12 @@ export interface MorphComponentOptions {
   weights?: number[];
 }
 
+/** A morph component: its options, with the factory defaults applied. */
+export type MorphComponent = MorphComponentOptions &
+  Required<Pick<MorphComponentOptions, "weights" | "current">>;
+
 /** Morph component */
-export default (options: MorphComponentOptions) => ({
+export default (options: MorphComponentOptions): MorphComponent => ({
   weights: [],
   current:
     options.current ||

@@ -14,7 +14,6 @@ export { default as transform } from "./transform.js";
 
 export * as renderer from "./renderer/index.js";
 
-export type * from "./camera.js";
 export type * from "./controls.js";
 export * from "./geometry.js";
 export type * from "./helper.js";

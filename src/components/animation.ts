@@ -31,8 +31,14 @@ export interface AnimationComponentOptions {
   needsUpdate?: boolean;
 }
 
+/** An animation component: its options, with the factory defaults applied. */
+export type AnimationComponent = AnimationComponentOptions &
+  Required<
+    Pick<AnimationComponentOptions, "playing" | "loop" | "time" | "channels">
+  >;
+
 /** Animation component */
-export default (options?: AnimationComponentOptions) => ({
+export default (options?: AnimationComponentOptions): AnimationComponent => ({
   playing: false,
   loop: false,
   time: 0, // seconds

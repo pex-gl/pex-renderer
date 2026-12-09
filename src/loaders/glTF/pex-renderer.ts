@@ -33,7 +33,7 @@ import type { Entity } from "../../entity.js";
 import type { GeometryComponentOptions } from "../../components/geometry.js";
 import type { MaterialComponentOptions } from "../../components/material.js";
 import type { SkinComponentOptions } from "../../components/skin.js";
-import type { TransformComponentOptions } from "../../components/transform.js";
+import type { TransformComponent } from "../../components/transform.js";
 
 // glTF attribute semantic -> pex geometry component field.
 const PEX_ATTRIBUTE_NAME_MAP: Record<string, string> = {
@@ -201,7 +201,7 @@ export interface BuildContext {
 function buildNode(
   nodeIndex: number,
   ctx: BuildContext,
-  parentTransform: TransformComponentOptions | undefined,
+  parentTransform: TransformComponent | undefined,
   sceneEntities: Entity[],
 ): Entity[] {
   const cached = ctx.nodeEntities.get(nodeIndex);

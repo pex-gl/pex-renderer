@@ -239,7 +239,7 @@ export default ({
     light: ShadowCastingLightComponentOptions,
   ) {
     const fov = lightEntity.spotLight
-      ? 2 * lightEntity.spotLight.outerConeAngle!
+      ? 2 * lightEntity.spotLight.outerConeAngle
       : Math.PI / 2;
     const range = lightRange(light);
     // Near is what the fit is trying to find, so the provisional frustum uses
@@ -330,7 +330,7 @@ export default ({
       shadow.radiusUV[1] = light.bulbRadius! / size[1]!;
     } else {
       const halfFov = lightEntity.spotLight
-        ? lightEntity.spotLight.outerConeAngle!
+        ? lightEntity.spotLight.outerConeAngle
         : Math.PI / 4;
       const nearPlaneSize = 2 * shadow.near * Math.tan(halfFov);
       const { areaLight } = lightEntity;
@@ -548,7 +548,7 @@ export default ({
     ) => {
       const renderView: RenderView = {
         camera,
-        viewport: [0, 0, light.shadowMapSize!, light.shadowMapSize!],
+        viewport: [0, 0, light.shadowMapSize, light.shadowMapSize],
       };
 
       frameGraph.addPass({

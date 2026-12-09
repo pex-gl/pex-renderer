@@ -19,8 +19,8 @@ import type {
   GeometryAttributeData,
   GeometryComponentOptions,
 } from "../components/geometry.js";
-import type { CameraComponentOptions } from "../components/camera.js";
-import type { CameraHelperComponentOptions } from "../components/camera-helper.js";
+import type { CameraComponent } from "../components/camera.js";
+import type { CameraHelperComponent } from "../components/camera-helper.js";
 import type { Entity, EntityId } from "../entity.js";
 import type { GridHelperComponentOptions } from "../components/grid-helper.js";
 import type { PointLightComponentOptions } from "../components/point-light.js";
@@ -226,7 +226,7 @@ const UNBOUNDED_DASHES = 4;
 
 // Lights
 const getDirectionalLight = ({ transform }: Entity) => {
-  const size = vec3.length(transform!.scale!);
+  const size = vec3.length(transform!.scale);
   const prismRadius = size * 0.1;
 
   return getPrismPositions({ radius: prismRadius }).concat(
@@ -350,14 +350,13 @@ const unproject = ([x, y]: number[], m: Mat4, depth = 1): Vec3 => {
  * Frustum edges unprojected from the projection matrix, so zoom, orthographic
  * bounds and view offsets are drawn as rendered.
  */
-const getCamera = (camera: CameraComponentOptions) => {
-  const { projection, _inverseProjectionMatrix, near } =
-    camera as Required<CameraComponentOptions>;
+const getCamera = (camera: CameraComponent) => {
+  const { projection, _inverseProjectionMatrix, near } = camera;
   const orthographic = projection === "orthographic";
-  const far = Number.isFinite(camera.far) ? camera.far! : FAR_ENOUGH;
+  const far = Number.isFinite(camera.far) ? camera.far : FAR_ENOUGH;
 
   const nearCorners = NDC_CORNERS.map((corner) =>
-    unproject(corner, _inverseProjectionMatrix),
+    unproject(corner, _inverseProjectionMatrix!),
   );
   const farCorners = nearCorners.map(([x, y]): Vec3 =>
     orthographic
@@ -397,11 +396,10 @@ const frameToViewNdc = (
  * larger frame: the guides frame the whole of it, not each tile.
  */
 const getViewfinder = (
-  camera: CameraComponentOptions,
-  { crossHair, thirds, safeAreas }: CameraHelperComponentOptions,
+  camera: CameraComponent,
+  { crossHair, thirds, safeAreas }: CameraHelperComponent,
 ) => {
-  const { _inverseProjectionMatrix, aspect, view } =
-    camera as Required<CameraComponentOptions>;
+  const { _inverseProjectionMatrix, aspect, view } = camera;
   const lines: number[][] = [];
 
   if (crossHair) {
@@ -427,7 +425,7 @@ const getViewfinder = (
   return lines.map((point) =>
     unproject(
       view ? frameToViewNdc(point, view) : point,
-      _inverseProjectionMatrix,
+      _inverseProjectionMatrix!,
       VIEWFINDER_DEPTH,
     ),
   );
@@ -766,12 +764,12 @@ export default () => ({
           : [entity.vertexHelper];
         for (let j = 0; j < helpers.length; j++) {
           const helper = helpers[j]!;
-          if ((entity.geometry as Record<string, unknown>)[helper.attribute!]) {
+          if ((entity.geometry as Record<string, unknown>)[helper.attribute]) {
             this.addToBuilder(
               geomBuilder,
               getVertexVector(
                 entity.geometry!,
-                helper.attribute!,
+                helper.attribute,
                 helper.size,
                 modelMatrix!,
               ),

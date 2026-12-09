@@ -10,7 +10,10 @@ import type { Entity, EntityId } from "./entity.js";
 import type { FragmentOutputs } from "./shaders/wgsl.js";
 import type { ReflectionProbeCache } from "./systems/reflection-probe.js";
 import type { LightShadow } from "./systems/render-pipeline/shadow-mapping.js";
-import type { CameraComponentOptions } from "./components/camera.js";
+import type {
+  CameraComponent,
+  CameraComponentOptions,
+} from "./components/camera.js";
 
 /** RGB or RGBA color, components in [0, 1]. */
 export type Color = number[];
@@ -152,5 +155,6 @@ export interface RenderView {
 }
 /** A view rendered from a camera entity. */
 export interface CameraRenderView extends RenderView {
+  camera: CameraComponent;
   cameraEntity: Entity;
 }
