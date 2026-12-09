@@ -4,11 +4,11 @@ export interface SkeletonHelperComponentOptions {
   color?: Color | Color[];
 }
 
-/** A skeleton helper component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type SkeletonHelperComponent = SkeletonHelperComponentOptions &
   Required<Pick<SkeletonHelperComponentOptions, "color">>;
 
-/** Skeleton helper component */
+/** Draws the joints of the entity's skin. */
 export default (
   options?: SkeletonHelperComponentOptions,
 ): SkeletonHelperComponent => ({

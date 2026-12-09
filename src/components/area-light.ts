@@ -37,7 +37,7 @@ export interface AreaLightComponentOptions extends LightShadowInternals {
   _halfExtentY?: Vec3;
 }
 
-/** An area light component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type AreaLightComponent = AreaLightComponentOptions &
   Required<
     Pick<
@@ -55,7 +55,7 @@ export type AreaLightComponent = AreaLightComponentOptions &
     >
   >;
 
-/** Area light component */
+/** A rectangle or disk emitting light from one side, or both. */
 export default (options?: AreaLightComponentOptions): AreaLightComponent => ({
   color: [1, 1, 1, 1],
   // Luminous power (lm), spread over the emitting surface: scaling the light

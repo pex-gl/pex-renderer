@@ -84,17 +84,18 @@ export type ControlsComponentOptions =
 // Separate exports, re-exported as a namespace: a bundle only keeps the
 // controllers it calls a factory for.
 
-/** Orbit controls component */
+/** Orbits the camera around a target. */
 export const orbit = (
   options?: Partial<OrbitControlsComponentOptions>,
 ): OrbitControlsComponentOptions => ({ controller: OrbitControls, ...options });
 
 /** Map controls component: orbit preset for top-down scenes. */
+/** Orbit for maps and top-down scenes: dragging moves along the ground. */
 export const map = (
   options?: Partial<MapControlsComponentOptions>,
 ): MapControlsComponentOptions => ({ controller: MapControls, ...options });
 
-/** Trackball controls component */
+/** Rotates the camera around a target with no fixed up axis. */
 export const trackball = (
   options?: Partial<TrackballControlsComponentOptions>,
 ): TrackballControlsComponentOptions => ({
@@ -102,7 +103,7 @@ export const trackball = (
   ...options,
 });
 
-/** First person controls component */
+/** Steers the camera from its own position, like walking. */
 export const firstPerson = (
   options?: Partial<FirstPersonControlsComponentOptions>,
 ): FirstPersonControlsComponentOptions => ({
@@ -111,7 +112,7 @@ export const firstPerson = (
   ...options,
 });
 
-/** Fly controls component */
+/** Steers the camera from its own position, rolling included. */
 export const fly = (
   options?: Partial<FlyControlsComponentOptions>,
 ): FlyControlsComponentOptions => ({

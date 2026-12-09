@@ -40,8 +40,6 @@ export interface BasicRendererSystem extends BaseRendererSystem {
 }
 
 /**
- * Basic renderer
- *
  * Unlit draw path built. Uniforms follow the shared bind group struct
  * convention: `@group(0)` Frame, `@group(2)` Material, `@group(3)` Model.
  */

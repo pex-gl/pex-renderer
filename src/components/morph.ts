@@ -28,11 +28,11 @@ export interface MorphComponentOptions {
   weights?: number[];
 }
 
-/** A morph component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type MorphComponent = MorphComponentOptions &
   Required<Pick<MorphComponentOptions, "weights" | "current">>;
 
-/** Morph component */
+/** Morph targets blended into the geometry by their weights. */
 export default (options: MorphComponentOptions): MorphComponent => ({
   weights: [],
   current:

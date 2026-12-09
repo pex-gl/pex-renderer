@@ -61,8 +61,6 @@ export interface LineRendererSystem extends BaseRendererSystem {
 }
 
 /**
- * Line renderer
- *
  * Screen-space expanded line segments built on the `line` WGSL generator. Each
  * segment is drawn as an instanced quad (plus round caps); per-instance
  * endpoints alias the geometry position buffer via strided attributes. Uniforms

@@ -14,11 +14,11 @@ export interface CameraHelperComponentOptions {
   safeAreas?: boolean;
 }
 
-/** A camera helper component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type CameraHelperComponent = CameraHelperComponentOptions &
   Required<Pick<CameraHelperComponentOptions, "color">>;
 
-/** Camera helper component */
+/** Draws a camera's frustum in other views, and framing guides in its own. */
 export default (
   options?: CameraHelperComponentOptions,
 ): CameraHelperComponent => ({

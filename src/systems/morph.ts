@@ -3,6 +3,7 @@ import type {
   MorphAttribute,
   MorphComponentOptions,
 } from "../components/morph.js";
+import type { System } from "../types.js";
 
 function blendScalar(
   source: number,
@@ -58,8 +59,14 @@ function updateMorph(morph: MorphComponentOptions) {
   });
 }
 
-/** Morph system */
-export default () => ({
+/** Blends morph targets by their weights. */
+export interface MorphSystem extends System {
+  /** @internal */
+  updateMorph: (morph: MorphComponentOptions) => void;
+}
+
+/** Writes `current` on morph components: `sources` blended by `weights`. */
+export default (): MorphSystem => ({
   type: "morph-system",
   updateMorph,
   update(entities: Entity[]) {

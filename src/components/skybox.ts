@@ -47,7 +47,7 @@ export interface SkyboxComponentOptions {
   _skyTextureChanged?: boolean;
 }
 
-/** A skybox component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type SkyboxComponent = SkyboxComponentOptions &
   Required<
     Pick<
@@ -61,7 +61,7 @@ export type SkyboxComponent = SkyboxComponentOptions &
     >
   >;
 
-/** Skybox component */
+/** The environment: an analytic sky or an envMap, drawn as background and lighting the scene. */
 export default (options?: SkyboxComponentOptions): SkyboxComponent => ({
   // Shared
   backgroundBlur: 0,

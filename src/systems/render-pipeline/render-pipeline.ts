@@ -107,7 +107,7 @@ export interface RenderPipelineCore {
     options?: RenderPipelineUpdateOptions,
   ): Record<string, ResourceHandle>;
   load: SystemLoad;
-  dispose(entities: Entity[]): void;
+  dispose(entities?: Entity[]): void;
 }
 
 /**
@@ -210,14 +210,12 @@ export const RENDER_PIPELINE_STAGES = [
 ] as const;
 
 /**
- * Render pipeline system
- *
  * Adds:
  *
  * - "_shadows" to light components: one LightShadow per camera layer, holding the
  *   fitted frustum, the bucket slot the shader samples and the map
  */
-export default ({ ctx, frameGraph }: SystemOptions) => ({
+export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
   type: "render-pipeline-system",
   time: 0,
   frameIndex: 0,
@@ -264,14 +262,14 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
 
   /** Always produced. Effects add to it — "normal", "emissive". */
   colorAttachments: new Set(["color", "depth"]),
-  colorFormat: "rgba16float" as GPUTextureFormat,
+  colorFormat: "rgba16float",
   /** Float, so reversed-Z has precision near 0. */
-  depthFormat: "depth32float" as GPUTextureFormat,
+  depthFormat: "depth32float",
   /** Attachments not holding colour. Motion vectors are signed, so not UNORM. */
   colorAttachmentFormats: {
     velocity: "rg16float",
     responsive: "r8unorm",
-  } as Record<string, GPUTextureFormat>,
+  },
 
   ...renderViewPassMethods({ ctx, frameGraph }),
   ...shadowMappingPipelineMethods({ frameGraph }),
@@ -925,9 +923,8 @@ export default ({ ctx, frameGraph }: SystemOptions) => ({
     return outputTextures;
   },
 
-  dispose(entities: Entity[]) {
-    for (let i = 0; i < entities.length; i++) {
-      const entity = entities[i]!;
+  dispose(entities?: Entity[]) {
+    for (const entity of entities ?? []) {
       if (entity.material) {
         for (const property of Object.values(entity.material)) {
           if (isGpuTexture(property)) property.dispose();

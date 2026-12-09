@@ -264,10 +264,7 @@ export interface MaterialHooks extends ShaderHooks {
   uniforms?: (entity: Entity) => Record<string, UniformValue>;
 }
 
-/**
- * A material component: its options, with the defaults of the line or the
- * standard variant applied.
- */
+/** The options, with the factory defaults applied. */
 export type MaterialComponent = MaterialComponentOptions &
   (
     | Required<
@@ -303,7 +300,7 @@ export type MaterialComponent = MaterialComponentOptions &
       >
   );
 
-/** Material component */
+/** How a mesh is shaded, read by whichever renderer claims it. */
 export default (options?: MaterialComponentOptions): MaterialComponent => {
   if (options?.type === "line") {
     return {

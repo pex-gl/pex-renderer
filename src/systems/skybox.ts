@@ -5,7 +5,8 @@ import { skyShader } from "../shaders/sky.js";
 import createFullscreenGeometry from "../fullscreen-geometry.js";
 
 import type { Vec3 } from "pex-math";
-import type { SystemOptions } from "../types.js";
+import type { RenderPipeline } from "pex-gpu";
+import type { SystemOptions, System, SystemDispose } from "../types.js";
 import type { Entity, EntityId } from "../entity.js";
 import type { SkyboxComponentOptions } from "../components/skybox.js";
 
@@ -18,8 +19,6 @@ const parameters = [
 ] as const satisfies readonly (keyof SkyboxComponentOptions)[];
 
 /**
- * Skybox system
- *
  * Adds:
  *
  * - "_skyTexture" to skybox components with no envMap for skybox-renderer to
@@ -51,11 +50,24 @@ export interface SkyboxCache {
   needsBake: boolean;
 }
 
-export default ({ ctx, frameGraph }: SystemOptions) => ({
+/** Bakes the analytic sky of skyboxes without an envMap into a texture. */
+export interface SkyboxSystem extends System {
+  cache: Record<EntityId, SkyboxCache>;
+  debug: boolean;
+  /** @internal */
+  pipeline: RenderPipeline | null;
+  /** @internal */
+  updateSkyboxEntity: (entity: Entity) => void;
+  /** @internal */
+  declareSkybox: (entities: Entity[]) => boolean;
+  dispose: SystemDispose;
+}
+
+export default ({ ctx, frameGraph }: SystemOptions): SkyboxSystem => ({
   type: "skybox-system",
-  cache: {} as Record<EntityId, SkyboxCache>,
+  cache: {},
   debug: false,
-  pipeline: null as { shader: string } | null,
+  pipeline: null,
 
   updateSkyboxEntity(entity: Entity) {
     const skybox = entity.skybox!;

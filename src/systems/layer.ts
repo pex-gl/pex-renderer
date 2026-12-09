@@ -1,13 +1,12 @@
 import type { Entity } from "../entity.js";
+import type { System } from "../types.js";
 
 /**
- * Layer system
- *
  * Adds:
  *
  * - "_layer" to entities: own layer or closest ancestor's
  */
-export default () => ({
+export default (): System => ({
   type: "layer-system",
   update(entities: Entity[]) {
     for (let i = 0; i < entities.length; i++) {

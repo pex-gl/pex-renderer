@@ -11,7 +11,12 @@ import type {
   OrbitControls,
   TrackballControls,
 } from "cameras";
-import type { SystemOptions, SystemUpdateOptions } from "../types.js";
+import type {
+  SystemOptions,
+  SystemUpdateOptions,
+  System,
+  SystemDispose,
+} from "../types.js";
 import type { CameraComponentOptions } from "../components/camera.js";
 import type { ControlsComponentOptions } from "../components/controls.js";
 import type { Entity, EntityId } from "../entity.js";
@@ -117,9 +122,32 @@ function viewportArea(
   return out;
 }
 
+/** Writes each controller's pose into its entity's transform and camera zoom. */
+export interface ControlsSystem extends System {
+  cache: Record<EntityId, ControlsCache>;
+  debug: boolean;
+  /** @internal */
+  createControls: (entity: Entity) => ControlsCache;
+  /** @internal */
+  updateInteractiveArea: (
+    cached: ControlsCache,
+    camera: CameraComponentOptions,
+  ) => void;
+  /** @internal */
+  syncExternalEdits: (
+    cached: ControlsCache,
+    camera: CameraComponentOptions,
+    position: Vec3,
+    rotation: Quat,
+  ) => void;
+  /** @internal */
+  disposeControls: (cached: ControlsCache) => void;
+  /** @internal */
+  updateSettings: (cached: ControlsCache) => void;
+  dispose: SystemDispose;
+}
+
 /**
- * Controls system
- *
  * Runs before the transform system: writes the controller pose into
  * "transform.position", "transform.rotation" and "camera.zoom".
  *
@@ -127,9 +155,9 @@ function viewportArea(
  *
  * - "_controls" to entities: the controller declared by the controls component
  */
-export default ({ ctx }: SystemOptions) => ({
+export default ({ ctx }: SystemOptions): ControlsSystem => ({
   type: "controls-system",
-  cache: {} as Record<EntityId, ControlsCache>,
+  cache: {},
   debug: false,
   createControls(entity: Entity): ControlsCache {
     const component = entity.controls!;

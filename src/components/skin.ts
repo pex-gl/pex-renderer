@@ -22,7 +22,7 @@ export interface SkinComponentOptions {
   _paddedPreviousJointMatrices?: Mat4[];
 }
 
-/** Skin component */
+/** Joints and inverse bind matrices that deform a mesh. */
 export default (options?: SkinComponentOptions): SkinComponentOptions => ({
   ...options,
 });

@@ -37,14 +37,15 @@ export interface SystemOptions {
   frameGraph: FrameGraph<RenderEngineStages>;
 }
 /**
- * Per-frame values the caller threads to systems that need them. Open because
- * the render engine passes itself, so a system reads whichever fields it
- * knows.
+ * Per-frame values the caller threads to systems that need them. The render
+ * engine passes itself.
  */
 export interface SystemUpdateOptions {
+  /** Seconds this update advances by. */
   deltaTime?: number;
+  /** Seconds accumulated. */
+  time?: number;
   frameIndex?: number;
-  [key: string]: unknown;
 }
 export type SystemUpdate = (
   entities: Entity[],

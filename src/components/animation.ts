@@ -31,13 +31,13 @@ export interface AnimationComponentOptions {
   needsUpdate?: boolean;
 }
 
-/** An animation component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type AnimationComponent = AnimationComponentOptions &
   Required<
     Pick<AnimationComponentOptions, "playing" | "loop" | "time" | "channels">
   >;
 
-/** Animation component */
+/** A clip whose channels drive node transforms and morph weights. */
 export default (options?: AnimationComponentOptions): AnimationComponent => ({
   playing: false,
   loop: false,

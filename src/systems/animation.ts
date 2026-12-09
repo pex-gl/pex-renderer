@@ -1,7 +1,7 @@
 import { vec3, vec4, quat } from "pex-math";
 
 import { TEMP_QUAT, TEMP_VEC3 } from "../utils.js";
-import type { SystemUpdateOptions } from "../types.js";
+import type { SystemUpdateOptions, System } from "../types.js";
 import type { AnimationComponentOptions } from "../components/animation.js";
 import type { Entity } from "../entity.js";
 
@@ -165,8 +165,17 @@ function updateAnimation(
   }
 }
 
-/** Animation system */
-export default () => ({
+/** Plays animation channels into the transforms and morph weights they target. */
+export interface AnimationSystem extends System {
+  /** @internal */
+  updateAnimation: (
+    animation: AnimationComponentOptions,
+    deltaTime?: number,
+  ) => void;
+}
+
+/** Advances `time` on animation components and writes their channels into the targeted transforms and morph weights. */
+export default (): AnimationSystem => ({
   type: "animation-system",
   updateAnimation,
   update(entities: Entity[], { deltaTime }: SystemUpdateOptions = {}) {

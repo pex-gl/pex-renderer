@@ -99,7 +99,7 @@ export interface GeometryComponentOptions {
   };
 }
 
-/** Geometry component */
+/** Vertex attributes and indices the renderers draw. */
 export default (
   options?: GeometryComponentOptions,
 ): GeometryComponentOptions => ({ ...options });

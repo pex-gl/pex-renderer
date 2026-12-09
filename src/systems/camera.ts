@@ -9,7 +9,12 @@ import {
 } from "../utils.js";
 
 import type { FrustumBounds } from "cameras";
-import type { SystemOptions, SystemUpdateOptions, Viewport } from "../types.js";
+import type {
+  SystemOptions,
+  SystemUpdateOptions,
+  Viewport,
+  System,
+} from "../types.js";
 import type { CameraComponent } from "../components/camera.js";
 import type { Entity } from "../entity.js";
 
@@ -228,9 +233,38 @@ function updateCameraView(camera: CameraComponent, entity: Entity) {
   mat4.invert(camera.viewMatrix);
 }
 
+/** Derives each camera's projection, view, frustum and exposure. */
+export interface CameraSystem extends System {
+  debug: boolean;
+  /** @internal */
+  updateCameraLens: (camera: CameraComponent, viewport: Viewport) => void;
+  /** @internal */
+  updateCameraProjection: (camera: CameraComponent) => void;
+  /** @internal */
+  updateCameraView: (camera: CameraComponent, entity: Entity) => void;
+  /** @internal */
+  updateCameraViewProjection: (camera: CameraComponent) => void;
+  /** @internal */
+  updateCameraJitter: (
+    entity: Entity,
+    frameIndex: number,
+    viewport: number[],
+  ) => void;
+  /** @internal */
+  updateCameraExposure: (camera: CameraComponent) => void;
+  /** @internal */
+  computeFrustum: (camera: CameraComponent) => void;
+  /**
+   * Declare that this camera's next frame does not continue from the last, so
+   * anything accumulating across frames throws its history away rather than
+   * blending it.
+   */
+  resetTemporal: (cameraEntity: Entity) => void;
+  /** @internal */
+  checkCamera: (_: unknown, cameraEntity: Entity) => boolean;
+}
+
 /**
- * Camera system
- *
  * Adds:
  *
  * - "aspect", "projectionMatrix", "viewMatrix", "inverseViewMatrix" and "frustum"
@@ -240,7 +274,7 @@ function updateCameraView(camera: CameraComponent, entity: Entity) {
  *   "_inverseViewProjectionMatrix", "_previousViewProjectionMatrix", "_jitter",
  *   "_temporalReset" and "_exposure" to camera components
  */
-export default ({ ctx }: SystemOptions) => ({
+export default ({ ctx }: SystemOptions): CameraSystem => ({
   type: "camera-system",
   debug: false,
   updateCameraLens,
@@ -282,6 +316,7 @@ export default ({ ctx }: SystemOptions) => ({
         this.type,
         `camera entity missing transform. Add a transformSystem.update(entities).`,
       );
+      return false;
     }
   },
   update(entities: Entity[], { frameIndex = 0 }: SystemUpdateOptions = {}) {

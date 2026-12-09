@@ -251,8 +251,6 @@ export interface StandardRendererSystem extends BaseRendererSystem {
 }
 
 /**
- * Standard renderer
- *
  * PBR draw path built on pex-shaders' `standard` WGSL generator. Bind group
  * convention: group(0) Frame, group(1) Lights, group(2) Material, group(3)
  * Model.

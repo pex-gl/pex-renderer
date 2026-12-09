@@ -48,7 +48,7 @@ export interface SpotLightComponentOptions extends LightShadowInternals {
   shadowMapSize?: number;
 }
 
-/** A spot light component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type SpotLightComponent = SpotLightComponentOptions &
   Required<
     Pick<
@@ -68,7 +68,7 @@ export type SpotLightComponent = SpotLightComponentOptions &
     >
   >;
 
-/** Spot light component */
+/** A cone of light along the entity's forward direction. */
 export default (options?: SpotLightComponentOptions): SpotLightComponent => ({
   color: [1, 1, 1, 1],
   // Luminous power (lm), about a 75 W incandescent bulb.

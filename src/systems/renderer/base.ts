@@ -306,8 +306,9 @@ export const outputsKey = (outputs: Record<string, unknown> = {}): string =>
  *
  * @internal
  */
-export const attributeBuffer = (attribute: GpuBuffer | VertexAttribute) =>
-  isGpuBuffer(attribute) ? attribute : attribute.buffer;
+export const attributeBuffer = (
+  attribute: GpuBuffer | VertexAttribute,
+): GpuBuffer => (isGpuBuffer(attribute) ? attribute : attribute.buffer);
 
 // Named blend equations, shared by every renderer that draws blended geometry.
 // "normal" is the glTF BLEND spec's straight (non-premultiplied) "over"
@@ -425,8 +426,6 @@ export interface BaseRendererSystem extends RendererSystem {
 }
 
 /**
- * Base renderer
- *
  * All renderers are composed with it. Pipelines are cached per shader variant:
  * pex-gpu treats a RenderPipeline's WGSL source as immutable per object
  * identity, so a new object is only needed when the generated source changes

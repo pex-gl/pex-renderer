@@ -21,6 +21,13 @@ export interface HistoryState {
   frameIndex: number;
 }
 
+/** Records a frame and reports whether the previous one's history is usable. */
+export type HistoryTracker = (
+  cameraEntity: Entity,
+  frameIndex: number,
+  descriptor: HistoryDescriptor,
+) => boolean;
+
 /**
  * History bookkeeping for an effect accumulating across frames, one per effect
  * as each tracks its own textures.
@@ -35,14 +42,10 @@ export interface HistoryState {
  * a view this one does not continue from (a cut, via
  * `cameraSystem.resetTemporal`).
  */
-export function createHistoryTracker() {
+export function createHistoryTracker(): HistoryTracker {
   const states = new WeakMap<Entity, HistoryState>();
 
-  return (
-    cameraEntity: Entity,
-    frameIndex: number,
-    { width, height, format }: HistoryDescriptor,
-  ): boolean => {
+  return (cameraEntity, frameIndex, { width, height, format }) => {
     const state = states.get(cameraEntity);
     states.set(cameraEntity, { width, height, format, frameIndex });
 

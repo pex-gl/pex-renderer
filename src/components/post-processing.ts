@@ -724,7 +724,7 @@ export interface PostProcessingFactory {
   lensFlare: (options?: LensFlareComponentOptions) => LensFlareComponent;
 }
 
-/** A post-processing component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type PostProcessingComponent = PostProcessingComponentOptions &
   Required<
     Pick<
@@ -738,8 +738,7 @@ export type PostProcessingComponent = PostProcessingComponentOptions &
     >
   >;
 
-/** Post Processing component */
-const postProcessing = ((
+const createPostProcessing = (
   options?: PostProcessingComponentOptions,
 ): PostProcessingComponent => ({
   // msaa
@@ -768,9 +767,9 @@ const postProcessing = ((
   bladeRotation: 0,
   bladeCurvature: 0,
   ...options,
-})) as PostProcessingFactory;
+});
 
-/** An SSAO component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type SSAOComponent = SSAOComponentOptions &
   Required<
     Pick<
@@ -800,8 +799,7 @@ export type SSAOComponent = SSAOComponentOptions &
     >
   >;
 
-/** Post Processing SSAO subcomponent */
-postProcessing.ssao = (options?: SSAOComponentOptions): SSAOComponent => ({
+const ssao = (options?: SSAOComponentOptions): SSAOComponent => ({
   type: "sao", // "gtao",
   mix: 1,
   // Shared with GTAO, which scales it by radiusMultiplier.
@@ -845,7 +843,7 @@ postProcessing.ssao = (options?: SSAOComponentOptions): SSAOComponent => ({
   ...options,
 });
 
-/** A DoF component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type DoFComponent = DoFComponentOptions &
   Required<
     Pick<
@@ -873,8 +871,7 @@ export type DoFComponent = DoFComponentOptions &
     >
   >;
 
-/** Post Processing DoF subcomponent */
-postProcessing.dof = (options?: DoFComponentOptions): DoFComponent => ({
+const dof = (options?: DoFComponentOptions): DoFComponent => ({
   // The camera's own optics. False swaps in the three artistic knobs below,
   // which describe the same curve without asking for a lens.
   physical: true,
@@ -913,28 +910,26 @@ postProcessing.dof = (options?: DoFComponentOptions): DoFComponent => ({
   ...options,
 });
 
-/** An MSAA component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type MSAAComponent = MSAAComponentOptions &
   Required<Pick<MSAAComponentOptions, "sampleCount">>;
 
-/** Post Processing MSAA subcomponent */
-postProcessing.msaa = (options?: MSAAComponentOptions): MSAAComponent => ({
+const msaa = (options?: MSAAComponentOptions): MSAAComponent => ({
   sampleCount: 4,
   ...options,
 });
 
-/** An FXAA component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type FXAAComponent = FXAAComponentOptions &
   Required<Pick<FXAAComponentOptions, "quality" | "subPixelQuality">>;
 
-/** Post Processing FXAA subcomponent */
-postProcessing.fxaa = (options?: FXAAComponentOptions): FXAAComponent => ({
+const fxaa = (options?: FXAAComponentOptions): FXAAComponent => ({
   quality: 3,
   subPixelQuality: 0.75, // (0, 1]
   ...options,
 });
 
-/** An SMAA component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type SMAAComponent = SMAAComponentOptions &
   Required<
     Pick<
@@ -951,8 +946,7 @@ export type SMAAComponent = SMAAComponentOptions &
     >
   >;
 
-/** Post Processing SMAA subcomponent */
-postProcessing.smaa = (options?: SMAAComponentOptions): SMAAComponent => ({
+const smaa = (options?: SMAAComponentOptions): SMAAComponent => ({
   quality: 2, // [0, 3]
   edges: "luma", // "depth" | "color"
   predication: false,
@@ -965,7 +959,7 @@ postProcessing.smaa = (options?: SMAAComponentOptions): SMAAComponent => ({
   ...options,
 });
 
-/** A TAA component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type TAAComponent = TAAComponentOptions &
   Required<
     Pick<
@@ -978,8 +972,7 @@ export type TAAComponent = TAAComponentOptions &
     >
   >;
 
-/** Post Processing TAA subcomponent */
-postProcessing.taa = (options?: TAAComponentOptions): TAAComponent => ({
+const taa = (options?: TAAComponentOptions): TAAComponent => ({
   // Ten frames of accumulation. Low enough that a disoccluded pixel is back to
   // single-frame quality within a few frames, high enough that the jitter
   // sequence completes inside the window it averages over.
@@ -1002,7 +995,7 @@ postProcessing.taa = (options?: TAAComponentOptions): TAAComponent => ({
   ...options,
 });
 
-/** A motion blur component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type MotionBlurComponent = MotionBlurComponentOptions &
   Required<
     Pick<
@@ -1017,8 +1010,7 @@ export type MotionBlurComponent = MotionBlurComponentOptions &
     >
   >;
 
-/** Post Processing Motion Blur subcomponent */
-postProcessing.motionBlur = (
+const motionBlur = (
   options?: MotionBlurComponentOptions,
 ): MotionBlurComponent => ({
   // The reference's own settings, which it uses unchanged across every scene
@@ -1033,7 +1025,7 @@ postProcessing.motionBlur = (
   ...options,
 });
 
-/** A fog component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type FogComponent = FogComponentOptions &
   Required<
     Pick<
@@ -1051,8 +1043,7 @@ export type FogComponent = FogComponentOptions &
     >
   >;
 
-/** Post Processing Fog subcomponent */
-postProcessing.fog = (options?: FogComponentOptions): FogComponent => ({
+const fog = (options?: FogComponentOptions): FogComponent => ({
   color: [0.5, 0.5, 0.5],
   start: 5,
   density: 0.15,
@@ -1067,7 +1058,7 @@ postProcessing.fog = (options?: FogComponentOptions): FogComponent => ({
   ...options,
 });
 
-/** A bloom component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type BloomComponent = BloomComponentOptions &
   Required<
     Pick<
@@ -1082,8 +1073,7 @@ export type BloomComponent = BloomComponentOptions &
     >
   >;
 
-/** Post Processing Bloom subcomponent */
-postProcessing.bloom = (options?: BloomComponentOptions): BloomComponent => ({
+const bloom = (options?: BloomComponentOptions): BloomComponent => ({
   quality: 1,
   colorFunction: "luma", // "average" | "luminance"
   threshold: 1,
@@ -1094,7 +1084,7 @@ postProcessing.bloom = (options?: BloomComponentOptions): BloomComponent => ({
   ...options,
 });
 
-/** A lens flare component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type LensFlareComponent = LensFlareComponentOptions &
   Required<
     Pick<
@@ -1127,8 +1117,7 @@ export type LensFlareComponent = LensFlareComponentOptions &
     >
   >;
 
-/** Post Processing Lens Flare subcomponent */
-postProcessing.lensFlare = (
+const lensFlare = (
   options?: LensFlareComponentOptions,
 ): LensFlareComponent => ({
   intensity: 1,
@@ -1188,38 +1177,31 @@ postProcessing.lensFlare = (
   ...options,
 });
 
-/** A vignette component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type VignetteComponent = VignetteComponentOptions &
   Required<Pick<VignetteComponentOptions, "radius" | "intensity">>;
 
-/** Post Processing Vignette subcomponent */
-postProcessing.vignette = (
-  options?: VignetteComponentOptions,
-): VignetteComponent => ({
+const vignette = (options?: VignetteComponentOptions): VignetteComponent => ({
   radius: 0.8,
   intensity: 0.2,
   ...options,
 });
 
-/** A dither component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type DitherComponent = DitherComponentOptions &
   Required<Pick<DitherComponentOptions, "temporal">>;
 
-/** Post Processing dither subcomponent */
-postProcessing.dither = (
-  options?: DitherComponentOptions,
-): DitherComponent => ({
+const dither = (options?: DitherComponentOptions): DitherComponent => ({
   temporal: true,
   ...options,
 });
 
-/** Post Processing LUT subcomponent */
-postProcessing.lut = (options: LutComponentOptions): LutComponentOptions => ({
+const lut = (options: LutComponentOptions): LutComponentOptions => ({
   // texture,
   ...options,
 });
 
-/** A color correction component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type ColorCorrectionComponent = ColorCorrectionComponentOptions &
   Required<
     Pick<
@@ -1228,8 +1210,7 @@ export type ColorCorrectionComponent = ColorCorrectionComponentOptions &
     >
   >;
 
-/** Post Processing Color Correction subcomponent */
-postProcessing.colorCorrection = (
+const colorCorrection = (
   options?: ColorCorrectionComponentOptions,
 ): ColorCorrectionComponent => ({
   brightness: 0,
@@ -1239,7 +1220,7 @@ postProcessing.colorCorrection = (
   ...options,
 });
 
-/** A film grain component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type FilmGrainComponent = FilmGrainComponentOptions &
   Required<
     Pick<
@@ -1253,8 +1234,7 @@ export type FilmGrainComponent = FilmGrainComponentOptions &
     >
   >;
 
-/** Post Processing Film Grain subcomponent */
-postProcessing.filmGrain = (
+const filmGrain = (
   options?: FilmGrainComponentOptions,
 ): FilmGrainComponent => ({
   quality: 2,
@@ -1265,5 +1245,27 @@ postProcessing.filmGrain = (
   speed: 0.5,
   ...options,
 });
+
+/** Image effects applied to a camera's render, each enabled by its subcomponent. */
+const postProcessing: PostProcessingFactory = Object.assign(
+  createPostProcessing,
+  {
+    ssao,
+    dof,
+    msaa,
+    fxaa,
+    smaa,
+    taa,
+    motionBlur,
+    fog,
+    bloom,
+    vignette,
+    lut,
+    colorCorrection,
+    filmGrain,
+    dither,
+    lensFlare,
+  },
+);
 
 export default postProcessing;

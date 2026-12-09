@@ -1,6 +1,6 @@
 export type AxesHelperComponentOptions = Record<string, never>;
 
-/** Axes helper component */
+/** Draws the entity's local X, Y and Z axes. */
 export default (
   options?: AxesHelperComponentOptions,
 ): AxesHelperComponentOptions => ({ ...options });

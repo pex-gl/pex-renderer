@@ -987,6 +987,6 @@ export const sceneOutputMembers = (
  *
  * @internal
  */
-export function formatShader(source: string) {
+export function formatShader(source: string): string {
   return source.replaceAll(/\n\s*\n/g, "\n\n");
 }

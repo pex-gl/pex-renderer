@@ -6,11 +6,11 @@ export interface VertexHelperComponentOptions {
   attribute?: string;
 }
 
-/** A vertex helper component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type VertexHelperComponent = VertexHelperComponentOptions &
   Required<Pick<VertexHelperComponentOptions, "color" | "size" | "attribute">>;
 
-/** Vertex helper component */
+/** Draws a geometry attribute, normals by default, as lines from each vertex. */
 export default (
   options?: VertexHelperComponentOptions,
 ): VertexHelperComponent => ({

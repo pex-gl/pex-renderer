@@ -43,8 +43,6 @@ export interface SkyboxRendererSystem extends BaseRendererSystem {
 }
 
 /**
- * Skybox renderer
- *
  * Draws an equirectangular environment map (a baked analytic sky or a user
  * envMap) as the scene background, built on the `skybox` WGSL generator. A
  * single `@group(0)` holds the uSkybox uniforms plus the env map and its

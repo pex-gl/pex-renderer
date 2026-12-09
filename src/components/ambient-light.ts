@@ -14,11 +14,11 @@ export interface AmbientLightComponentOptions {
   _intensity?: number;
 }
 
-/** An ambient light component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type AmbientLightComponent = AmbientLightComponentOptions &
   Required<Pick<AmbientLightComponentOptions, "color" | "intensity">>;
 
-/** Ambient light component */
+/** Uniform light from every direction, in the luminance unit of image-based lighting. */
 export default (
   options?: AmbientLightComponentOptions,
 ): AmbientLightComponent => ({

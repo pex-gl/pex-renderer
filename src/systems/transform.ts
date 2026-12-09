@@ -8,6 +8,7 @@ import type { Mat4, Vec3 } from "pex-math";
 import type { TransformComponentOptions } from "../components/transform.js";
 import type { Entity, EntityId } from "../entity.js";
 import type { MaterialComponentOptions } from "../components/material.js";
+import type { System, SystemDispose } from "../types.js";
 
 /** Transform state cached per entity by the transform system. */
 export interface TransformCache {
@@ -52,17 +53,38 @@ function getDisplacedBounds(
   return TEMP_AABB;
 }
 
+/** Computes world matrices and bounds down the transform hierarchy. */
+export interface TransformSystem extends System {
+  cache: Record<EntityId, TransformCache>;
+  debug: boolean;
+  /** @internal */
+  updateModelMatrix: (
+    matrix: Mat4,
+    transform: TransformComponentOptions,
+  ) => void;
+  /** @internal */
+  sort: (entities: Entity[]) => void;
+  /** @internal */
+  updateModelMatrixHierarchy: (
+    matrix: Mat4,
+    transform: TransformComponentOptions,
+  ) => void;
+  /** @internal */
+  updateTransformEntity: (entity: Entity) => void;
+  /** @internal */
+  updateBoundingBox: (transform: TransformComponentOptions) => void;
+  dispose: SystemDispose;
+}
+
 /**
- * Transform system
- *
  * Adds:
  *
  * - "worldBounds", "dirty" and "aabbDirty" to transform components
  * - "_transform" to entities as reference to internal cache
  */
-export default () => ({
+export default (): TransformSystem => ({
   type: "transform-system",
-  cache: {} as Record<EntityId, TransformCache>,
+  cache: {},
   debug: false,
   updateModelMatrix,
   sort(entities: Entity[]) {

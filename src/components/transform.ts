@@ -17,11 +17,11 @@ export interface TransformComponentOptions {
   aabbDirty?: boolean;
 }
 
-/** A transform component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type TransformComponent = TransformComponentOptions &
   Required<Pick<TransformComponentOptions, "position" | "rotation" | "scale">>;
 
-/** Transform component */
+/** Position, rotation and scale in the entity hierarchy. */
 export default (options?: TransformComponentOptions): TransformComponent => ({
   position: [0, 0, 0],
   rotation: [0, 0, 0, 1],

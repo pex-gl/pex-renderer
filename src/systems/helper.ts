@@ -13,7 +13,7 @@ import type { GeomBuilder } from "geom-builder";
 import type { AABB } from "pex-geom";
 import type { Mat4, TypedArray, Vec3 } from "pex-math";
 import type { Vec3Elements } from "../utils.js";
-import type { Color, CameraRenderView } from "../types.js";
+import type { Color, CameraRenderView, System } from "../types.js";
 import type {
   GeometryAttribute,
   GeometryAttributeData,
@@ -27,6 +27,8 @@ import type { PointLightComponentOptions } from "../components/point-light.js";
 import type { RenderEngine } from "../render-engine.js";
 import type { SkinComponentOptions } from "../components/skin.js";
 import type { SpotLightComponentOptions } from "../components/spot-light.js";
+import type { GeometrySystem } from "./geometry.js";
+import type { TransformSystem } from "./transform.js";
 
 /**
  * Geom-builder's arrays, named after the attributes it was created with, plus
@@ -640,14 +642,42 @@ const getSkeleton = (skin: SkinComponentOptions, modelMatrix: Mat4) => {
   return positions;
 };
 
+/** What the helper system draws for, and the systems it reads from. */
+export interface HelperUpdateOptions {
+  renderView: CameraRenderView;
+  renderEngine: Pick<RenderEngine, "systems">;
+}
+
+/** Builds the line geometry of helper components. Per view, so `update` takes the view. */
+export interface HelperSystem extends Omit<System, "update"> {
+  cache: Record<EntityId, HelperEntities>;
+  debug: boolean;
+  /** @internal */
+  lineWidth: number;
+  /** @internal */
+  getEntities: (cacheId: number) => HelperEntities;
+  /** @internal */
+  addToBuilder: (
+    builder: HelperGeometry,
+    positions: Vec3[],
+    color: Color | Color[] | undefined,
+    lineWidth: number,
+    modelMatrix?: Mat4,
+  ) => void;
+  update: (
+    entities: Entity[],
+    options: HelperUpdateOptions,
+  ) => { entities: HelperEntities };
+}
+
 // TODO:
 // - cache helpers
 // - don't recompute shared helpers for each camera
 
-/** Helper system */
-export default () => ({
+/** Builds, per camera, the line entities drawing every helper component. */
+export default (): HelperSystem => ({
   type: "helper-system",
-  cache: {} as Record<EntityId, HelperEntities>,
+  cache: {},
   debug: false,
   lineWidth: 2,
   getEntities: (cacheId: number): HelperEntities => [
@@ -721,13 +751,7 @@ export default () => ({
   },
   update(
     entities: Entity[],
-    {
-      renderView,
-      renderEngine,
-    }: {
-      renderView: CameraRenderView;
-      renderEngine: Pick<RenderEngine, "systems">;
-    },
+    { renderView, renderEngine }: HelperUpdateOptions,
   ) {
     const cacheId = renderView.cameraEntity.id;
 
@@ -884,10 +908,15 @@ export default () => ({
 
     // Update entities
     renderEngine.systems
-      .find(({ type }) => type === "geometry-system")!
+      .find(
+        (system): system is GeometrySystem => system.type === "geometry-system",
+      )!
       .update(helperEntities);
     renderEngine.systems
-      .find(({ type }) => type === "transform-system")!
+      .find(
+        (system): system is TransformSystem =>
+          system.type === "transform-system",
+      )!
       .update(helperEntities);
 
     return { entities: helperEntities };

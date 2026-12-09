@@ -116,8 +116,7 @@ export interface CameraComponentOptions {
   _temporalReset?: boolean;
 }
 
-/** Camera component */
-/** A camera component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type CameraComponent = CameraComponentOptions &
   Required<
     Pick<
@@ -145,6 +144,7 @@ export type CameraComponent = CameraComponentOptions &
     >
   >;
 
+/** A view the render engine draws, with its projection and exposure. */
 export default (options?: CameraComponentOptions): CameraComponent => ({
   projection: "perspective",
   near: 0.01,

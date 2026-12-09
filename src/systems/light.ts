@@ -13,6 +13,7 @@ import type { AABB } from "pex-geom";
 import type { LightShadow } from "./render-pipeline/shadow-mapping.js";
 import type { Entity } from "../entity.js";
 import type { TransformCache } from "./transform.js";
+import type { System } from "../types.js";
 
 /** Fields the light system and the render pipeline write on a light. */
 export interface LightShadowInternals {
@@ -48,9 +49,16 @@ const setHalfColumn = (out: Vec3, matrix: Mat4, column: number) => {
   return out;
 };
 
+/** Derives each light's direction, shadow view and shader-unit intensity. */
+export interface LightSystem extends System {
+  /** @internal */
+  updateLight: (
+    light: LightShadowInternals,
+    transform?: TransformCache,
+  ) => void;
+}
+
 /**
- * Light system
- *
  * Adds:
  *
  * - "_viewMatrix" to light components (the shadow projection is fitted per camera
@@ -61,7 +69,7 @@ const setHalfColumn = (out: Vec3, matrix: Mat4, column: number) => {
  * - "_invSqrFalloff" to point and spot light components
  * - "_halfExtentX" and "_halfExtentY" to area light components
  */
-export default () => ({
+export default (): LightSystem => ({
   type: "light-system",
   updateLight(light: LightShadowInternals, transform?: TransformCache) {
     light._viewMatrix ??= mat4.create();

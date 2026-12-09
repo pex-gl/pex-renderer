@@ -1,6 +1,6 @@
 export type LightHelperComponentOptions = Record<string, never>;
 
-/** Light helper component */
+/** Draws the shape and direction of the entity's lights. */
 export default (
   options?: LightHelperComponentOptions,
 ): LightHelperComponentOptions => ({ ...options });

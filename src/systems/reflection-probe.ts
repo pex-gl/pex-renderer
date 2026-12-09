@@ -21,7 +21,7 @@ import {
 import type { Mat3, Mat4, Vec3 } from "pex-math";
 import type { GpuBuffer, GpuTexture } from "pex-gpu";
 import type { ResourceHandle } from "../frame-graph/types.js";
-import type { SystemOptions } from "../types.js";
+import type { SystemOptions, System, SystemDispose } from "../types.js";
 import type { Entity, EntityId } from "../entity.js";
 import type { ReflectionProbePrebakedData } from "../components/reflection-probe.js";
 
@@ -97,9 +97,48 @@ export interface ProbeResources {
   roughnessLevels: number;
 }
 
+/** Filters the scene's environment into image-based lighting. */
+export interface ReflectionProbeSystem extends System {
+  cache: Record<EntityId, ProbeCacheEntry>;
+  debug: boolean;
+  /** @internal */
+  shPipeline: ComputePipeline | null;
+  /** @internal */
+  equirectToCubePipeline: ComputePipeline | null;
+  /** @internal */
+  downsamplePipeline: ComputePipeline | null;
+  /** @internal */
+  prefilterPipeline: ComputePipeline | null;
+  /** @internal */
+  envSampler: GPUSampler | null;
+  /** @internal */
+  createResources: () => ProbeResources;
+  /** @internal */
+  createPrebakedResources: (
+    data: ReflectionProbePrebakedData,
+  ) => ProbeResources;
+  /** @internal */
+  disposeResources: (resources: ProbeResources) => void;
+  /** @internal */
+  declareBake: (entity: Entity, cached: ProbeCacheEntry) => void;
+  /** @internal */
+  updateReflectionProbeEntity: (
+    entity: Entity,
+    envMap: GpuTexture,
+    luminanceScale: number,
+    sunPosition: Vec3 | undefined,
+    dirty: boolean,
+  ) => void;
+  /** @internal */
+  updatePrebakedReflectionProbeEntity: (entity: Entity) => void;
+  /** @internal */
+  declareReflectionProbes: (entities: Entity[]) => boolean;
+  /** @internal */
+  updateRotation: (entity: Entity, modelMatrix: Mat4 | undefined) => void;
+  dispose: SystemDispose;
+}
+
 /**
- * Reflection probe system
- *
  * Filters the scene's environment (a skybox's user envMap or its analytic
  * `_skyTexture`, both equirectangular HDR) into image-based lighting, entirely
  * in compute:
@@ -115,15 +154,15 @@ export interface ProbeResources {
  * `update` is CPU only. `declareReflectionProbes` records the probe's outputs
  * and its bake into the frame's graph, once per frame rather than per camera.
  */
-export default ({ ctx, frameGraph }: SystemOptions) => ({
+export default ({ ctx, frameGraph }: SystemOptions): ReflectionProbeSystem => ({
   type: "reflection-probe-system",
-  cache: {} as Record<EntityId, ProbeCacheEntry>,
+  cache: {},
   debug: false,
-  shPipeline: null as ComputePipeline | null,
-  equirectToCubePipeline: null as ComputePipeline | null,
-  downsamplePipeline: null as ComputePipeline | null,
-  prefilterPipeline: null as ComputePipeline | null,
-  envSampler: null as GPUSampler | null,
+  shPipeline: null,
+  equirectToCubePipeline: null,
+  downsamplePipeline: null,
+  prefilterPipeline: null,
+  envSampler: null,
 
   createResources(): ProbeResources {
     const specularTexture = createTexture(ctx, {

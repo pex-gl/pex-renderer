@@ -1,6 +1,7 @@
 import { mat4 } from "pex-math";
 import type { Entity } from "../entity.js";
 import type { SkinComponentOptions } from "../components/skin.js";
+import type { System } from "../types.js";
 
 function updateSkin(skin: SkinComponentOptions) {
   const joints = skin.joints!;
@@ -36,8 +37,14 @@ function updateSkin(skin: SkinComponentOptions) {
   }
 }
 
-/** Skin system */
-export default () => ({
+/** Computes the joint matrices of skinned meshes. */
+export interface SkinSystem extends System {
+  /** @internal */
+  updateSkin: (skin: SkinComponentOptions) => void;
+}
+
+/** Writes `jointMatrices` on skin components. */
+export default (): SkinSystem => ({
   type: "skin-system",
   updateSkin,
   update(entities: Entity[]) {

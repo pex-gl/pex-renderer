@@ -32,7 +32,7 @@ export interface DirectionalLightComponentOptions extends LightShadowInternals {
   shadowMapSize?: number;
 }
 
-/** A directional light component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type DirectionalLightComponent = DirectionalLightComponentOptions &
   Required<
     Pick<
@@ -48,7 +48,7 @@ export type DirectionalLightComponent = DirectionalLightComponentOptions &
     >
   >;
 
-/** Directional light component */
+/** Parallel light from infinitely far away, oriented by the entity's rotation. */
 export default (
   options?: DirectionalLightComponentOptions,
 ): DirectionalLightComponent => ({

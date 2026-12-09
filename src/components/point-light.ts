@@ -32,7 +32,7 @@ export interface PointLightComponentOptions extends LightShadowInternals {
   shadowMapSize?: number;
 }
 
-/** A point light component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type PointLightComponent = PointLightComponentOptions &
   Required<
     Pick<
@@ -47,7 +47,7 @@ export type PointLightComponent = PointLightComponentOptions &
     >
   >;
 
-/** Point light component */
+/** Light radiating equally in every direction from the entity's position. */
 export default (options?: PointLightComponentOptions): PointLightComponent => ({
   color: [1, 1, 1, 1],
   // Luminous power (lm), about a 75 W incandescent bulb. Reads as almost

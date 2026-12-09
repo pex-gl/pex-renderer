@@ -28,10 +28,15 @@ import type {
   System,
   SystemLoad,
   SystemOptions,
+  SystemDispose,
 } from "./types.js";
 import type { ResourceHandle } from "./frame-graph/types.js";
 import type { Entity } from "./entity.js";
-import type { RenderPipelineStages } from "./systems/render-pipeline/render-pipeline.js";
+import type {
+  RenderPipelineStages,
+  RenderPipelineSystem,
+} from "./systems/render-pipeline/render-pipeline.js";
+import type { HelperSystem } from "./systems/helper.js";
 
 export interface RenderEngineOptions {
   width?: number;
@@ -41,18 +46,39 @@ export interface RenderEngineOptions {
   time?: number;
 }
 
-// `debug` is a method here, not the `System` flag of the same name.
-export interface RenderEngine extends Omit<System, "debug" | "load"> {
+/** The default bundle of systems and renderers, and the frame graph it renders through. */
+export interface RenderEngine {
+  /** Toggles debug logging on every system, renderer and the frame graph. */
+  debug: (enable: boolean) => void;
+  debugMode: boolean;
+  /** Seconds accumulated by `update()`. */
+  time: number;
+  /** Seconds the last `update()` advanced by. */
+  deltaTime: number;
+  /**
+   * Frames ticked by `update()`. Drives the temporal antialiasing jitter and
+   * the ambient occlusion noise index.
+   */
+  frameIndex: number;
+  /** @internal */
+  _prevTime: number;
+  /** Where stage callbacks, `afterPass` hooks and pass overrides register. */
+  frameGraph: FrameGraph<RenderEngineStages>;
+  systems: (System | HelperSystem | RenderPipelineSystem)[];
+  renderers: RendererSystem[];
+  /**
+   * CPU-side scene update, records no GPU commands. `deltaTime` is in seconds,
+   * measured when omitted.
+   */
+  update: (entities: Entity[], deltaTime?: number) => void;
+  load: SystemLoad;
   /** Resolves to each camera's output textures, keyed by name. */
   render: (
     entities: Entity[],
     cameraEntities: Entity | Entity[],
     options?: RenderEngineOptions,
   ) => Record<string, GpuTexture>[];
-  load: SystemLoad;
-  debug: (enable: boolean) => void;
-  systems: System[];
-  renderers: RendererSystem[];
+  dispose: SystemDispose;
 }
 
 /**
@@ -104,7 +130,7 @@ export default ({
 }: {
   ctx: GpuContext;
   debug?: boolean;
-}) => {
+}): RenderEngine => {
   const frameGraph = new FrameGraph<RenderEngineStages>(ctx);
 
   const options: SystemOptions = { ctx, frameGraph };
@@ -128,7 +154,7 @@ export default ({
   const lineRendererSystem = createLineRenderer(options);
   const skyboxRendererSystem = createSkyboxRenderer(options);
 
-  const renderEngine = {
+  const renderEngine: RenderEngine = {
     debug(enabled: boolean) {
       for (let i = 0; i < this.systems.length; i++) {
         this.systems[i]!.debug = enabled;
@@ -142,17 +168,8 @@ export default ({
     debugMode: false,
     time: 0,
     deltaTime: 0,
-    /**
-     * Frames ticked, advanced by `update()` alongside `time` — so the camera
-     * system, which runs there, indexes the same frame the render that follows
-     * will. Drives the temporal antialiasing jitter and the ambient occlusion
-     * noise index, both of which need a frame to differ from the one before
-     * it.
-     *
-     * Owned here rather than read from pex-gpu's frame loop: that counter lives
-     * in the `frame()` closure and only reaches a caller through its callback,
-     * so a caller driving their own loop would have none.
-     */
+    // Advanced in update(), so the camera system indexes the frame the next
+    // render draws. Not pex-gpu's counter: a caller's own loop has none.
     frameIndex: 0,
     _prevTime: performance.now(),
     frameGraph,
@@ -171,13 +188,12 @@ export default ({
       reflectionProbeSystem,
       lightSystem,
       renderPipelineSystem,
-    ] as System[],
+    ],
     renderers: [
       standardRendererSystem,
       lineRendererSystem,
       skyboxRendererSystem,
     ],
-    /** CPU-side scene update. Records no GPU commands; `render()` does. */
     update(entities: Entity[], deltaTime?: number) {
       const now = performance.now();
       this.deltaTime = deltaTime || (now - this._prevTime) / 1000;
@@ -197,7 +213,7 @@ export default ({
       cameraSystem.update(entities, this);
 
       for (let i = 0; i < this.renderers.length; i++) {
-        this.renderers[i]!.update(entities, this);
+        this.renderers[i]!.update?.(entities, this);
       }
 
       void this.load(entities);

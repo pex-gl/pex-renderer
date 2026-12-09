@@ -32,7 +32,7 @@ export interface ReflectionProbeComponentOptions {
   data?: ReflectionProbePrebakedData;
 }
 
-/** Reflection probe component */
+/** Image-based lighting baked from the skybox, or loaded pre-baked. */
 export default (
   options?: ReflectionProbeComponentOptions,
 ): ReflectionProbeComponentOptions => ({

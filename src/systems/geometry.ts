@@ -5,7 +5,7 @@ import { createBuffer, updateBuffer, isGpuBuffer } from "pex-gpu";
 import { NAMESPACE, TEMP_AABB } from "../utils.js";
 
 import type { GpuBuffer, GpuContext, VertexAttribute } from "pex-gpu";
-import type { SystemOptions } from "../types.js";
+import type { SystemOptions, System, SystemDispose } from "../types.js";
 import type {
   GeometryAttribute,
   GeometryAttributeData,
@@ -378,18 +378,27 @@ function updateAttribute(
   );
 }
 
+/** Uploads geometry components to GPU buffers and computes their bounds. */
+export interface GeometrySystem extends System {
+  cache: Record<EntityId, GeometryCache>;
+  debug: boolean;
+  /** @internal */
+  updateBounds: (geometry: GeometryComponentOptions) => void;
+  /** @internal */
+  updateGeometryEntity: (entity: Entity) => void;
+  dispose: SystemDispose;
+}
+
 /**
- * Geometry system
- *
  * Adds:
  *
  * - "bounds" to geometry components
  * - "dirty" to geometry components properties
  * - "_geometry" to entities as reference to internal cache
  */
-export default ({ ctx }: SystemOptions) => ({
+export default ({ ctx }: SystemOptions): GeometrySystem => ({
   type: "geometry-system",
-  cache: {} as Record<EntityId, GeometryCache>,
+  cache: {},
   debug: false,
   updateBounds(geometry: GeometryComponentOptions) {
     const positions = getAttributeData(geometry.positions!);

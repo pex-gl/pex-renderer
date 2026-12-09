@@ -18,6 +18,17 @@ export interface TransmissionLayer {
   transparents: Entity[];
 }
 
+/**
+ * A view's transparents split around its transmission layers.
+ *
+ * @internal
+ */
+export interface TransmissionLayers {
+  /** Behind every layer, drawn before any grab. */
+  transparents: Entity[];
+  layers: TransmissionLayer[];
+}
+
 /** @internal */
 export interface DrawKey {
   renderOrder: number;
@@ -177,7 +188,10 @@ const groupTransmitted = (transmitted: Entity[], maxGroups: number) => {
  *
  * @internal
  */
-export function getTransmissionLayers(sorted: Entity[], maxLayers: number) {
+export function getTransmissionLayers(
+  sorted: Entity[],
+  maxLayers: number,
+): TransmissionLayers {
   const transparents: Entity[] = [];
   const transmitted: Entity[] = [];
   for (const entity of sorted) {

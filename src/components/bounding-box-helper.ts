@@ -4,11 +4,11 @@ export interface BoundingBoxHelperComponentOptions {
   color?: Color;
 }
 
-/** A bounding box helper component: its options, with the factory defaults applied. */
+/** The options, with the factory defaults applied. */
 export type BoundingBoxHelperComponent = BoundingBoxHelperComponentOptions &
   Required<Pick<BoundingBoxHelperComponentOptions, "color">>;
 
-/** Bounding box helper component */
+/** Draws the entity's world bounding box. */
 export default (
   options?: BoundingBoxHelperComponentOptions,
 ): BoundingBoxHelperComponent => ({
