@@ -10,7 +10,8 @@ import type {
   TransmissionLayer,
 } from "../../types.js";
 
-interface DrawKey {
+/** @internal */
+export interface DrawKey {
   renderOrder: number;
   /** World bounds of the entity's own geometry, undefined when unbounded. */
   bounds?: AABB | undefined;
@@ -165,6 +166,8 @@ const groupTransmitted = (transmitted: Entity[], maxGroups: number) => {
  * layers. A transparent entity follows the last layer before the first one
  * holding glass that refracts it on screen, so no other glass covers it. Those
  * behind every layer are returned apart, drawn before any grab.
+ *
+ * @internal
  */
 export function getTransmissionLayers(sorted: Entity[], maxLayers: number) {
   const transparents: Entity[] = [];
@@ -196,6 +199,7 @@ export function getTransmissionLayers(sorted: Entity[], maxLayers: number) {
   return { transparents: behind, layers };
 }
 
+/** @internal */
 export default (): SortingMethods => ({
   // Furthest first, so blended surfaces composite over what is behind them. A
   // copy: the input is shared with the view's other passes.

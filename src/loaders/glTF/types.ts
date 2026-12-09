@@ -9,7 +9,8 @@ import type {
 
 // pex-loaders re-exports the function but not its result type.
 
-type Ktx2Result = Awaited<ReturnType<typeof transcodeKtx2>>;
+/** @internal */
+export type Ktx2Result = Awaited<ReturnType<typeof transcodeKtx2>>;
 
 /** What an accessor's component type decodes to. */
 export type TypedArray =

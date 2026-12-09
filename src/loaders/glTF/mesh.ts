@@ -30,6 +30,8 @@ import type {
  * matching how the accessor's byteOffset/byteStride already describe an
  * interleaved layout — cached on the bufferView itself so multiple
  * primitives/attributes referencing it don't re-upload.
+ *
+ * @internal
  */
 export function resolveAttributes(
   attributesMap: Record<string, number>,
@@ -112,7 +114,11 @@ export function resolveAttributes(
   return attributes;
 }
 
-/** Resolves a primitive's indices accessor into a raw typed array + count. */
+/**
+ * Resolves a primitive's indices accessor into a raw typed array + count.
+ *
+ * @internal
+ */
 export function resolveIndices(
   indicesAccessorIndex: number | undefined,
   gltf: ResolvedGltf,
@@ -129,6 +135,8 @@ export function resolveIndices(
 /**
  * Resolves POSITION accessor min/max into `[min, max]` bounds,
  * quantization-scaled.
+ *
+ * @internal
  */
 export function resolvePositionBounds(
   positionAccessor: GLTF.Accessor | undefined,
@@ -221,6 +229,8 @@ function resolveTopology(
  * primitive mode. `instancedAttributes` (from EXT_mesh_gpu_instancing) are
  * merged in as-is.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/mesh.primitive.schema.json
+ *
+ * @internal
  */
 export async function resolvePrimitiveGeometry(
   primitive: GLTF.MeshPrimitive,
@@ -273,6 +283,8 @@ export async function resolvePrimitiveGeometry(
 /**
  * Resolves a primitive's morph targets: `{ sources, targets, weights }`,
  * sources/targets keyed by attribute semantic.
+ *
+ * @internal
  */
 export function resolvePrimitiveMorphTargets(
   primitive: GLTF.MeshPrimitive,
@@ -326,6 +338,8 @@ export function resolvePrimitiveMorphTargets(
  * Resolves a mesh's primitives into `{ geometry, material, morph? }` entries,
  * one per primitive.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/mesh.schema.json
+ *
+ * @internal
  */
 export async function resolveMesh(
   mesh: GLTF.Mesh,

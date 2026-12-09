@@ -33,8 +33,12 @@ import type {
   TextureTransform,
 } from "../../types.js";
 
-/** One packed uniform block; pex-gpu does not export `PackableValue` itself. */
-type UniformBlock = Extract<UniformValue, Record<string, unknown>>;
+/**
+ * One packed uniform block; pex-gpu does not export `PackableValue` itself.
+ *
+ * @internal
+ */
+export type UniformBlock = Extract<UniformValue, Record<string, unknown>>;
 
 const IDENTITY_MAT3 = mat3.create();
 const IDENTITY_MAT4 = mat4.create();
@@ -44,6 +48,7 @@ const IDENTITY_MAT4 = mat4.create();
 const MAX_JOINTS = 256;
 // Shared so the common case allocates nothing: only a camera with temporal
 // antialiasing carries a jitter, and a shadow pass's light camera never does.
+/** @internal */
 export const NO_JITTER = [0, 0];
 const TEMP_MAT2X3 = mat2x3.create();
 const TEMP_MAT3_SET = new Map<string, number[]>();
@@ -68,6 +73,8 @@ function getTextureMatrix(
  * table (e.g. `shaders/standard.ts`'s `STANDARD_MATERIAL_*_FIELDS`) and walks
  * it with `getFeatureFlags`. Table order is dependency order: `requires`/
  * `excludes` only see defines added earlier in the same pass.
+ *
+ * @internal
  */
 export interface FeatureField {
   /** Property name on the material; also the uMaterial/texture uniform name. */
@@ -115,6 +122,8 @@ export interface FeatureField {
  * like the field's own gate); a `requires` pointing elsewhere stays enforced.
  * Exported so external "is this field declared" checks (e.g.
  * shaders/standard.ts) share the exact rule.
+ *
+ * @internal
  */
 export function getRuntimeDefines(
   fields: readonly FeatureField[],
@@ -128,6 +137,8 @@ export function getRuntimeDefines(
  * Whether `field`'s struct field/uniform should be written for `defines` — the
  * single rule shared by getFeatureFlags and external struct-field listings.
  * `runtimeDefines` comes from getRuntimeDefines(fields).
+ *
+ * @internal
  */
 export function isFieldActive(
   field: FeatureField,
@@ -278,13 +289,19 @@ const IMPLICIT_OUTPUTS = new Set(["color", "depth"]);
  * `FragmentOutput`, so two passes asking for different ones need different
  * pipelines. A name list rather than a flag per known output, so an output
  * added from outside the engine keys itself.
+ *
+ * @internal
  */
 export const outputsKey = (outputs: Record<string, unknown> = {}): string =>
   Object.keys(outputs)
     .filter((name) => !IMPLICIT_OUTPUTS.has(name))
     .join("|");
 
-/** The buffer behind a cached attribute, which may be the bare buffer. */
+/**
+ * The buffer behind a cached attribute, which may be the bare buffer.
+ *
+ * @internal
+ */
 export const attributeBuffer = (attribute: GpuBuffer | VertexAttribute) =>
   isGpuBuffer(attribute) ? attribute : attribute.buffer;
 
@@ -295,6 +312,7 @@ export const attributeBuffer = (attribute: GpuBuffer | VertexAttribute) =>
 // needs src-alpha, not the premultiplied "one". "premultiplied" instead relies
 // on the shader actually premultiplying (PREMULTIPLY_ALPHA override, see
 // shaders/standard.ts) before this state's "one" src factor is applied.
+/** @internal */
 export const BLEND_MODES: Record<BlendMode, GPUBlendState> = {
   normal: {
     color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" },
@@ -318,7 +336,11 @@ export const BLEND_MODES: Record<BlendMode, GPUBlendState> = {
   },
 };
 
-/** Pipeline state re-applied per draw; `undefined` resets a field. */
+/**
+ * Pipeline state re-applied per draw; `undefined` resets a field.
+ *
+ * @internal
+ */
 export type PipelineOptions = {
   [K in Exclude<keyof RenderPipeline, "constants">]?:
     RenderPipeline[K] | undefined;

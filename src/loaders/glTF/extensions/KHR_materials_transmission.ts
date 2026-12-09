@@ -5,12 +5,17 @@ import type { KHR_materials_transmission } from "types-gltf/extensions";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-type Transmission = Pick<
+/** @internal */
+export type Transmission = Pick<
   ResolvedMaterial,
   "transmissionFactor" | "transmissionTexture"
 >;
 
-/** https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_transmission */
+/**
+ * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_transmission
+ *
+ * @internal
+ */
 export function resolveTransmission(
   material: GLTF.Material,
   gltf: ResolvedGltf,

@@ -109,6 +109,7 @@ export interface GraphState {
   phase: GraphPhase;
 }
 
+/** @internal */
 export const createGraphState = (): GraphState => ({
   resources: [],
   passes: [],
@@ -119,6 +120,7 @@ export const createGraphState = (): GraphState => ({
   phase: "idle",
 });
 
+/** @internal */
 export const resetGraphState = (state: GraphState): void => {
   state.resources.length = 0;
   state.passes.length = 0;
@@ -129,7 +131,11 @@ export const resetGraphState = (state: GraphState): void => {
   state.phase = "idle";
 };
 
-/** Guards a phase-restricted call. */
+/**
+ * Guards a phase-restricted call.
+ *
+ * @internal
+ */
 export const requirePhase = (
   state: GraphState,
   expected: GraphPhase,

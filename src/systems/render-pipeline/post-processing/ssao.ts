@@ -11,7 +11,7 @@ import type { Mat4 } from "pex-math";
 import type {
   ResourceHandle,
   TextureViewHandle,
-} from "../../../frame-graph/index.js";
+} from "../../../frame-graph/types.js";
 import type { RenderViewContext } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
@@ -20,8 +20,12 @@ const DEPTH_PYRAMID_TILE = 16;
 /** Disables the denoise more elegantly than zeroing every edge would. */
 const GTAO_DENOISE_DISABLED_BETA = 1e4;
 
-/** What both estimators need beyond the effect's own context. */
-interface EstimatorScope extends RenderViewContext {
+/**
+ * What both estimators need beyond the effect's own context.
+ *
+ * @internal
+ */
+export interface EstimatorScope extends RenderViewContext {
   /** The scene's depth buffer, as the pre-pass left it. */
   depth: ResourceHandle | TextureViewHandle;
   /** View-space normals, encoded to [0, 1]. */
@@ -64,8 +68,10 @@ function getProjectionTerms(projection: Mat4) {
 /**
  * What the reduction needs, whichever filter it runs. A type rather than an
  * interface so it packs as a uniform block like the estimators' own params.
+ *
+ * @internal
  */
-type DepthPyramidParams = {
+export type DepthPyramidParams = {
   inverseProjectionMatrix: Mat4;
   effectRadius: number;
   falloffRange: number;

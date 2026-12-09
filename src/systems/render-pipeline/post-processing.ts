@@ -9,8 +9,21 @@ import type {
   SystemOptions,
 } from "../../types.js";
 
-/** One entry in the built-in chain: what turns it on, and how to fetch it. */
-interface EffectEntry {
+/**
+ * A built-in effect module, fetched on demand.
+ *
+ * @internal
+ */
+export interface EffectModule {
+  default: PostProcessingEffect;
+}
+
+/**
+ * One entry in the built-in chain: what turns it on, and how to fetch it.
+ *
+ * @internal
+ */
+export interface EffectEntry {
   /** Component key that switches the effect on, and its register prefix. */
   name: string;
   /**
@@ -22,7 +35,7 @@ interface EffectEntry {
    * Separate so a disabled effect's shaders are never fetched. A literal
    * specifier, so a bundler maps each to one chunk.
    */
-  load: () => Promise<{ default: PostProcessingEffect }>;
+  load: () => Promise<EffectModule>;
   /**
    * No component key: runs whenever the camera has post-processing. Exposure,
    * tonemap and output opacity are what makes an image.
@@ -37,53 +50,57 @@ interface EffectEntry {
  *
  * Depth of field runs before motion blur: its per-pixel circle of confusion
  * needs an image still matching the depth buffer.
+ *
+ * @internal
  */
-const EFFECT_ORDER = [
+export const EFFECT_ORDER = [
   {
     name: "ssao",
     stage: "prePass",
-    load: () => import("./post-processing/ssao.js"),
+    load: (): Promise<EffectModule> => import("./post-processing/ssao.js"),
   },
   {
     name: "taa",
     stage: "postProcessing",
-    load: () => import("./post-processing/taa.js"),
+    load: (): Promise<EffectModule> => import("./post-processing/taa.js"),
   },
   {
     name: "dof",
     stage: "postProcessing",
-    load: () => import("./post-processing/dof.js"),
+    load: (): Promise<EffectModule> => import("./post-processing/dof.js"),
   },
   {
     name: "motionBlur",
     stage: "postProcessing",
-    load: () => import("./post-processing/motion-blur.js"),
+    load: (): Promise<EffectModule> =>
+      import("./post-processing/motion-blur.js"),
   },
   {
     name: "bloom",
     stage: "postProcessing",
-    load: () => import("./post-processing/bloom.js"),
+    load: (): Promise<EffectModule> => import("./post-processing/bloom.js"),
   },
   {
     name: "lensFlare",
     stage: "postProcessing",
-    load: () => import("./post-processing/lens-flare.js"),
+    load: (): Promise<EffectModule> =>
+      import("./post-processing/lens-flare.js"),
   },
   {
     name: "combine",
     stage: "postProcessing",
-    load: () => import("./post-processing/combine.js"),
+    load: (): Promise<EffectModule> => import("./post-processing/combine.js"),
     required: true,
   },
   {
     name: "smaa",
     stage: "postProcessing",
-    load: () => import("./post-processing/smaa.js"),
+    load: (): Promise<EffectModule> => import("./post-processing/smaa.js"),
   },
   {
     name: "final",
     stage: "postProcessing",
-    load: () => import("./post-processing/final.js"),
+    load: (): Promise<EffectModule> => import("./post-processing/final.js"),
     required: true,
   },
 ] as const satisfies readonly EffectEntry[];
@@ -92,7 +109,8 @@ const EFFECT_ENTRIES = new Map<string, EffectEntry>(
   EFFECT_ORDER.map((entry) => [entry.name, entry]),
 );
 
-type PostProcessingStageName = `postProcessing.${Extract<
+/** The stage entered before each built-in effect anchored at `postProcessing`. */
+export type PostProcessingStageName = `postProcessing.${Extract<
   (typeof EFFECT_ORDER)[number],
   { stage: "postProcessing" }
 >["name"]}`;
@@ -133,7 +151,11 @@ function* enabledEffectEntries(cameraEntity: Entity): Generator<EffectEntry> {
   }
 }
 
-/** Post-processing as frame graph passes. */
+/**
+ * Post-processing as frame graph passes.
+ *
+ * @internal
+ */
 export default ({
   ctx,
   frameGraph,

@@ -1,6 +1,7 @@
 import type { KHR_lights_punctual } from "types-gltf/extensions";
 import type { ResolvedLight } from "./types.js";
 
+/** @internal */
 export type PunctualLight = KHR_lights_punctual.Light & {
   /** Cached result: several nodes may reference the same light. */
   _resolved?: ResolvedLight;
@@ -10,6 +11,8 @@ export type PunctualLight = KHR_lights_punctual.Light & {
  * Resolves a KHR_lights_punctual light definition, caching the result on the
  * light object.
  * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual
+ *
+ * @internal
  */
 export function resolveLight(light: PunctualLight): ResolvedLight {
   if (light._resolved) return light._resolved;

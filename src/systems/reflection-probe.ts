@@ -19,7 +19,7 @@ import {
 } from "../shaders/reflection-probe.js";
 
 import type { Mat4, Vec3 } from "pex-math";
-import type { ResourceHandle } from "../frame-graph/index.js";
+import type { ResourceHandle } from "../frame-graph/types.js";
 import type {
   Entity,
   EntityId,
@@ -47,9 +47,11 @@ const SUN_MASK_TEXELS = 2;
 const NO_SUN_MASK = 2;
 const NO_SUN_DIRECTION: Vec3 = [0, 1, 0];
 
-type ComputePipeline = { compute: string; entryPoint: string };
+/** @internal */
+export type ComputePipeline = { compute: string; entryPoint: string };
 
-interface ProbeCacheEntry {
+/** @internal */
+export interface ProbeCacheEntry {
   resources: ProbeResources;
   envMap: GpuTexture | null;
   /** Calibration the probe was last baked with; a change forces a rebake. */
@@ -64,7 +66,8 @@ interface ProbeCacheEntry {
   sunCosCutoff?: number;
 }
 
-interface ProbeResources {
+/** @internal */
+export interface ProbeResources {
   specularTexture: ReturnType<typeof createTexture>;
   irradianceCoefficients: ReturnType<typeof createBuffer>;
   sampler: GPUSampler;

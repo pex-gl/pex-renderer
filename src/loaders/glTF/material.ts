@@ -23,6 +23,8 @@ import type { ResolvedGltf, ResolvedMaterial } from "./types.js";
  * intentionally match the glTF spec, not any pex-renderer component — see
  * loaders/glTF/pex-renderer.ts for the ECS mapping.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/material.schema.json
+ *
+ * @internal
  */
 export function resolveMaterial(
   material: GLTF.Material,

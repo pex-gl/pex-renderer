@@ -25,8 +25,10 @@ const MAX_PLAUSIBLE_MS = 10_000;
  * A query set plus the reads still outstanding against it. Disposing destroys
  * the readback buffer, which rejects any `mapAsync` already in flight, so a set
  * is only released once its last read has settled.
+ *
+ * @internal
  */
-interface QuerySlot {
+export interface QuerySlot {
   query: TimestampQuery;
   capacity: number;
   reads: number;

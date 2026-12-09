@@ -16,7 +16,8 @@ const DITHER_LEVELS: Partial<Record<GPUTextureFormat, number>> = {
   rgb10a2unorm: 1023,
 };
 
-interface DitherSettings {
+/** @internal */
+export interface DitherSettings {
   /** 0 when dithering is off or the format doesn't round. */
   levels: number;
   frame: number;

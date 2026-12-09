@@ -81,6 +81,7 @@ const isKtx2 = (image: GLTF.Image): boolean =>
   (typeof image.uri === "string" &&
     image.uri.split("?", 1)[0]!.endsWith(".ktx2"));
 
+/** @internal */
 export interface ResolveImagesOptions {
   basePath?: string | undefined;
   supportImageBitmap?: boolean;
@@ -95,6 +96,8 @@ export interface ResolveImagesOptions {
  * Decodes every glTF image (bufferView-embedded, data URI, or external file)
  * into `image._img`, ready for texture upload.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/image.schema.json
+ *
+ * @internal
  */
 export async function resolveImages(
   json: ResolvedGltf,
@@ -181,6 +184,8 @@ function resolveTextureSource(texture: GLTF.Texture): number | undefined {
  * Returns undefined when no image source is usable, so the material simply
  * renders without that map rather than failing the whole load.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/textureInfo.schema.json
+ *
+ * @internal
  */
 export function resolveTexture(
   materialTexture: GLTF.TextureInfo,

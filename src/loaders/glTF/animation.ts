@@ -7,6 +7,7 @@ import {
 import type * as GLTF from "types-gltf";
 import type { ResolvedGltf } from "./types.js";
 
+/** @internal */
 export interface ResolvedAnimationChannel {
   input: Float32Array;
   output: number[][];
@@ -24,6 +25,8 @@ export interface ResolvedAnimationChannel {
  * `weights` channels group output values by the target mesh's declared morph
  * target count (from the glTF document, not from any built entity).
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/animation.schema.json
+ *
+ * @internal
  */
 export function resolveAnimation(
   animation: GLTF.Animation,

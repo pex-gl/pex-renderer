@@ -7,6 +7,8 @@ import type { ResolvedGltf } from "./types.js";
  * Resolves a glTF skin's inverse bind matrices. `joints` stays as raw node
  * indices — resolving them to entities is loaders/glTF/pex-renderer.ts's job.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/skin.schema.json
+ *
+ * @internal
  */
 export function resolveSkin(
   skin: GLTF.Skin,

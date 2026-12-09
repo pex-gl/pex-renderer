@@ -12,7 +12,7 @@ import {
 import type {
   ResourceHandle,
   TextureViewHandle,
-} from "../../../frame-graph/index.js";
+} from "../../../frame-graph/types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
 /**

@@ -90,6 +90,8 @@ export interface GraphInspection {
 /**
  * Plain-data view of the compiled frame, for debug overlays and graph viewers.
  * Not a renderer: consumers decide how to draw it.
+ *
+ * @internal
  */
 export default function inspect(
   state: GraphState,

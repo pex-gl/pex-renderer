@@ -5,13 +5,21 @@ import type { FragmentOutputs } from "../types.js";
 
 // Binding primitives
 
-/** A material texture's `@group(2)` uniform binding slot (texture + sampler). */
+/**
+ * A material texture's `@group(2)` uniform binding slot (texture + sampler).
+ *
+ * @internal
+ */
 export interface MaterialTextureBinding {
   texture: number;
   sampler: number;
 }
 
-/** Sequential `@binding` counter for a single bind group. */
+/**
+ * Sequential `@binding` counter for a single bind group.
+ *
+ * @internal
+ */
 export interface BindingAllocator {
   next: () => number;
   nextTextureSampler: () => MaterialTextureBinding;
@@ -22,6 +30,8 @@ export interface BindingAllocator {
  * set) into a `tc(key)` lookup, defaulting to set 0 when a slot isn't assigned
  * — shared so every generator's texCoord-set expressions read the same options
  * shape the same way.
+ *
+ * @internal
  */
 export function getTexCoordGetter(
   texCoords: Record<string, number>,
@@ -35,6 +45,8 @@ export function getTexCoordGetter(
  * `defines.has(...)` check per key — the read-side counterpart to
  * `getFeatureFlags`'s write-side walk, replacing one hand-written `const useX =
  * defines.has(DEFINE.x)` per define with a single call.
+ *
+ * @internal
  */
 export function getDefineFlags<T extends Record<string, string>>(
   defineMap: T,
@@ -50,6 +62,8 @@ export function getDefineFlags<T extends Record<string, string>>(
  * included) can branch on any of them whether or not the variant sets it.
  * `runtime` defines are declared `false`: their value comes per draw through
  * the pipeline's constants.
+ *
+ * @internal
  */
 export function defineOverrides(
   defineMaps: readonly Record<string, string>[],
@@ -72,6 +86,8 @@ export function defineOverrides(
  * the getTexCoordGetter/getDefineFlags factory idiom and keeps the module
  * tree-shakeable). Material groups reserve binding 0 for the uMaterial struct,
  * so start at 1; the light group has no reserved slot, so start at 0.
+ *
+ * @internal
  */
 export function createBindingAllocator(start = 0): BindingAllocator {
   let next = start;
@@ -86,6 +102,8 @@ export function createBindingAllocator(start = 0): BindingAllocator {
  * other binding declaration here is built from. `addressSpace` (e.g.
  * `"uniform"`) is omitted for handle types (textures/samplers), which take none
  * in WGSL.
+ *
+ * @internal
  */
 export function bindingDeclaration(
   group: number,
@@ -109,6 +127,8 @@ export function bindingDeclaration(
  * `"baseColorTexture"` → `"uBaseColorTexture"`, `"directionalShadowMap0"` →
  * `"uDirectionalShadowMap0"`. The `u`+capitalize convention for every uniform
  * (textures, light arrays, shadow maps) lives here.
+ *
+ * @internal
  */
 export function uniformName(key: string): string {
   return `u${key[0]!.toUpperCase()}${key.slice(1)}`;
@@ -117,6 +137,8 @@ export function uniformName(key: string): string {
 /**
  * Texture/shadow-map var name → its paired sampler var name:
  * `"uBaseColorTexture"` → `"uBaseColorTextureSampler"`.
+ *
+ * @internal
  */
 export function samplerName(varName: string): string {
   return `${varName}Sampler`;
@@ -125,6 +147,8 @@ export function samplerName(varName: string): string {
 /**
  * Material-feature key → its KHR_texture_transform matrix name:
  * `"baseColorTexture"` → `"baseColorTextureMatrix"`.
+ *
+ * @internal
  */
 export function textureMatrixName(key: string): string {
   return `${key}Matrix`;
@@ -137,6 +161,8 @@ export function textureMatrixName(key: string): string {
  * Shared by material textures (non-comparison sampler) and shadow maps (depth
  * texture + comparison sampler) — they differ only by group, texture kind and
  * sampler kind.
+ *
+ * @internal
  */
 export function textureSamplerDeclaration(
   group: number,
@@ -154,6 +180,8 @@ export function textureSamplerDeclaration(
  * KHR_texture_transform struct field for a texture, or "" when absent. `key` is
  * the full material-feature key (e.g. `"baseColorTexture"`), emitting
  * `baseColorTextureMatrix: mat3x3f,`.
+ *
+ * @internal
  */
 export function textureMatrixField(
   key: string,
@@ -164,7 +192,11 @@ export function textureMatrixField(
 
 // Uniform struct builders
 
-/** Options for {@link frameStruct}. */
+/**
+ * Options for {@link frameStruct}.
+ *
+ * @internal
+ */
 export interface FrameStructOptions {
   /**
    * Extra trailing struct members, appended verbatim (e.g. depth-pass's `"far:
@@ -173,7 +205,11 @@ export interface FrameStructOptions {
   extraFields?: string;
 }
 
-/** The `@group(0)` per-frame uniform block, shared by every pass. */
+/**
+ * The `@group(0)` per-frame uniform block, shared by every pass.
+ *
+ * @internal
+ */
 export function frameStruct({
   extraFields = "",
 }: FrameStructOptions = {}): string {
@@ -208,6 +244,8 @@ ${bindingDeclaration(0, 0, "uFrame", "Frame", "uniform")}`;
  * offset has to survive it as a constant NDC displacement. Emitted at the end
  * of every rasterizing vertex stage — and nowhere in a shadow pass, whose
  * camera is the light and whose result is sampled, not resolved.
+ *
+ * @internal
  */
 export const vertexJitter = (position = "output.position"): string =>
   `${position} += vec4f(uFrame.jitter * ${position}.w, 0.0, 0.0);`;
@@ -222,13 +260,19 @@ export const vertexJitter = (position = "output.position"): string =>
  * Both are unjittered. The jitter says where geometry was rasterized, not where
  * a surface went, and leaving it in would report the sampling pattern as
  * motion.
+ *
+ * @internal
  */
 export const VELOCITY_MEMBERS: readonly ShaderStructMember[] = [
   { name: "positionClip", type: "vec4f" },
   { name: "previousPositionClip", type: "vec4f" },
 ];
 
-/** Options for {@link vertexVelocity}. */
+/**
+ * Options for {@link vertexVelocity}.
+ *
+ * @internal
+ */
 export interface VertexVelocityOptions {
   /** Expression for this frame's unjittered clip position. */
   clip?: string;
@@ -241,7 +285,11 @@ export interface VertexVelocityOptions {
   previousWorld?: string;
 }
 
-/** Vertex-stage half of the motion vector: both clip positions, unjittered. */
+/**
+ * Vertex-stage half of the motion vector: both clip positions, unjittered.
+ *
+ * @internal
+ */
 export const vertexVelocity = ({
   clip = "positionOut",
   previousWorld = "uModel.previousModelMatrix * position",
@@ -259,6 +307,8 @@ export const vertexVelocity = ({
  * previous model matrix is all it needs. The skin path finds `position`
  * untouched — `vertexTransform` instances the skinned world position, not the
  * local one — so it composes the same chain itself from last frame's joints.
+ *
+ * @internal
  */
 export function vertexPreviousWorld({
   useSkin = false,
@@ -334,12 +384,18 @@ export function vertexPreviousWorld({
  * `previous - current` so a reader adds it to its own coordinate to find the
  * history, and scaled by (0.5, -0.5) because NDC spans [-1, 1] with Y up where
  * texture coordinates span [0, 1] with V down.
+ *
+ * @internal
  */
 export const FRAGMENT_VELOCITY = `output.velocity =
     (input.previousPositionClip.xy / input.previousPositionClip.w -
       input.positionClip.xy / input.positionClip.w) * vec2f(0.5, -0.5);`;
 
-/** Options for {@link modelStruct}. */
+/**
+ * Options for {@link modelStruct}.
+ *
+ * @internal
+ */
 export interface ModelStructOptions {
   /**
    * Declare `previousModelMatrix`, for a pass writing motion vectors. Gated
@@ -362,6 +418,8 @@ export interface ModelStructOptions {
  * The `@group(3)` per-model uniform block plus its optional current (binding 1)
  * and previous (binding 2) skin joint-matrix decls — the same layout in every
  * pass.
+ *
+ * @internal
  */
 export function modelStruct({
   previousModelMatrix = false,
@@ -382,7 +440,11 @@ ${skin && previousSkin ? bindingDeclaration(3, 2, "uPreviousJointMatrices", join
 
 // Vertex stage: input struct and the transform body it feeds.
 
-/** Geometry/instancing attributes gated into a pass's `VertexInput`. */
+/**
+ * Geometry/instancing attributes gated into a pass's `VertexInput`.
+ *
+ * @internal
+ */
 export interface VertexInputFlags {
   normal?: boolean;
   tangent?: boolean;
@@ -402,12 +464,20 @@ export interface VertexInputFlags {
   previousInstancedRotation?: boolean;
 }
 
-/** A WGSL IO struct member: field name and type. */
+/**
+ * A WGSL IO struct member: field name and type.
+ *
+ * @internal
+ */
 export interface ShaderStructMember {
   name: string;
   type: string;
 }
-/** A member, or a falsy placeholder for one left out of this variant. */
+/**
+ * A member, or a falsy placeholder for one left out of this variant.
+ *
+ * @internal
+ */
 export type OptionalStructMember =
   ShaderStructMember | false | null | undefined;
 
@@ -420,6 +490,8 @@ export type OptionalStructMember =
  * reflection (pex-gpu `vertex-layout.ts`), inter-stage variables by the shared
  * vertex/fragment struct — so their order and uniqueness matter, not their
  * values.
+ *
+ * @internal
  */
 export function locationMembers(
   members: readonly OptionalStructMember[],
@@ -507,6 +579,7 @@ const FALLBACK_ATTRIBUTES = VERTEX_ATTRIBUTES.filter(
   (attribute) => attribute.fallback,
 );
 
+/** @internal */
 export function vertexInputStruct(
   flags: VertexInputFlags,
   extra: readonly ShaderStructMember[] = [],
@@ -528,6 +601,8 @@ struct VertexAttributes {
  * Declares `attributes`, a {@link vertexInputStruct}'s `VertexAttributes`: every
  * attribute with a fallback, read from `input` when `flags` declares it. Gives
  * vertex hooks one set of names that resolves in every variant.
+ *
+ * @internal
  */
 export function vertexAttributes(flags: VertexInputFlags): string {
   return `let attributes = VertexAttributes(${FALLBACK_ATTRIBUTES.map(
@@ -538,6 +613,8 @@ export function vertexAttributes(flags: VertexInputFlags): string {
 /**
  * Forwards whichever of the vertex and instanced colours `flags` declares to
  * `output.color`, multiplied when both are.
+ *
+ * @internal
  */
 export function vertexColorAssignment({
   vertexColor,
@@ -564,6 +641,8 @@ export function vertexColorAssignment({
  * differ in everything around the transform. Without it the second pass'
  * `less-equal` test fails on the fragments that landed a few ULPs further away,
  * which reads as hatching and dropouts across every surface.
+ *
+ * @internal
  */
 export function vertexOutputStruct(
   members: readonly OptionalStructMember[],
@@ -579,7 +658,11 @@ export function vertexOutputStruct(
 // shared VertexOutput, a binding's @group/@binding — all come from here, so the
 // hook author names and types them and the generator places them.
 
-/** A hook's `attributes`/`interStage`/`bindings` record as struct members. */
+/**
+ * A hook's `attributes`/`interStage`/`bindings` record as struct members.
+ *
+ * @internal
+ */
 export const hookMembers = (
   types: Record<string, string> = {},
 ): ShaderStructMember[] =>
@@ -593,6 +676,8 @@ const isTextureType = (type: string) => type.startsWith("texture_");
  * `alloc` after the pass' own. Scalar/vector/matrix entries share one `uHooks`
  * uniform block; a `texture_*` entry becomes a texture and sampler pair named
  * as authored.
+ *
+ * @internal
  */
 export function hookBindingsDeclaration(
   group: number,
@@ -621,6 +706,8 @@ ${bindingDeclaration(group, alloc.next(), "uHooks", "Hooks", "uniform")}`
 /**
  * Vertex-stage transform flags: which instancing attributes are active and
  * whether the pass needs the normal/tangent carried through the transform.
+ *
+ * @internal
  */
 export interface VertexTransformFlags {
   useSkin?: boolean;
@@ -695,6 +782,8 @@ function instancedOps(
  * the normal (and skinned tangent) through. Emits `output.normalView` when
  * `transformNormal` is set. Assumes `position`/`normal`/`tangent`/`output` are
  * already in scope (matching each pass's vertexMain).
+ *
+ * @internal
  */
 export function vertexTransform({
   useSkin = false,
@@ -731,12 +820,14 @@ export function vertexTransform({
 const DISPLACEMENT_DEFINE = "USE_DISPLACEMENT_TEXTURE";
 
 // prettier-ignore
+/** @internal */
 export const DISPLACEMENT_FIELDS: readonly FeatureField[] = [
   { key: "displacementTexture", define: DISPLACEMENT_DEFINE, texture: true },
   { key: "displacementScale", requires: DISPLACEMENT_DEFINE, wgslType: "f32", default: 1 },
   { key: "displacementMidlevel", requires: DISPLACEMENT_DEFINE, wgslType: "f32", default: 0.5 },
 ];
 
+/** @internal */
 export const DISPLACEMENT_FUNCTION = /* wgsl */ `fn getDisplacement(texCoord: vec2f) -> f32 {
   let uv = (uMaterial.displacementTextureMatrix * vec3f(texCoord, 1.0)).xy;
   // No derivatives in the vertex stage.
@@ -745,6 +836,7 @@ export const DISPLACEMENT_FUNCTION = /* wgsl */ `fn getDisplacement(texCoord: ve
 }`;
 
 // Before skinning and instancing, so the offset follows the bind pose.
+/** @internal */
 export const vertexDisplacement = (texCoordSet: number): string =>
   `let displacement = normal * getDisplacement(attributes.texCoord${texCoordSet});
   position = vec4f(position.xyz + displacement, position.w);`;
@@ -759,6 +851,8 @@ export const vertexDisplacement = (texCoordSet: number): string =>
  * member types (a motion-vector target might be `vec2f`, not `vec4f`) so this
  * only owns the location numbering, not the shape. Called with no args it's the
  * color-only form the depth pre-pass and post-processing blits use.
+ *
+ * @internal
  */
 export function fragmentOutputStruct(
   members: readonly OptionalStructMember[] = [],
@@ -779,6 +873,8 @@ export function fragmentOutputStruct(
  * passes validation whenever the mismatched formats happen to be
  * component-compatible, and then writes each buffer's contents into the next
  * one along.
+ *
+ * @internal
  */
 export const SCENE_OUTPUT_MEMBERS: readonly (ShaderStructMember & {
   name: keyof FragmentOutputs;
@@ -790,13 +886,21 @@ export const SCENE_OUTPUT_MEMBERS: readonly (ShaderStructMember & {
   { name: "responsive", type: "vec4f" },
 ];
 
-/** The subset of them a pass writes, still in numbering order. */
+/**
+ * The subset of them a pass writes, still in numbering order.
+ *
+ * @internal
+ */
 export const sceneOutputMembers = (
   outputs: FragmentOutputs = {},
 ): ShaderStructMember[] =>
   SCENE_OUTPUT_MEMBERS.filter((member) => outputs[member.name]);
 
-/** Format shaders */
+/**
+ * Format shaders
+ *
+ * @internal
+ */
 export function formatShader(source: string) {
   return source.replaceAll(/\n\s*\n/g, "\n\n");
 }

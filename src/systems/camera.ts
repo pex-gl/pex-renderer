@@ -20,8 +20,10 @@ import type {
 /**
  * A camera after the component has applied its defaults. The math below reads
  * these fields directly rather than re-checking each one.
+ *
+ * @internal
  */
-type ResolvedCamera = CameraComponentOptions &
+export type ResolvedCameraComponent = CameraComponentOptions &
   Required<
     Pick<
       CameraComponentOptions,
@@ -44,7 +46,8 @@ type ResolvedCamera = CameraComponentOptions &
     >
   >;
 
-const resolvedCamera = (entity: Entity) => entity.camera as ResolvedCamera;
+const resolvedCamera = (entity: Entity) =>
+  entity.camera as ResolvedCameraComponent;
 
 // WebGPU clip space. Jitter is not part of the projection but a shader uniform,
 // so `projectionMatrix` stays unjittered for view position reconstruction.
@@ -59,7 +62,7 @@ const resolvedCamera = (entity: Entity) => entity.camera as ResolvedCamera;
 const DEPTH = { depthRange: "zero-to-one", reversedZ: true } as const;
 const TEMP_BOUNDS: FrustumBounds = [0, 0, 0, 0];
 
-function computeFrustum(camera: ResolvedCamera) {
+function computeFrustum(camera: ResolvedCameraComponent) {
   computeFrustumPlanes(
     camera.frustum,
     camera.projectionMatrix,
@@ -139,7 +142,7 @@ function updateCameraJitter(
  * knowing which effects are switched on. Assumes one update per rendered frame,
  * which is the same assumption `deltaTime` already makes.
  */
-function updateCameraViewProjection(camera: ResolvedCamera) {
+function updateCameraViewProjection(camera: ResolvedCameraComponent) {
   const previous = (camera._previousViewProjectionMatrix ??= mat4.create());
   const viewProjection = (camera._viewProjectionMatrix ??= mat4.create());
   const inverse = (camera._inverseViewProjectionMatrix ??= mat4.create());
@@ -178,7 +181,7 @@ function updateCameraViewProjection(camera: ResolvedCamera) {
  * number either way, and the sign follows the photographic convention: positive
  * opens up, one stop per unit.
  */
-function updateCameraExposure(camera: ResolvedCamera) {
+function updateCameraExposure(camera: ResolvedCameraComponent) {
   camera._exposure = lens.exposureFromEV100(
     lens.ev100(camera.fStop, camera.shutterSpeed, camera.iso) -
       (camera.exposureCompensation ?? 0),
@@ -191,7 +194,7 @@ function updateCameraExposure(camera: ResolvedCamera) {
  *
  * A view renders a part of a larger frame, so the lens frames the whole of it.
  */
-function updateCameraLens(camera: ResolvedCamera, viewport: Viewport) {
+function updateCameraLens(camera: ResolvedCameraComponent, viewport: Viewport) {
   const [width, height] = camera.view?.totalSize ?? [viewport[2], viewport[3]];
   camera.aspect = width / height;
 
@@ -210,7 +213,7 @@ function updateCameraLens(camera: ResolvedCamera, viewport: Viewport) {
     lens.focalLengthFromFov(camera.fov, camera._sensorHeight) * camera.zoom;
 }
 
-function updateCameraProjection(camera: ResolvedCamera) {
+function updateCameraProjection(camera: ResolvedCameraComponent) {
   const orthographic = camera.projection === "orthographic";
 
   let bounds;
@@ -253,7 +256,7 @@ function updateCameraProjection(camera: ResolvedCamera) {
  * World transform, so a camera parented to another entity follows it. Last
  * frame's view is kept for the view depth temporal effects compare against.
  */
-function updateCameraView(camera: ResolvedCamera, entity: Entity) {
+function updateCameraView(camera: ResolvedCameraComponent, entity: Entity) {
   camera._previousViewMatrix ??= mat4.create();
   mat4.set(camera._previousViewMatrix, camera.viewMatrix);
   mat4.set(camera.inverseViewMatrix, entity._transform!.modelMatrix);

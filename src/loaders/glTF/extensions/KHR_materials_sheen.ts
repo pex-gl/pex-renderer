@@ -5,7 +5,8 @@ import type { KHR_materials_sheen } from "types-gltf/extensions";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-type Sheen = Pick<
+/** @internal */
+export type Sheen = Pick<
   ResolvedMaterial,
   | "sheenColorFactor"
   | "sheenRoughnessFactor"
@@ -13,7 +14,11 @@ type Sheen = Pick<
   | "sheenRoughnessTexture"
 >;
 
-/** https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_sheen#sheen */
+/**
+ * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_sheen#sheen
+ *
+ * @internal
+ */
 export function resolveSheen(
   material: GLTF.Material,
   gltf: ResolvedGltf,

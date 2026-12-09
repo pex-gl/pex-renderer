@@ -26,3 +26,5 @@ export { default as lightHelper } from "./light-helper.js";
 export { default as cameraHelper } from "./camera-helper.js";
 export { default as axesHelper } from "./axes-helper.js";
 export { default as gridHelper } from "./grid-helper.js";
+
+export type * from "./post-processing.js";

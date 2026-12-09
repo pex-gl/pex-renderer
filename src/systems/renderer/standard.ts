@@ -59,29 +59,43 @@ const NO_SHADOW: LightShadow = {
   texture: undefined,
 };
 
-/** Where each type's lights sit in the shared buffer. */
-type LightRanges = Record<LightType, { offset: number; count: number }>;
+/**
+ * Where each type's lights sit in the shared buffer.
+ *
+ * @internal
+ */
+export type LightRanges = Record<LightType, { offset: number; count: number }>;
 
 /**
  * `@group(1)` values. The lights are an array of structs and the ranges a
  * struct of structs — shapes pex-gpu's packer takes but its `PackableValue`
  * does not spell.
+ *
+ * @internal
  */
-type LightUniforms = Record<
+export type LightUniforms = Record<
   string,
   Uniforms[string] | Uniforms[] | LightRanges
 >;
 
-/** A depth-only draw's shader variant, plus what an alpha-testing one binds. */
-interface DepthPassMaterial {
+/**
+ * A depth-only draw's shader variant, plus what an alpha-testing one binds.
+ *
+ * @internal
+ */
+export interface DepthPassMaterial {
   defines: Set<string>;
   hooks?: MaterialHooks | undefined;
   uniforms?: Uniforms;
   texCoords?: Record<string, number>;
 }
 
-/** `@group(1)` bindings for the pass's lights, plus what the shader keys on. */
-interface StandardLights {
+/**
+ * `@group(1)` bindings for the pass's lights, plus what the shader keys on.
+ *
+ * @internal
+ */
+export interface StandardLights {
   uniforms: LightUniforms;
   /** Distinct shadow map sizes, each one texture binding — so a variant each. */
   shadow2DBuckets: number;
@@ -94,8 +108,10 @@ interface StandardLights {
  * The pipeline's pass options plus what this renderer works out once per pass.
  * Handed to every pipeline hook so none of them reads renderer state left over
  * from the pass before.
+ *
+ * @internal
  */
-interface StandardPassOptions extends RendererPassOptions {
+export interface StandardPassOptions extends RendererPassOptions {
   lights: StandardLights;
 }
 

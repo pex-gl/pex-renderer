@@ -7,7 +7,7 @@
  */
 
 import { NAMESPACE } from "../utils.js";
-import { isResourceHandle, isTextureViewHandle } from "./types.js";
+import { isResourceHandle, isTextureViewHandle } from "./handles.js";
 
 import type {
   AttachmentSite,
@@ -30,6 +30,7 @@ import type {
 const createHandle = (index: number, name: string): ResourceHandle =>
   Object.freeze({ __frameGraphResource: true as const, index, name });
 
+/** @internal */
 export const addResource = (
   state: GraphState,
   name: string,
@@ -61,6 +62,7 @@ export const addResource = (
   return handle;
 };
 
+/** @internal */
 export const getAttachmentSite = (
   texture: ResourceHandle | TextureViewHandle,
 ): AttachmentSite => {
@@ -76,13 +78,18 @@ export const getAttachmentSite = (
   };
 };
 
+/** @internal */
 export interface UniformReads {
   reads: ResourceHandle[];
   /** Views of resources the pass writes: sampled, but not a read edge. */
   writtenViews: ResourceHandle[];
 }
 
-/** Resource indices a pass writes, by how it writes them. */
+/**
+ * Resource indices a pass writes, by how it writes them.
+ *
+ * @internal
+ */
 export interface PassWrites {
   attachments: ReadonlySet<number>;
   storage: ReadonlySet<number>;
@@ -98,6 +105,8 @@ export interface PassWrites {
  *
  * A plain handle to an attachment stays a read, so it is reported: a pass can't
  * sample its own attachment.
+ *
+ * @internal
  */
 export const collectUniformReads = (
   uniforms: PassUniforms | undefined,
@@ -122,6 +131,7 @@ export const collectUniformReads = (
   }
 };
 
+/** @internal */
 export const readResource = (
   state: GraphState,
   pass: PassEntry,
@@ -141,6 +151,7 @@ export const readResource = (
   if (resource.lastWriter >= 0) pass.dependencies.add(resource.lastWriter);
 };
 
+/** @internal */
 export const writeResource = (
   state: GraphState,
   pass: PassEntry,
@@ -177,6 +188,7 @@ export const writeResource = (
   pass.writes.push(write);
 };
 
+/** @internal */
 export const createPassEntry = (
   index: number,
   declaration: PassDeclaration,
@@ -214,7 +226,8 @@ export const createPassEntry = (
   return pass;
 };
 
-type Access = ResourceHandle | AccessDeclaration;
+/** @internal */
+export type Access = ResourceHandle | AccessDeclaration;
 
 const getAccessHandle = (access: Access): ResourceHandle =>
   isResourceHandle(access) ? access : access.handle;
@@ -251,6 +264,7 @@ const getPassWrites = (
   return { attachments, storage };
 };
 
+/** @internal */
 export const recordPassReads = (
   state: GraphState,
   pass: PassEntry,
@@ -287,6 +301,7 @@ export const recordPassReads = (
   }
 };
 
+/** @internal */
 export const recordPassWrites = (
   state: GraphState,
   pass: PassEntry,

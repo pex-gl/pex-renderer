@@ -15,9 +15,11 @@ import type {
   SystemOptions,
 } from "../types.js";
 
-type SourceAttribute = GeometryAttribute & { dirty?: boolean };
+/** @internal */
+export type SourceAttribute = GeometryAttribute & { dirty?: boolean };
 
-type CachedAttributes = GeometryCache["attributes"];
+/** @internal */
+export type CachedAttributes = GeometryCache["attributes"];
 
 const isAttributeData = (value: unknown): value is AttributeData =>
   ArrayBuffer.isView(value) || Array.isArray(value);
@@ -33,11 +35,16 @@ const isAttribute = (value: unknown): value is SourceAttribute | GpuBuffer =>
     (isGpuBuffer((value as { buffer?: unknown }).buffer) ||
       isAttributeData((value as { data?: unknown }).data)));
 
+/** @internal */
 export const getAttributeData = (attribute: SourceAttribute): AttributeData =>
   getAttributeDescriptor(attribute)?.data ?? (attribute as AttributeData);
 
-/** Component properties holding vertex data, as opposed to draw state. */
-type AttributeProp = {
+/**
+ * Component properties holding vertex data, as opposed to draw state.
+ *
+ * @internal
+ */
+export type AttributeProp = {
   [
     K in keyof GeometryComponentOptions
   ]-?: GeometryAttribute extends GeometryComponentOptions[K] ? K : never;
@@ -77,8 +84,12 @@ const previousNames: Record<string, string> = Object.fromEntries(
   ]),
 );
 
-/** Fields that say how pex-gpu reads a buffer, beyond the buffer itself. */
-type DescriptorField = keyof Omit<VertexAttribute, "buffer">;
+/**
+ * Fields that say how pex-gpu reads a buffer, beyond the buffer itself.
+ *
+ * @internal
+ */
+export type DescriptorField = keyof Omit<VertexAttribute, "buffer">;
 
 const descriptorFields = [
   "offset",
@@ -126,8 +137,12 @@ function bytesPerElement(
     : Float32Array.BYTES_PER_ELEMENT;
 }
 
-/** How to allocate, for the calls that may need to. */
-interface BufferOptions {
+/**
+ * How to allocate, for the calls that may need to.
+ *
+ * @internal
+ */
+export interface BufferOptions {
   usage: "vertex" | "index";
   /** Elements to reserve; see `GeometryAttribute.capacity`. */
   capacity?: number | undefined;

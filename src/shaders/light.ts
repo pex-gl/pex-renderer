@@ -2,6 +2,8 @@
  * Light types in the order they are packed into the shared buffer. The ranges
  * struct and the renderer's concatenation are both built from this list, so the
  * two cannot disagree about what a range refers to.
+ *
+ * @internal
  */
 export const LIGHT_TYPES = [
   "ambient",
@@ -11,6 +13,7 @@ export const LIGHT_TYPES = [
   "area",
 ] as const;
 
+/** @internal */
 export type LightType = (typeof LIGHT_TYPES)[number];
 
 /**
@@ -31,6 +34,8 @@ export type LightType = (typeof LIGHT_TYPES)[number];
  * The cost is the union: an ambient light carries a shadow projection it will
  * never use. Member order is chosen so it packs to exactly 256 bytes with no
  * padding, which at any plausible light count is not worth a second thought.
+ *
+ * @internal
  */
 export const LIGHT_STRUCTS = /* wgsl */ `struct SceneLight {
   position: vec3f,

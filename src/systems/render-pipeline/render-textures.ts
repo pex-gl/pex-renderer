@@ -1,15 +1,13 @@
 import { isTextureDescriptor } from "../../frame-graph/state.js";
-import { isTextureViewHandle } from "../../frame-graph/types.js";
+import { isTextureViewHandle } from "../../frame-graph/handles.js";
 import { NAMESPACE } from "../../utils.js";
 
-import type {
-  FrameGraph,
-  ResourceHandle,
-  TextureViewHandle,
-} from "../../frame-graph/index.js";
+import type { FrameGraph } from "../../frame-graph/frame-graph.js";
 import type {
   InspectableRegister,
   RegisterPublication,
+  ResourceHandle,
+  TextureViewHandle,
 } from "../../frame-graph/types.js";
 import type { CameraRenderView } from "../../types.js";
 

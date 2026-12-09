@@ -12,7 +12,7 @@ import {
   isResourceHandle,
   isTextureViewHandle,
   toResourceHandle,
-} from "../../frame-graph/types.js";
+} from "../../frame-graph/handles.js";
 import { resolvePassFormat } from "./render-textures.js";
 
 import type {
@@ -36,7 +36,7 @@ import type {
   ResourceHandle,
   TextureDescriptor,
   TextureViewHandle,
-} from "../../frame-graph/index.js";
+} from "../../frame-graph/types.js";
 
 /**
  * A texture for the pass to allocate. `size` defaults to the viewport, `format`
@@ -120,7 +120,8 @@ export interface ComputePassOptions extends PassOptions {
   dispatch: ComputeCommand["dispatch"];
 }
 
-interface PassPipelineVariantBase {
+/** @internal */
+export interface PassPipelineVariantBase {
   defines?: Set<string> | undefined;
   constants?: Record<string, number | boolean> | undefined;
 }
@@ -234,8 +235,12 @@ const getPassTextureDescriptor = (
   };
 };
 
-/** The texture a storage binding writes, and the form readers sample. */
-interface StorageTextureBinding {
+/**
+ * The texture a storage binding writes, and the form readers sample.
+ *
+ * @internal
+ */
+export interface StorageTextureBinding {
   bound: ResourceHandle | TextureViewHandle;
   output: ResourceHandle | TextureViewHandle;
 }
@@ -369,7 +374,11 @@ export const declareGaussianPyramid = (
   }
 };
 
-/** The passes a render view declares through its context. */
+/**
+ * The passes a render view declares through its context.
+ *
+ * @internal
+ */
 export default ({
   ctx,
   frameGraph,

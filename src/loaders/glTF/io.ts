@@ -109,6 +109,8 @@ function unpackBinary(data: ArrayBuffer): {
 /**
  * Splits raw input (GLB ArrayBuffer, or already-parsed/loaded JSON) into {
  * json, bin }.
+ *
+ * @internal
  */
 export function loadData(data: ArrayBuffer | object): {
   json: ResolvedGltf;
@@ -125,10 +127,12 @@ export function loadData(data: ArrayBuffer | object): {
   return { json: data as ResolvedGltf };
 }
 
+/** @internal */
 export function isBase64(uri: string): boolean {
   return uri.startsWith("data:");
 }
 
+/** @internal */
 export function decodeBase64(uri: string): ArrayBuffer {
   const decodedString = atob(uri.split(",", 2)[1]!);
   const bufferLength = decodedString.length;

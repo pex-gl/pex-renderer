@@ -17,10 +17,11 @@ import type {
   VignetteComponentOptions,
 } from "../types.js";
 
-// The post-processing factory doubles as a namespace of subcomponent factories
-// (postProcessing.ssao, .dof, ...), so it is typed as a callable with those
-// attached members.
-interface PostProcessingFactory {
+/**
+ * The post-processing factory, doubling as a namespace of subcomponent
+ * factories: `postProcessing.ssao`, `.dof`, ...
+ */
+export interface PostProcessingFactory {
   (options?: PostProcessingComponentOptions): object;
   ssao: (options?: SSAOComponentOptions) => object;
   dof: (options?: DoFComponentOptions) => object;

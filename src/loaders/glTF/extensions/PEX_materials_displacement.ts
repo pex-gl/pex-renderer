@@ -4,17 +4,20 @@ import type * as GLTF from "types-gltf";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-type Displacement = Pick<
+/** @internal */
+export type Displacement = Pick<
   ResolvedMaterial,
   "displacementTexture" | "displacementScale" | "displacementMidlevel"
 >;
 
-interface PexMaterialsDisplacementExtension {
+/** @internal */
+export interface PexMaterialsDisplacementExtension {
   displacementTexture: GLTF.TextureInfo;
   displacementScale?: number;
   displacementMidlevel?: number;
 }
 
+/** @internal */
 export function resolveDisplacement(
   material: GLTF.Material,
   gltf: ResolvedGltf,

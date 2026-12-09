@@ -10,17 +10,21 @@ import type { KHR_draco_mesh_compression } from "types-gltf/extensions";
 import type { ResolvedBufferView } from "../types.js";
 
 // pex-loaders re-exports loadDraco but not its option/result types.
-type LoadDracoOptions = NonNullable<Parameters<typeof loadDraco>[1]>;
+/** @internal */
+export type LoadDracoOptions = NonNullable<Parameters<typeof loadDraco>[1]>;
 
 /**
  * A decoded attribute, plus the vertex layout this loader pins onto JOINTS_0 —
  * the decoder reports neither.
+ *
+ * @internal
  */
-type DracoAttribute = Awaited<ReturnType<typeof loadDraco>>[string] & {
+export type DracoAttribute = Awaited<ReturnType<typeof loadDraco>>[string] & {
   format?: GPUVertexFormat;
   arrayStride?: number;
 };
 
+/** @internal */
 export interface DracoOptions {
   dracoOptions?: LoadDracoOptions;
 }
@@ -30,6 +34,8 @@ export interface DracoOptions {
  * glTF attribute semantic name (e.g. "POSITION", "NORMAL") to stay consistent
  * with the uncompressed path.
  * https://github.com/KhronosGroup/glTF/tree/master/extensions/2.0/Khronos/KHR_draco_mesh_compression
+ *
+ * @internal
  */
 export async function resolveDracoPrimitive(
   primitive: GLTF.MeshPrimitive,

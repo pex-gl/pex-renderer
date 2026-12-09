@@ -11,7 +11,7 @@ import {
   dofTileMaxYShader,
 } from "../../../shaders/post-processing/dof.js";
 
-import type { ResourceHandle } from "../../../frame-graph/index.js";
+import type { ResourceHandle } from "../../../frame-graph/types.js";
 import type { Entity } from "../../../types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
@@ -71,8 +71,10 @@ const COC_BLEND_FACTOR = 0.1;
  * What the last frame left behind, so this one can tell whether the circle of
  * confusion history holds anything worth blending. Weak, so a discarded camera
  * does not pin an entry.
+ *
+ * @internal
  */
-interface CoCHistoryState {
+export interface CoCHistoryState {
   width: number;
   height: number;
   frameIndex: number;

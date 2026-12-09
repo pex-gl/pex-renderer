@@ -2,9 +2,11 @@ import { shaders as SHADERS } from "pex-shaders";
 
 // Number of prefiltered roughness levels (mip levels) in the specular cubemap.
 // The fragment shader maps perceptual roughness to lod in [0, ROUGHNESS_LEVELS - 1].
+/** @internal */
 export const ROUGHNESS_LEVELS = 6;
 
 // L2 spherical harmonics: 9 coefficients encode the diffuse irradiance.
+/** @internal */
 export const SH_COEFFICIENT_COUNT = 9;
 
 // Directions projected into SH. Uniform sphere sampling (Fibonacci lattice) with
@@ -105,6 +107,8 @@ fn shBasis(n: vec3f) -> array<f32, 9> {
  * writes. The cosine-lobe convolution (Ramamoorthi) and the 1/π Lambert factor
  * are baked per band into the stored coefficients, so reconstruction is a plain
  * basis dot product returning the diffuse radiance directly.
+ *
+ * @internal
  */
 export const reflectionProbeSHShader = (): string => /* wgsl */ `
 ${SHADERS.math.PI}
@@ -177,6 +181,8 @@ fn computeMain(@builtin(local_invocation_index) lid: u32) {
  * Compute shader converting the equirectangular environment into mip 0 of the
  * radiance cubemap. Its mip chain (built by the downsample shader) is the
  * pre-blurred source the prefilter samples from.
+ *
+ * @internal
  */
 export const reflectionProbeEquirectToCubeShader = (): string => /* wgsl */ `
 ${SHADERS.math.PI}
@@ -212,6 +218,8 @@ fn computeMain(@builtin(global_invocation_id) gid: vec3u) {
  * Compute shader box-downsampling one radiance cubemap mip into the next. The
  * source is bound as a single-level cube view, so a linear cube sample resolves
  * a ~2×2 average with seamless cross-face filtering.
+ *
+ * @internal
  */
 export const reflectionProbeDownsampleShader = (): string => /* wgsl */ `
 struct Params { faceSize: f32 }
@@ -242,6 +250,8 @@ fn computeMain(@builtin(global_invocation_id) gid: vec3u) {
  * footprint (filtered importance sampling, Colbert & Krivánek), which removes
  * the coherent under-sampling noise a full-resolution fetch produces. One
  * dispatch per roughness level writes all six faces via a 2d-array view.
+ *
+ * @internal
  */
 export const reflectionProbePrefilterShader = (): string => /* wgsl */ `
 ${SHADERS.math.PI}
@@ -313,4 +323,5 @@ fn computeMain(@builtin(global_invocation_id) gid: vec3u) {
 }
 `;
 
+/** @internal */
 export const PREFILTER_SAMPLE_COUNT_DEFAULT = PREFILTER_SAMPLE_COUNT;

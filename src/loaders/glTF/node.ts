@@ -2,6 +2,7 @@ import { mat4, quat } from "pex-math";
 
 import type * as GLTF from "types-gltf";
 
+/** @internal */
 export interface ResolvedNodeTransform {
   position: number[];
   rotation: number[];
@@ -12,6 +13,8 @@ export interface ResolvedNodeTransform {
  * Resolves a glTF node's local transform, decomposing `matrix` into TRS when
  * present.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/node.schema.json
+ *
+ * @internal
  */
 export function resolveNodeTransform(node: GLTF.Node): ResolvedNodeTransform {
   if (node.matrix) {

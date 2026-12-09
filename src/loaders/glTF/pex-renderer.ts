@@ -2,7 +2,19 @@ import { mat4 } from "pex-math";
 
 import { fromLinear } from "pex-color";
 
-import { components, entity as createEntity, systems } from "../../index.js";
+import createEntity from "../../entity.js";
+import createAnimation from "../../components/animation.js";
+import createCamera from "../../components/camera.js";
+import createDirectionalLight from "../../components/directional-light.js";
+import createGeometry from "../../components/geometry.js";
+import createMaterial from "../../components/material.js";
+import createMorph from "../../components/morph.js";
+import createPointLight from "../../components/point-light.js";
+import createReflectionProbe from "../../components/reflection-probe.js";
+import createSkin from "../../components/skin.js";
+import createSpotLight from "../../components/spot-light.js";
+import createTransform from "../../components/transform.js";
+import createTransformSystem from "../../systems/transform.js";
 import {
   NAMESPACE,
   mapKeys,
@@ -154,17 +166,17 @@ function buildLightComponent(light: ResolvedLight) {
 
   switch (light.type) {
     case "directional":
-      return components.directionalLight({
+      return createDirectionalLight({
         ...common,
         intensity: light.intensity,
       });
     case "point":
-      return components.pointLight({
+      return createPointLight({
         ...common,
         intensity: pointIntensityToPower(light.intensity),
       });
     case "spot":
-      return components.spotLight({
+      return createSpotLight({
         ...common,
         // The spec defines the intensity as the brightness inside the inner
         // cone, so the beam is focused by definition.
@@ -182,7 +194,8 @@ function buildLightComponent(light: ResolvedLight) {
   }
 }
 
-interface BuildContext {
+/** @internal */
+export interface BuildContext {
   document: GltfDocument;
   nodeEntities: Map<number, Entity[]>;
 }
@@ -198,13 +211,13 @@ function buildNode(
 
   const node = ctx.document.nodes[nodeIndex]!;
   const entityComponents: Record<string, unknown> = {
-    transform: components.transform({
+    transform: createTransform({
       ...node.transform,
       parent: parentTransform,
     }),
   };
 
-  if (node.camera) entityComponents.camera = components.camera(node.camera);
+  if (node.camera) entityComponents.camera = createCamera(node.camera);
   if (node.light) {
     entityComponents[`${node.light.type}Light`] = buildLightComponent(
       node.light,
@@ -216,7 +229,7 @@ function buildNode(
   sceneEntities.push(nodeEntity);
 
   const skinComponent: SkinComponentOptions | null = node.skin
-    ? components.skin({})
+    ? createSkin({})
     : null;
 
   let resultEntities = [nodeEntity];
@@ -225,11 +238,11 @@ function buildNode(
     const primitiveComponents = node.primitives.map(
       ({ geometry, material, morph }) => {
         const entityProps: Record<string, unknown> = {
-          geometry: components.geometry(mapGeometry(geometry)),
-          material: components.material(mapMaterial(material)),
+          geometry: createGeometry(mapGeometry(geometry)),
+          material: createMaterial(mapMaterial(material)),
         };
         if (morph) {
-          entityProps.morph = components.morph({
+          entityProps.morph = createMorph({
             sources: mapKeys(morph.sources, mapAttributeName),
             targets: mapKeys(morph.targets, mapAttributeName),
             weights: morph.weights,
@@ -246,7 +259,7 @@ function buildNode(
       const subEntities = primitiveComponents.map((props, j) => {
         const subEntity = createEntity(props);
         subEntity.name = `node_${nodeIndex}_${j}`;
-        subEntity.transform = components.transform({
+        subEntity.transform = createTransform({
           parent: nodeEntity.transform,
         });
         if (skinComponent) subEntity.skin = skinComponent;
@@ -294,7 +307,7 @@ function buildAnimations(
   nodeEntities: Map<number, Entity[]>,
 ) {
   return document.animations.map((animation) =>
-    components.animation({
+    createAnimation({
       name: animation.name,
       duration: animation.duration,
       loop: true,
@@ -334,7 +347,7 @@ function buildGltfScenes(document: GltfDocument): GltfScene[] {
   const buildCtx: BuildContext = { document, nodeEntities: new Map() };
 
   const scenes = document.scenes.map((scene): GltfScene => {
-    const root = createEntity({ transform: components.transform({}) });
+    const root = createEntity({ transform: createTransform({}) });
     root.name = scene.name || "scene";
 
     const entities: Entity[] = [root];
@@ -344,12 +357,12 @@ function buildGltfScenes(document: GltfDocument): GltfScene[] {
 
     if (scene.reflectionProbe) {
       const reflectionProbeEntity = createEntity({
-        transform: components.transform(
+        transform: createTransform(
           scene.reflectionProbe.rotation
             ? { rotation: scene.reflectionProbe.rotation }
             : {},
         ),
-        reflectionProbe: components.reflectionProbe({
+        reflectionProbe: createReflectionProbe({
           data: scene.reflectionProbe,
         }),
       });
@@ -373,7 +386,7 @@ function buildGltfScenes(document: GltfDocument): GltfScene[] {
 
   // Assuming all entities have a transform and loaded geometry has bounds
   // (animation input and vertex position accessors must, per spec).
-  const transformSystem = systems.transform();
+  const transformSystem = createTransformSystem();
   for (const scene of scenes) {
     transformSystem.sort(scene.entities);
     transformSystem.update(scene.entities);
@@ -383,4 +396,5 @@ function buildGltfScenes(document: GltfDocument): GltfScene[] {
   return scenes;
 }
 
+/** @internal */
 export default buildGltfScenes;

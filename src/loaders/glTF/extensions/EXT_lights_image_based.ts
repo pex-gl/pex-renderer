@@ -2,7 +2,8 @@ import type * as GLTF from "types-gltf";
 import type { ReflectionProbePrebakedData } from "../../../types.js";
 import type { ResolvedGltf } from "../types.js";
 
-interface ImageBasedLight {
+/** @internal */
+export interface ImageBasedLight {
   /** Indices into the document's images, outer array per mip, inner per face. */
   specularImages: number[][];
   specularImageSize: number;
@@ -20,6 +21,8 @@ interface ImageBasedLight {
  * (specularImages indices point into the same images array as regular
  * textures).
  * https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Vendor/EXT_lights_image_based/
+ *
+ * @internal
  */
 export function resolveLightsImageBased(
   scene: GLTF.Scene,

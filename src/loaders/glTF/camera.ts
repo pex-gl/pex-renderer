@@ -7,6 +7,8 @@ import type { ResolvedCamera } from "./types.js";
  * The aspect ratio is the viewport's, as the camera system derives it:
  * `aspectRatio` and `xmag` are ignored rather than stretching the image.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/camera.schema.json
+ *
+ * @internal
  */
 export function resolveCamera(camera: GLTF.Camera): ResolvedCamera {
   if (camera.type === "orthographic") {

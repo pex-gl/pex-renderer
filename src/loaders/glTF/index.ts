@@ -1,25 +1,32 @@
-import loadGltfDocument from "./document.js";
-import buildGltfScenes from "./pex-renderer.js";
-
-import type { LoadGltfDocumentOptions } from "./document.js";
-import type { GltfScene } from "./pex-renderer.js";
-
+export * from "./accessor.js";
+export * from "./animation.js";
+export * from "./camera.js";
+export * from "./common.js";
+export type * from "./document.js";
 export { default as loadGltfDocument } from "./document.js";
-export type { GltfDocument, LoadGltfDocumentOptions } from "./document.js";
-export type { GltfScene } from "./pex-renderer.js";
+export * from "./io.js";
+export * from "./light.js";
+export * from "./material.js";
+export * from "./mesh.js";
+export * from "./node.js";
+export type * from "./pex-renderer.js";
+export { default as buildGltfScenes } from "./pex-renderer.js";
+export * from "./skin.js";
+export * from "./texture.js";
+export type * from "./types.js";
 
-/**
- * Loads a glTF/GLB file and converts it into pex-renderer entities, one
- * {@link GltfScene} per glTF scene. For a generic, non-ECS representation (e.g.
- * to drive a different renderer on top of pex-gpu), use {@link loadGltfDocument}
- * directly instead.
- */
-async function loadGltf(
-  urlOrData: string | ArrayBuffer | object,
-  options: LoadGltfDocumentOptions,
-): Promise<GltfScene[]> {
-  const document = await loadGltfDocument(urlOrData, options);
-  return buildGltfScenes(document);
-}
-
-export default loadGltf;
+export * from "./extensions/EXT_lights_image_based.js";
+export * from "./extensions/EXT_mesh_gpu_instancing.js";
+export * from "./extensions/KHR_draco_mesh_compression.js";
+export * from "./extensions/KHR_materials_clearcoat.js";
+export * from "./extensions/KHR_materials_diffuse_transmission.js";
+export * from "./extensions/KHR_materials_dispersion.js";
+export * from "./extensions/KHR_materials_emissive_strength.js";
+export * from "./extensions/KHR_materials_ior.js";
+export * from "./extensions/KHR_materials_pbrSpecularGlossiness.js";
+export * from "./extensions/KHR_materials_sheen.js";
+export * from "./extensions/KHR_materials_specular.js";
+export * from "./extensions/KHR_materials_transmission.js";
+export * from "./extensions/KHR_materials_unlit.js";
+export * from "./extensions/KHR_materials_volume.js";
+export * from "./extensions/PEX_materials_displacement.js";

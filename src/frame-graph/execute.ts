@@ -2,7 +2,7 @@ import { getTextureView, submit } from "pex-gpu";
 import { getFrameState } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
-import { isResourceHandle, isTextureViewHandle } from "./types.js";
+import { isResourceHandle, isTextureViewHandle } from "./handles.js";
 import { requirePhase } from "./state.js";
 
 import type {
@@ -58,6 +58,8 @@ const LAYERED_VIEW_DIMENSIONS = new Set<GPUTextureViewDimension>([
  * Layer count alone doesn't answer it. A one-layer array texture — a shadow
  * bucket holding a single light — still defaults to a `2d-array` view, which an
  * attachment rejects, so the declared view dimension decides too.
+ *
+ * @internal
  */
 export function getAttachmentView(
   texture: GpuTexture,
@@ -186,6 +188,7 @@ const resolveUniforms = (
 
 // ─── Execution ───────────────────────────────────────────────────────────────
 
+/** @internal */
 export default function execute(
   ctx: GpuContext,
   state: GraphState,

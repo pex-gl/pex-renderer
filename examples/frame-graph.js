@@ -3,7 +3,7 @@ import {
   world as createWorld,
   entity as createEntity,
   components,
-  memoryTimeline,
+  frameGraph as frameGraphModule,
 } from "pex-renderer";
 
 import * as gpu from "pex-gpu";
@@ -264,7 +264,7 @@ const formatBytes = (bytes) =>
  */
 function drawMemoryTimeline() {
   const inspection = frameGraph.inspect();
-  const { passCount, rows } = memoryTimeline(inspection);
+  const { passCount, rows } = frameGraphModule.memoryTimeline(inspection);
   const { memory, stats } = inspection;
   const pool = frameGraph.poolStats();
 

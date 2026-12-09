@@ -40,11 +40,11 @@ The core model (see README "Architecture" section):
 
 Passes and virtual resources are declared every frame, compiled into a plan,
 then executed. Modules: `types.ts` (handles, declarations, compiled plan),
-`state.ts` (per-frame graph state, the phase machine and its guard), `setup.ts`
+`handles.ts` (the handle type guards), `state.ts` (per-frame graph state, the phase machine and its guard), `setup.ts`
 (resource and edge recording helpers), `compile.ts` (cull → merge → lifetimes →
 load/store → allocate), `pool.ts` (physical resources), `execute.ts`
 (descriptors + scoped submit), `inspect.ts` (plain-data view, `memoryTimeline`),
-`index.ts` (the `FrameGraph` class). Pass declarations use WebGPU's keys:
+`frame-graph.ts` (the `FrameGraph` class), `index.ts` (the barrel). Pass declarations use WebGPU's keys:
 `colorAttachments`, `depthStencilAttachment`.
 
 `FrameGraph` is a class, not a system-style factory: it has no
@@ -253,7 +253,7 @@ somewhere downstream. `require` is `get` plus that report when nothing qualifies
 - `systems/` — one file per system, mirroring most components. Subdirectories:
   - `systems/renderer/` — renderer systems (`standard`, `basic`, `line`, `skybox`, `base`) that issue actual draw calls for materials/geometry.
   - `systems/render-pipeline/` — the pipeline that declares passes into the frame graph: culling, shadow mapping, descriptors, `render-view-passes.ts` (`addRenderPass`/`addComputePass`, their pipeline variant cache, the fullscreen triangle, the Gaussian pyramid; WGSL in `shaders/render-view-pass.ts`), and `post-processing.ts` (effect registry with on-demand `import()` per enabled effect). `post-processing/` holds one module per effect (ssao, dof, bloom, combine, smaa, final), each a `PostProcessingEffect` describing its sub-passes; the WGSL they use lives in `shaders/post-processing/`, one file per effect too.
-- `loaders/` — asset loading, primarily `glTF.js` for glTF/GLB scene import.
+- `loaders/` — asset loading, primarily `glTF/` for glTF/GLB scene import (`load-gltf.ts`, the `loaders.gltf` entry point).
 - `utils/` — small standalone helpers (e.g. `blue-noise.js`).
 - `utils.js` — shared constants/helpers used across systems: `NAMESPACE` (used for `console.debug`/`console.error` prefixes), temp math scratch objects (`TEMP_VEC3`, `TEMP_MAT4`, etc. — reused to avoid allocations in hot paths), fullscreen quad/triangle geometry, cubemap projection data.
 - `examples/` — browser-based visual examples/tests, loaded via `index.html` + `examples/index.js` (reads `?id=` query param to pick an example). This is the primary way to manually validate rendering changes.
@@ -272,7 +272,7 @@ somewhere downstream. `require` is `get` plus that report when nothing qualifies
 ### Conventions
 
 - Tree-shaking is a hard requirement: free functions, no god object, `sideEffects: false`.
-- Public API needs TSDoc comments: TypeDoc builds `docs/` from them. Don't hand-edit `lib/`, `types/` or `docs/`. Export generously from `index.ts` (all of `types.ts` goes out through `export type *`), so a consumer can name and reach anything.
+- Public API needs TSDoc comments: TypeDoc builds `docs/` from them. Don't hand-edit `lib/`, `types/` or `docs/`. Every module is re-exported by its directory barrel: `components/`, `systems/` (with `render-pipeline/` and its effects), `systems/renderer/`, `loaders/`, `shaders/` and `frame-graph/` are namespaces, so their types are too (`systems.PassOptions`, `frameGraph.ResourceHandle`); the root-level modules are flat in `index.ts`, with `types.ts` (`export type *`). A barrel holds no code. The lazily imported post-processing effects only add their types (`export type *` is erased, so nothing is fetched eagerly); `EFFECT_ORDER` reaches their values. A `default` not reached through a namespace is re-exported by name. A new module needs a line in its barrel; implementation-only exports are tagged `@internal`.
 
 ### Comment style (JS/TS)
 

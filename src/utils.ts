@@ -13,9 +13,12 @@ import type {
 // pex-math vectors and matrices are `number[]` of a known length, which
 // `noUncheckedIndexedAccess` cannot see — indexing one otherwise yields
 // `number | undefined` at every component.
-type Vec3Elements = [number, number, number];
-type Vec4Elements = [number, number, number, number];
-type Mat4Elements = [
+/** @internal */
+export type Vec3Elements = [number, number, number];
+/** @internal */
+export type Vec4Elements = [number, number, number, number];
+/** @internal */
+export type Mat4Elements = [
   ...Vec4Elements,
   ...Vec4Elements,
   ...Vec4Elements,

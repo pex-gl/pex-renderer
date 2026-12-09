@@ -32,11 +32,6 @@ export interface ResourceHandle {
   readonly name: string;
 }
 
-export const isResourceHandle = (value: unknown): value is ResourceHandle =>
-  typeof value === "object" &&
-  value !== null &&
-  (value as ResourceHandle).__frameGraphResource === true;
-
 /**
  * View of part of a texture resource, from `frameGraph.getTextureView`: a mip
  * level, an array layer or another format. Resolves to pex-gpu's
@@ -47,18 +42,6 @@ export interface TextureViewHandle {
   readonly handle: ResourceHandle;
   readonly descriptor: Readonly<GPUTextureViewDescriptor>;
 }
-
-export const isTextureViewHandle = (
-  value: unknown,
-): value is TextureViewHandle =>
-  typeof value === "object" &&
-  value !== null &&
-  (value as TextureViewHandle).__frameGraphTextureView === true;
-
-/** The resource a handle or a view refers to. */
-export const toResourceHandle = (
-  texture: ResourceHandle | TextureViewHandle,
-): ResourceHandle => (isTextureViewHandle(texture) ? texture.handle : texture);
 
 /** What a handle stands for once allocated or imported. */
 export type PhysicalResource = GpuTexture | GpuBuffer;

@@ -26,17 +26,22 @@ import type {
   LightShadow,
   SystemOptions,
 } from "../../types.js";
-import type { ResourceHandle } from "../../frame-graph/index.js";
+import type { ResourceHandle } from "../../frame-graph/types.js";
 
 const MIN_NEAR = 0.01;
 
-/** Light components that can cast, in the order buckets index them. */
+/**
+ * Light components that can cast, in the order buckets index them.
+ *
+ * @internal
+ */
 export const LIGHT_KINDS = [
   "directionalLight",
   "pointLight",
   "spotLight",
   "areaLight",
 ] as const;
+/** @internal */
 export type LightKind = (typeof LIGHT_KINDS)[number];
 
 /** Lights sharing a dimensionality and a size share one array texture. */
@@ -87,6 +92,8 @@ const shadowParticipants = (entities: Entity[]) =>
  * samples, and — once the graph has allocated — the map itself.
  *
  * @private
+ *
+ * @internal
  */
 export default ({
   frameGraph,

@@ -14,7 +14,8 @@ import type {
   TransformComponentOptions,
 } from "../types.js";
 
-interface ControlsCache {
+/** @internal */
+export interface ControlsCache {
   component: ControlsComponentOptions;
   controls: Controls;
   pointer: PointerManager;

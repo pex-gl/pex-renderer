@@ -4,14 +4,16 @@ import type * as GLTF from "types-gltf";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-interface DiffuseTransmissionExtension {
+/** @internal */
+export interface DiffuseTransmissionExtension {
   diffuseTransmissionFactor?: number;
   diffuseTransmissionColorFactor?: number[];
   diffuseTransmissionTexture?: GLTF.TextureInfo;
   diffuseTransmissionColorTexture?: GLTF.TextureInfo;
 }
 
-type DiffuseTransmission = Pick<
+/** @internal */
+export type DiffuseTransmission = Pick<
   ResolvedMaterial,
   | "diffuseTransmissionFactor"
   | "diffuseTransmissionColorFactor"
@@ -19,7 +21,11 @@ type DiffuseTransmission = Pick<
   | "diffuseTransmissionColorTexture"
 >;
 
-/** https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_diffuse_transmission */
+/**
+ * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_diffuse_transmission
+ *
+ * @internal
+ */
 export function resolveDiffuseTransmission(
   material: GLTF.Material,
   gltf: ResolvedGltf,

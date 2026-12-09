@@ -28,8 +28,12 @@ const TRANSIENT_ATTACHMENT: GPUTextureUsageFlags | undefined = (
   GPUTextureUsage as unknown as Record<string, GPUTextureUsageFlags>
 ).TRANSIENT_ATTACHMENT;
 
-/** What compilation works out about one resource. */
-interface ResourceCompilation {
+/**
+ * What compilation works out about one resource.
+ *
+ * @internal
+ */
+export interface ResourceCompilation {
   entry: ResourceEntry;
   /** Merged pass indices bounding every use. -1 when never used. */
   firstUse: number;
@@ -94,6 +98,7 @@ const canMerge = (previous: PassEntry, next: PassEntry): boolean => {
   return next.reads.every((resource) => !previousWrites.has(resource));
 };
 
+/** @internal */
 export interface CompileOptions {
   debug?: boolean;
   /**
@@ -110,6 +115,8 @@ export interface CompileOptions {
  *
  * Declaration order is preserved: setup is sequential, so every dependency
  * already points backwards and no topological sort is needed.
+ *
+ * @internal
  */
 export default function compile(
   state: GraphState,

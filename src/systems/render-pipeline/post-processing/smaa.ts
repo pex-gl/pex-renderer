@@ -34,8 +34,12 @@ const T2X_SUBSAMPLE_INDICES = [
 ];
 const NO_SUBSAMPLE_INDICES = [0, 0, 0, 0];
 
-/** The precomputed area and search lookups: fixed data, one pair per context. */
-interface SMAALookups {
+/**
+ * The precomputed area and search lookups: fixed data, one pair per context.
+ *
+ * @internal
+ */
+export interface SMAALookups {
   area?: GpuTexture;
   search?: GpuTexture;
   loading?: Promise<void> | undefined;

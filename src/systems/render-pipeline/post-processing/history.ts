@@ -1,9 +1,9 @@
 import type { Entity } from "../../../types.js";
 import type {
-  FrameGraph,
   ResourceHandle,
   TextureDescriptor,
-} from "../../../frame-graph/index.js";
+} from "../../../frame-graph/types.js";
+import type { FrameGraph } from "../../../frame-graph/frame-graph.js";
 
 /** What a history pair is allocated as: a change reallocates it. */
 export type HistoryDescriptor = Omit<TextureDescriptor, "label" | "persistent">;
@@ -11,8 +11,10 @@ export type HistoryDescriptor = Omit<TextureDescriptor, "label" | "persistent">;
 /**
  * What the last frame left behind for a camera, so this one can tell whether
  * the history textures hold anything worth blending.
+ *
+ * @internal
  */
-interface HistoryState {
+export interface HistoryState {
   width: HistoryDescriptor["width"];
   height: HistoryDescriptor["height"];
   format: HistoryDescriptor["format"];

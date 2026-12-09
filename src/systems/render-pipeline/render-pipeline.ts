@@ -15,7 +15,7 @@ import { blitShader } from "../../shaders/blit.js";
 import { grabPassShader } from "../../shaders/grab-pass.js";
 import { depthResolveShader } from "../../shaders/depth-resolve.js";
 import { RenderTextures } from "./render-textures.js";
-import { toResourceHandle } from "../../frame-graph/types.js";
+import { toResourceHandle } from "../../frame-graph/handles.js";
 import { getDefaultViewport, getSkyboxEnvMap, mapValues } from "../../utils.js";
 
 import type {
@@ -35,7 +35,7 @@ import type {
   DepthStencilAttachmentDeclaration,
   ResourceHandle,
   TextureViewHandle,
-} from "../../frame-graph/index.js";
+} from "../../frame-graph/types.js";
 
 const BLIT_WGSL = blitShader();
 const BLIT_PREMULTIPLIED_WGSL = blitShader(

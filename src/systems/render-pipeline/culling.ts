@@ -10,6 +10,7 @@ const isEntityInFrustum = (entity: Entity, frustum: Float32Array) =>
   entity.geometry!.culled === false ||
   isAABBInFrustum(entity.transform!.worldBounds!, frustum);
 
+/** @internal */
 export default (): CullingMethods => ({
   cullEntities: (entities: Entity[], camera: CameraComponentOptions) =>
     camera.culling

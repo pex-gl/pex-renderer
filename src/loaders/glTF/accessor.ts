@@ -12,6 +12,8 @@ import type { ResolvedAccessor, ResolvedBufferView } from "./types.js";
  * caching the result on the accessor object. Handles bufferView byteStride
  * mismatches and sparse accessors.
  * https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/accessor.schema.json
+ *
+ * @internal
  */
 export function getAccessor(
   source: GLTF.Accessor,

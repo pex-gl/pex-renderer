@@ -1,4 +1,5 @@
 // https://www.khronos.org/registry/glTF/specs/2.0/glTF-2.0.html#specifying-extensions
+/** @internal */
 export const SUPPORTED_EXTENSIONS = new Set([
   // 1.0
   "KHR_materials_pbrSpecularGlossiness",
@@ -36,6 +37,7 @@ export const SUPPORTED_EXTENSIONS = new Set([
 ]);
 
 // https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/Constants#Buffers
+/** @internal */
 export const WEBGL_CONSTANTS = {
   ELEMENT_ARRAY_BUFFER: 34_963, // 0x8893
   ARRAY_BUFFER: 34_962, // 0x8892
@@ -50,6 +52,7 @@ export const WEBGL_CONSTANTS = {
 } as const;
 
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Typed_arrays#Typed_array_views
+/** @internal */
 export const WEBGL_TYPED_ARRAY_BY_COMPONENT_TYPES: Record<
   number,
   | Float32ArrayConstructor
@@ -68,6 +71,7 @@ export const WEBGL_TYPED_ARRAY_BY_COMPONENT_TYPES: Record<
 };
 
 // https://www.khronos.org/registry/glTF/specs/2.0/glTF-2.0.html#accessor-element-size
+/** @internal */
 export const GLTF_ACCESSOR_COMPONENT_TYPE_SIZE: Record<number, number> = {
   [WEBGL_CONSTANTS.BYTE]: 1,
   [WEBGL_CONSTANTS.UNSIGNED_BYTE]: 1,
@@ -77,6 +81,7 @@ export const GLTF_ACCESSOR_COMPONENT_TYPE_SIZE: Record<number, number> = {
   [WEBGL_CONSTANTS.FLOAT]: 4,
 };
 
+/** @internal */
 export const GLTF_ACCESSOR_TYPE_COMPONENTS_NUMBER: Record<string, number> = {
   SCALAR: 1,
   VEC2: 2,
@@ -88,15 +93,18 @@ export const GLTF_ACCESSOR_TYPE_COMPONENTS_NUMBER: Record<string, number> = {
 };
 
 // https://www.khronos.org/registry/glTF/specs/2.0/glTF-2.0.html#header
+/** @internal */
 export const MAGIC = 0x46_54_6c_67; // glTF
 
 // https://www.khronos.org/registry/glTF/specs/2.0/glTF-2.0.html#chunks
+/** @internal */
 export const CHUNK_TYPE = {
   JSON: 0x4e_4f_53_4a,
   BIN: 0x00_4e_49_42,
 } as const;
 
 // https://github.com/KhronosGroup/glTF/tree/master/extensions/2.0/Khronos/KHR_mesh_quantization#encoding-quantized-data
+/** @internal */
 export const MESH_QUANTIZATION_SCALE = new Map<object, number>([
   [Int8Array, 1 / 127],
   [Uint8Array, 1 / 255],
@@ -104,11 +112,13 @@ export const MESH_QUANTIZATION_SCALE = new Map<object, number>([
   [Uint16Array, 1 / 65_535],
 ]);
 
+/** @internal */
 export const normalizeData = (data: ArrayLike<number>): Float32Array =>
   new Float32Array(data).map(
     (v) => v * (MESH_QUANTIZATION_SCALE.get(data.constructor) ?? 1),
   );
 
+/** @internal */
 export const isSafari =
   typeof navigator !== "undefined" &&
   /^((?!chrome|android).)*safari/i.test(navigator.userAgent ?? "");

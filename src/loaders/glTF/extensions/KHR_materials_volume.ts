@@ -5,7 +5,8 @@ import type { KHR_materials_volume } from "types-gltf/extensions";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-type Volume = Pick<
+/** @internal */
+export type Volume = Pick<
   ResolvedMaterial,
   | "thicknessFactor"
   | "attenuationDistance"
@@ -13,7 +14,11 @@ type Volume = Pick<
   | "thicknessTexture"
 >;
 
-/** https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_volume */
+/**
+ * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_volume
+ *
+ * @internal
+ */
 export function resolveVolume(
   material: GLTF.Material,
   gltf: ResolvedGltf,

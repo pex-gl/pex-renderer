@@ -14,6 +14,8 @@ import type { ResolvedGeometry, ResolvedGltf } from "../types.js";
  * systems/geometry.ts); a custom attribute has no such name, so the descriptor
  * has to say so itself.
  * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_mesh_gpu_instancing
+ *
+ * @internal
  */
 export function resolveMeshGpuInstancing(
   node: GLTF.Node,

@@ -29,11 +29,8 @@ import type {
   TrackballControlsOptions,
 } from "cameras";
 import type { Vec2, Vec3, Quat, Mat3, Mat4, TypedArray } from "pex-math";
-import type {
-  FrameGraph,
-  ResourceHandle,
-  TextureViewHandle,
-} from "./frame-graph/index.js";
+import type { ResourceHandle, TextureViewHandle } from "./frame-graph/types.js";
+import type { FrameGraph } from "./frame-graph/frame-graph.js";
 import type createFullscreenGeometry from "./fullscreen-geometry.js";
 import type { LightKind } from "./systems/render-pipeline/shadow-mapping.js";
 import type { PostProcessingEffect } from "./systems/render-pipeline/post-processing.js";
@@ -794,14 +791,18 @@ export interface MorphComponentOptions {
   current?: Record<string, MorphAttribute>;
   weights?: number[];
 }
-interface ControlsKeyboardOptions extends KeyboardManagerOptions {
+
+/** Keyboard input of a controls component. */
+export interface ControlsKeyboardOptions extends KeyboardManagerOptions {
   /**
    * Listened to for keys. An element only hears them while focused, so it needs
    * a `tabindex`. Defaults to `window`.
    */
   target?: EventTarget;
 }
-interface ControlsInputOptions {
+
+/** Pointer and keyboard input shared by the controls components. */
+export interface ControlsInputOptions {
   /** Element listened to for pointer input. Defaults to the canvas. */
   element?: HTMLElement;
   /** Pointer manager options. `interactiveArea` defaults to the camera viewport. */
@@ -812,7 +813,9 @@ interface ControlsInputOptions {
    */
   keyboard?: ControlsKeyboardOptions | null;
 }
-type ControlsComponent<Controller, Options> = {
+
+/** A controls component: the controller to create, its options and the input. */
+export type ControlsComponent<Controller, Options> = {
   /** Instantiated by the controls system. */
   controller: Controller;
 } & Omit<Options, "lens"> &

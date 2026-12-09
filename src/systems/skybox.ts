@@ -46,7 +46,8 @@ const parameters = [
 // 45 degrees and 0.61 near the horizon.
 const SKY_REFERENCE_IRRADIANCE = 20.3;
 
-interface SkyboxCache {
+/** @internal */
+export interface SkyboxCache {
   sunPosition: Vec3;
   /** Last baked values of `parameters`, in the same order. */
   parameters: number[];

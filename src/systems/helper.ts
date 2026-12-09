@@ -1,7 +1,10 @@
 import { avec3, avec4, mat4, quat, vec3 } from "pex-math";
 import createGeomBuilder from "geom-builder";
 
-import { entity, components } from "../index.js";
+import createEntity from "../entity.js";
+import createGeometry from "../components/geometry.js";
+import createMaterial from "../components/material.js";
+import createTransform from "../components/transform.js";
 import { getAttributeData } from "./geometry.js";
 import { FAR_ENOUGH, TEMP_MAT4, TEMP_VEC3 } from "../utils.js";
 
@@ -9,6 +12,7 @@ import type { CameraView } from "cameras";
 import type { GeomBuilder } from "geom-builder";
 import type { AABB } from "pex-geom";
 import type { Mat4, TypedArray, Vec3 } from "pex-math";
+import type { Vec3Elements } from "../utils.js";
 import type {
   AttributeData,
   CameraComponentOptions,
@@ -26,16 +30,13 @@ import type {
   SpotLightComponentOptions,
 } from "../types.js";
 
-// pex-math vectors are `number[]` of a known length, which
-// `noUncheckedIndexedAccess` cannot see — indexing one otherwise yields
-// `number | undefined` at every component.
-type Vec3Elements = [number, number, number];
-
 /**
  * Geom-builder's arrays, named after the attributes it was created with, plus
  * the flag the geometry system re-uploads on.
+ *
+ * @internal
  */
-type HelperGeometry = GeomBuilder &
+export type HelperGeometry = GeomBuilder &
   GeometryComponentOptions & {
     positions: Float32Array & { dirty?: boolean };
     vertexColors: Float32Array & { dirty?: boolean };
@@ -43,16 +44,21 @@ type HelperGeometry = GeomBuilder &
     addVertexColor(color: Color): void;
   };
 
-/** One of the three entities the system draws every helper into. */
-interface HelperEntity extends Omit<Entity, "geometry"> {
+/**
+ * One of the three entities the system draws every helper into.
+ *
+ * @internal
+ */
+export interface HelperEntity extends Omit<Entity, "geometry"> {
   geometry: HelperGeometry;
 }
-type HelperEntities = [HelperEntity, HelperEntity, HelperEntity];
+/** @internal */
+export type HelperEntities = [HelperEntity, HelperEntity, HelperEntity];
 
 const createHelperGeometry = () =>
   Object.assign(
     createGeomBuilder({ positions: 3, vertexColors: 4 }),
-    components.geometry(),
+    createGeometry(),
   ) as HelperGeometry;
 
 const pointsToLine = (points: Vec3[], closed = false) =>
@@ -649,22 +655,22 @@ export default () => ({
   debug: false,
   lineWidth: 2,
   getEntities: (cacheId: number): HelperEntities => [
-    entity({
+    createEntity({
       name: `helper-${cacheId}`,
-      transform: components.transform(),
+      transform: createTransform(),
       geometry: createHelperGeometry(),
-      material: components.material({
+      material: createMaterial({
         type: "line",
         lineWidth: 1,
         perspectiveScaling: false,
         depthWriteEnabled: true,
       }),
     }),
-    entity({
+    createEntity({
       name: `helper-overlay-${cacheId}`,
-      transform: components.transform(),
+      transform: createTransform(),
       geometry: createHelperGeometry(),
-      material: components.material({
+      material: createMaterial({
         type: "line",
         lineWidth: 1,
         perspectiveScaling: false,
@@ -674,11 +680,11 @@ export default () => ({
         depthCompare: "always",
       }),
     }),
-    entity({
+    createEntity({
       name: `helper-biased-${cacheId}`,
-      transform: components.transform(),
+      transform: createTransform(),
       geometry: createHelperGeometry(),
-      material: components.material({
+      material: createMaterial({
         type: "line",
         lineWidth: 1,
         perspectiveScaling: false,

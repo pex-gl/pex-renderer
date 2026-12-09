@@ -5,7 +5,8 @@ import type { KHR_materials_specular } from "types-gltf/extensions";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-type Specular = Pick<
+/** @internal */
+export type Specular = Pick<
   ResolvedMaterial,
   | "specularFactor"
   | "specularColorFactor"
@@ -13,7 +14,11 @@ type Specular = Pick<
   | "specularColorTexture"
 >;
 
-/** https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular */
+/**
+ * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular
+ *
+ * @internal
+ */
 export function resolveSpecular(
   material: GLTF.Material,
   gltf: ResolvedGltf,

@@ -5,7 +5,8 @@ import type { KHR_materials_clearcoat } from "types-gltf/extensions";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-type Clearcoat = Pick<
+/** @internal */
+export type Clearcoat = Pick<
   ResolvedMaterial,
   | "clearcoatFactor"
   | "clearcoatRoughnessFactor"
@@ -15,7 +16,11 @@ type Clearcoat = Pick<
   | "clearcoatNormalTextureScale"
 >;
 
-/** https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_clearcoat#clearcoat */
+/**
+ * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_clearcoat#clearcoat
+ *
+ * @internal
+ */
 export function resolveClearcoat(
   material: GLTF.Material,
   gltf: ResolvedGltf,

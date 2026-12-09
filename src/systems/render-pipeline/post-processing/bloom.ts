@@ -4,7 +4,7 @@ import {
   upsampleShader,
 } from "../../../shaders/post-processing/bloom.js";
 
-import type { ResourceHandle } from "../../../frame-graph/index.js";
+import type { ResourceHandle } from "../../../frame-graph/types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
 
 /**

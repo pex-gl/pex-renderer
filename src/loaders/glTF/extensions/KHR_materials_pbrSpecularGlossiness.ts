@@ -4,7 +4,8 @@ import type * as GLTF from "types-gltf";
 import type { GpuContext } from "../../../types.js";
 import type { ResolvedGltf, ResolvedMaterial } from "../types.js";
 
-interface PbrSpecularGlossinessExtension {
+/** @internal */
+export interface PbrSpecularGlossinessExtension {
   diffuseFactor?: number[];
   specularFactor?: number[];
   glossinessFactor?: number;
@@ -12,7 +13,8 @@ interface PbrSpecularGlossinessExtension {
   specularGlossinessTexture?: GLTF.TextureInfo;
 }
 
-type PbrSpecularGlossiness = Pick<
+/** @internal */
+export type PbrSpecularGlossiness = Pick<
   ResolvedMaterial,
   | "sgDiffuseFactor"
   | "sgSpecularFactor"
@@ -21,7 +23,11 @@ type PbrSpecularGlossiness = Pick<
   | "sgSpecularGlossinessTexture"
 >;
 
-/** https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Archived/KHR_materials_pbrSpecularGlossiness/schema/glTF.KHR_materials_pbrSpecularGlossiness.schema.json */
+/**
+ * https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Archived/KHR_materials_pbrSpecularGlossiness/schema/glTF.KHR_materials_pbrSpecularGlossiness.schema.json
+ *
+ * @internal
+ */
 export function resolvePbrSpecularGlossiness(
   material: GLTF.Material,
   gltf: ResolvedGltf,

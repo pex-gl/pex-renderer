@@ -1,9 +1,25 @@
 import { flush } from "pex-gpu";
 
-import * as systems from "./systems/index.js";
+import createAnimationSystem from "./systems/animation.js";
+import createSkinSystem from "./systems/skin.js";
+import createGeometrySystem from "./systems/geometry.js";
+import createMorphSystem from "./systems/morph.js";
+import createControlsSystem from "./systems/controls.js";
+import createTransformSystem from "./systems/transform.js";
+import createLayerSystem from "./systems/layer.js";
+import createSkyboxSystem from "./systems/skybox.js";
+import createCameraSystem from "./systems/camera.js";
+import createHelperSystem from "./systems/helper.js";
+import createReflectionProbeSystem from "./systems/reflection-probe.js";
+import createLightSystem from "./systems/light.js";
+import createRenderPipelineSystem, {
+  RENDER_PIPELINE_STAGES,
+} from "./systems/render-pipeline/render-pipeline.js";
+import createStandardRenderer from "./systems/renderer/standard.js";
+import createLineRenderer from "./systems/renderer/line.js";
+import createSkyboxRenderer from "./systems/renderer/skybox.js";
 
-import FrameGraph from "./frame-graph/index.js";
-import { RENDER_PIPELINE_STAGES } from "./systems/render-pipeline/render-pipeline.js";
+import { FrameGraph } from "./frame-graph/frame-graph.js";
 import { getDefaultViewport, mapValues } from "./utils.js";
 
 import type {
@@ -17,7 +33,7 @@ import type {
   System,
   SystemOptions,
 } from "./types.js";
-import type { ResourceHandle } from "./frame-graph/index.js";
+import type { ResourceHandle } from "./frame-graph/types.js";
 
 /**
  * Every stage a frame enters, in order: `bakes` once per frame, then
@@ -39,24 +55,24 @@ export default ({
 
   const options: SystemOptions = { ctx, frameGraph };
 
-  const animationSystem = systems.animation();
-  const skinSystem = systems.skin();
-  const geometrySystem = systems.geometry(options);
-  const morphSystem = systems.morph();
-  const controlsSystem = systems.controls(options);
-  const transformSystem = systems.transform();
-  const layerSystem = systems.layer();
-  const skyboxSystem = systems.skybox(options);
-  const cameraSystem = systems.camera(options);
-  const helperSystem = systems.helper();
+  const animationSystem = createAnimationSystem();
+  const skinSystem = createSkinSystem();
+  const geometrySystem = createGeometrySystem(options);
+  const morphSystem = createMorphSystem();
+  const controlsSystem = createControlsSystem(options);
+  const transformSystem = createTransformSystem();
+  const layerSystem = createLayerSystem();
+  const skyboxSystem = createSkyboxSystem(options);
+  const cameraSystem = createCameraSystem(options);
+  const helperSystem = createHelperSystem();
 
-  const reflectionProbeSystem = systems.reflectionProbe(options);
-  const lightSystem = systems.light();
-  const renderPipelineSystem = systems.renderPipeline(options);
+  const reflectionProbeSystem = createReflectionProbeSystem(options);
+  const lightSystem = createLightSystem();
+  const renderPipelineSystem = createRenderPipelineSystem(options);
 
-  const standardRendererSystem = systems.renderer.standard(options);
-  const lineRendererSystem = systems.renderer.line(options);
-  const skyboxRendererSystem = systems.renderer.skybox(options);
+  const standardRendererSystem = createStandardRenderer(options);
+  const lineRendererSystem = createLineRenderer(options);
+  const skyboxRendererSystem = createSkyboxRenderer(options);
 
   const renderEngine = {
     debug(enabled: boolean) {
