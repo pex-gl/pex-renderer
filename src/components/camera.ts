@@ -7,8 +7,8 @@ import type { Color, Viewport } from "../types.js";
 export interface CameraComponentOptions {
   projection?: "perspective" | "orthographic";
   /**
-   * Default: 0.01 m. Reversed-Z makes depth precision independent of `near`, so
-   * it only sets what clips: at the default fov, a subject down to ~1 cm can
+   * Reversed-Z makes depth precision independent of `near`, so it only sets
+   * what clips: at the default fov, a subject down to ~1 cm can
    * fill the frame.
    *
    * Post-processing reads depth as a positive distance from the camera, so an
@@ -72,7 +72,7 @@ export interface CameraComponentOptions {
   viewport?: Viewport;
   /**
    * Draw the final image into `viewport` on the canvas. `render()` returns it
-   * either way. Default: true.
+   * either way.
    */
   blit?: boolean;
   // Runtime, maintained every frame by the camera system.

@@ -17,6 +17,7 @@ import type { Color, CameraRenderView, System } from "../types.js";
 import type {
   GeometryAttribute,
   GeometryAttributeData,
+  GeometryComponent,
   GeometryComponentOptions,
 } from "../components/geometry.js";
 import type { CameraComponent } from "../components/camera.js";
@@ -37,7 +38,7 @@ import type { TransformSystem } from "./transform.js";
  * @internal
  */
 export type HelperGeometry = GeomBuilder &
-  GeometryComponentOptions & {
+  GeometryComponent & {
     positions: Float32Array & { dirty?: boolean };
     vertexColors: Float32Array & { dirty?: boolean };
     addPosition(position: Vec3): void;
@@ -785,7 +786,7 @@ export default (): HelperSystem => ({
           : [entity.vertexHelper];
         for (let j = 0; j < helpers.length; j++) {
           const helper = helpers[j]!;
-          if ((entity.geometry as Record<string, unknown>)[helper.attribute]) {
+          if (entity.geometry![helper.attribute as keyof GeometryComponent]) {
             this.addToBuilder(
               geomBuilder,
               getVertexVector(

@@ -108,7 +108,7 @@ export interface FeatureField {
   texture?: boolean;
   /** Scalar uMaterial struct field type. Presence marks a real struct field. */
   wgslType?: "f32" | "vec3f" | "vec4f";
-  /** Uniform default when the material's value is nullish. */
+  /** Uniform value while the feature is off. */
   default?: number | number[];
   /**
    * Always declare the struct field (with `default` when unset) and gate the

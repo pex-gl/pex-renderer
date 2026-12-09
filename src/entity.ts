@@ -9,7 +9,7 @@ import type { CameraHelperComponent } from "./components/camera-helper.js";
 import type { CameraComponent } from "./components/camera.js";
 import type { ControlsComponentOptions } from "./components/controls.js";
 import type { DirectionalLightComponent } from "./components/directional-light.js";
-import type { GeometryComponentOptions } from "./components/geometry.js";
+import type { GeometryComponent } from "./components/geometry.js";
 import type { GridHelperComponent } from "./components/grid-helper.js";
 import type { LightHelperComponentOptions } from "./components/light-helper.js";
 import type { MaterialComponent } from "./components/material.js";
@@ -50,7 +50,7 @@ export interface Entity {
   camera?: CameraComponent;
   controls?: ControlsComponentOptions;
   directionalLight?: DirectionalLightComponent;
-  geometry?: GeometryComponentOptions;
+  geometry?: GeometryComponent;
   gridHelper?: GridHelperComponent;
   lightHelper?: LightHelperComponentOptions;
   material?: MaterialComponent;

@@ -483,7 +483,7 @@ export default ({
       depthWriteEnabled: material.depthWriteEnabled ?? !blend,
       depthCompare: material.depthCompare ?? "greater-equal",
       cullMode: options.cullMode ?? material.cullMode ?? "back",
-      topology: entity._geometry!.topology ?? "triangle-list",
+      topology: entity._geometry!.topology,
       // A negative-determinant node transform (e.g. a negative scale) mirrors
       // space and reverses triangle winding — per spec, front-facing flips
       // from CCW to CW along with it.
@@ -904,7 +904,7 @@ export default ({
     });
     pipeline.depthWriteEnabled = true;
     pipeline.cullMode = entity.material!.cullMode ?? "back";
-    pipeline.topology = entity._geometry!.topology ?? "triangle-list";
+    pipeline.topology = entity._geometry!.topology;
     pipeline.frontFace =
       mat4.determinant(entity._transform!.modelMatrix) < 0 ? "cw" : "ccw";
     return pipeline;

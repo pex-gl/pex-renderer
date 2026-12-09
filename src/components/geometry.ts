@@ -80,9 +80,8 @@ export interface GeometryComponentOptions {
    */
   count?: number;
   instanceCount?: number;
-  /** Whether the entity takes part in frustum culling. Default: true. */
+  /** Whether the entity takes part in frustum culling. */
   culled?: boolean;
-  /** Default: "triangle-list". */
   topology?: GPUPrimitiveTopology;
   /**
    * Attributes beyond the ones named above, keyed by the WGSL vertex input they
@@ -100,6 +99,12 @@ export interface GeometryComponentOptions {
 }
 
 /** Vertex attributes and indices the renderers draw. */
-export default (
-  options?: GeometryComponentOptions,
-): GeometryComponentOptions => ({ ...options });
+/** The options, with the factory defaults applied. */
+export type GeometryComponent = GeometryComponentOptions &
+  Required<Pick<GeometryComponentOptions, "culled" | "topology">>;
+
+export default (options?: GeometryComponentOptions): GeometryComponent => ({
+  culled: true,
+  topology: "triangle-list",
+  ...options,
+});

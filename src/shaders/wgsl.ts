@@ -909,8 +909,8 @@ const DISPLACEMENT_DEFINE = "USE_DISPLACEMENT_TEXTURE";
 /** @internal */
 export const DISPLACEMENT_FIELDS: readonly FeatureField[] = [
   { key: "displacementTexture", define: DISPLACEMENT_DEFINE, texture: true },
-  { key: "displacementScale", requires: DISPLACEMENT_DEFINE, wgslType: "f32", default: 1 },
-  { key: "displacementMidlevel", requires: DISPLACEMENT_DEFINE, wgslType: "f32", default: 0.5 },
+  { key: "displacementScale", requires: DISPLACEMENT_DEFINE, wgslType: "f32" },
+  { key: "displacementMidlevel", requires: DISPLACEMENT_DEFINE, wgslType: "f32" },
 ];
 
 /** @internal */

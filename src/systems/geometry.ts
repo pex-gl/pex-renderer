@@ -29,7 +29,7 @@ export interface GeometryCache {
   indices: GpuBuffer & { offset?: number | undefined };
   count: number;
   instanceCount: number;
-  topology?: GPUPrimitiveTopology | undefined;
+  topology: GPUPrimitiveTopology;
   customAttributes?: string[];
 }
 

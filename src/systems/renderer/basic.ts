@@ -83,7 +83,7 @@ export default ({ ctx }: SystemOptions): BasicRendererSystem => ({
       depthWriteEnabled: material.depthWriteEnabled ?? !blend,
       depthCompare: material.depthCompare ?? "greater-equal",
       cullMode: material.cullMode ?? "back",
-      topology: entity._geometry!.topology ?? "triangle-list",
+      topology: entity._geometry!.topology,
       // A negative-determinant node transform (e.g. a negative scale) mirrors
       // space and reverses triangle winding — per spec, front-facing flips
       // from CCW to CW along with it.

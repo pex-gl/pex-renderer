@@ -115,7 +115,7 @@ export const STANDARD_MATERIAL_COMMON_FIELDS: readonly FeatureField[] = [
 // prettier-ignore
 export const STANDARD_MATERIAL_LIT_FIELDS: readonly FeatureField[] = [
   { key: "normalTexture", define: MATERIAL_DEFINE.normalTexture, texture: true },
-  { key: "normalTextureScale", requires: MATERIAL_DEFINE.normalTexture, wgslType: "f32", default: 1 },
+  { key: "normalTextureScale", requires: MATERIAL_DEFINE.normalTexture, wgslType: "f32" },
 
   // Specular-glossiness workflow.
   { key: "sgDiffuseTexture", requires: MATERIAL_DEFINE.specularGlossinessWorkflow, define: MATERIAL_DEFINE.sgDiffuseTexture, texture: true },
@@ -128,11 +128,11 @@ export const STANDARD_MATERIAL_LIT_FIELDS: readonly FeatureField[] = [
   { key: "metallicRoughnessTexture", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, define: MATERIAL_DEFINE.metallicRoughnessTexture, texture: true },
   { key: "metallicTexture", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, excludes: MATERIAL_DEFINE.metallicRoughnessTexture, define: MATERIAL_DEFINE.metallicTexture, texture: true },
   { key: "roughnessTexture", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, excludes: MATERIAL_DEFINE.metallicRoughnessTexture, define: MATERIAL_DEFINE.roughnessTexture, texture: true },
-  { key: "metallic", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32", default: 0 },
-  { key: "roughness", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32", default: 0.5 },
-  { key: "ior", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32", default: 1.5 },
-  { key: "specularAntiAliasingVariance", wgslType: "f32", default: 0.15, runtime: true },
-  { key: "specularAntiAliasingThreshold", wgslType: "f32", default: 0.2, runtime: true },
+  { key: "metallic", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32" },
+  { key: "roughness", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32" },
+  { key: "ior", requires: MATERIAL_DEFINE.metallicRoughnessWorkflow, wgslType: "f32" },
+  { key: "specularAntiAliasingVariance", wgslType: "f32", runtime: true },
+  { key: "specularAntiAliasingThreshold", wgslType: "f32", runtime: true },
 
   // OR-activated by either field sharing MATERIAL_DEFINE.specular.
   // `runtime: true` here (unlike clearcoat/sheen/etc.) still respects its
@@ -151,16 +151,16 @@ export const STANDARD_MATERIAL_LIT_FIELDS: readonly FeatureField[] = [
   // only by one of these effects being on/off then share one compiled shader
   // module (see FeatureField.runtime).
   { key: "clearcoat", define: MATERIAL_DEFINE.clearcoat, truthy: true, wgslType: "f32", default: 0, runtime: true },
-  { key: "clearcoatRoughness", requires: MATERIAL_DEFINE.clearcoat, wgslType: "f32", default: 0, runtime: true },
+  { key: "clearcoatRoughness", requires: MATERIAL_DEFINE.clearcoat, wgslType: "f32", runtime: true },
   { key: "clearcoatTexture", requires: MATERIAL_DEFINE.clearcoat, define: MATERIAL_DEFINE.clearcoatTexture, texture: true },
   { key: "clearcoatRoughnessTexture", requires: MATERIAL_DEFINE.clearcoat, define: MATERIAL_DEFINE.clearcoatRoughnessTexture, texture: true },
   // No dedicated roughness texture: packed into the clearcoat texture's g channel.
   { key: "clearcoatTexture", requires: MATERIAL_DEFINE.clearcoat, excludes: MATERIAL_DEFINE.clearcoatRoughnessTexture, define: MATERIAL_DEFINE.clearcoatRoughnessFromMainTexture },
   { key: "clearcoatNormalTexture", requires: MATERIAL_DEFINE.clearcoat, define: MATERIAL_DEFINE.clearcoatNormalTexture, texture: true },
-  { key: "clearcoatNormalTextureScale", requires: MATERIAL_DEFINE.clearcoatNormalTexture, wgslType: "f32", default: 1 },
+  { key: "clearcoatNormalTextureScale", requires: MATERIAL_DEFINE.clearcoatNormalTexture, wgslType: "f32" },
 
   { key: "sheenColor", define: MATERIAL_DEFINE.sheen, wgslType: "vec4f", default: [0, 0, 0, 0], runtime: true },
-  { key: "sheenRoughness", requires: MATERIAL_DEFINE.sheen, wgslType: "f32", default: 0, runtime: true },
+  { key: "sheenRoughness", requires: MATERIAL_DEFINE.sheen, wgslType: "f32", runtime: true },
   { key: "sheenColorTexture", requires: MATERIAL_DEFINE.sheen, define: MATERIAL_DEFINE.sheenColorTexture, texture: true },
   { key: "sheenRoughnessTexture", requires: MATERIAL_DEFINE.sheen, define: MATERIAL_DEFINE.sheenRoughnessTexture, texture: true },
   // No dedicated roughness texture: packed into the sheenColor texture's alpha.
@@ -172,24 +172,24 @@ export const STANDARD_MATERIAL_LIT_FIELDS: readonly FeatureField[] = [
   { key: "dispersion", requires: MATERIAL_DEFINE.transmission, define: MATERIAL_DEFINE.dispersion, truthy: true, wgslType: "f32", default: 0, runtime: true },
 
   { key: "diffuseTransmission", define: MATERIAL_DEFINE.diffuseTransmission, truthy: true, wgslType: "f32", default: 0, runtime: true },
-  { key: "diffuseTransmissionColor", requires: MATERIAL_DEFINE.diffuseTransmission, wgslType: "vec3f", default: [1, 1, 1], runtime: true },
+  { key: "diffuseTransmissionColor", requires: MATERIAL_DEFINE.diffuseTransmission, wgslType: "vec3f", runtime: true },
   { key: "diffuseTransmissionTexture", requires: MATERIAL_DEFINE.diffuseTransmission, define: MATERIAL_DEFINE.diffuseTransmissionTexture, texture: true },
   { key: "diffuseTransmissionColorTexture", requires: MATERIAL_DEFINE.diffuseTransmission, define: MATERIAL_DEFINE.diffuseTransmissionColorTexture, texture: true },
 
   // Shared by transmission and diffuse transmission (Beer's law attenuation).
   { key: "thickness", define: MATERIAL_DEFINE.volume, truthy: true, wgslType: "f32", default: 0, runtime: true },
-  { key: "attenuationColor", requires: MATERIAL_DEFINE.volume, wgslType: "vec3f", default: [1, 1, 1], runtime: true },
-  { key: "attenuationDistance", requires: MATERIAL_DEFINE.volume, wgslType: "f32", default: Infinity, runtime: true },
+  { key: "attenuationColor", requires: MATERIAL_DEFINE.volume, wgslType: "vec3f", runtime: true },
+  { key: "attenuationDistance", requires: MATERIAL_DEFINE.volume, wgslType: "f32", runtime: true },
   { key: "thicknessTexture", requires: MATERIAL_DEFINE.volume, define: MATERIAL_DEFINE.thicknessTexture, texture: true },
 
   { key: "occlusionTexture", define: MATERIAL_DEFINE.occlusionTexture, texture: true },
-  { key: "occlusionTextureStrength", requires: MATERIAL_DEFINE.occlusionTexture, wgslType: "f32", default: 1 },
+  { key: "occlusionTextureStrength", requires: MATERIAL_DEFINE.occlusionTexture, wgslType: "f32" },
   // emissiveTexture is independent of emissive: the shader select()s a neutral
   // (1.0) factor when emissive isn't set and a texture is present, or a zeroed
   // one when there's no texture either — see the litBody template.
   { key: "emissive", define: MATERIAL_DEFINE.emissive, wgslType: "vec4f", default: [0, 0, 0, 0], runtime: true },
-  { key: "emissiveStrength", requires: MATERIAL_DEFINE.emissive, wgslType: "f32", default: 1, runtime: true },
-  { key: "emissiveExposure", requires: MATERIAL_DEFINE.emissive, wgslType: "f32", default: 0, runtime: true },
+  { key: "emissiveStrength", requires: MATERIAL_DEFINE.emissive, wgslType: "f32", runtime: true },
+  { key: "emissiveExposure", requires: MATERIAL_DEFINE.emissive, wgslType: "f32", runtime: true },
   { key: "emissiveTexture", define: MATERIAL_DEFINE.emissiveTexture, texture: true },
 ];
 

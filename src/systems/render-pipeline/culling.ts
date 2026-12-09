@@ -8,7 +8,7 @@ export interface CullingMethods {
 }
 
 const isEntityInFrustum = (entity: Entity, frustum: Float32Array) =>
-  entity.geometry!.culled === false ||
+  !entity.geometry!.culled ||
   isAABBInFrustum(entity.transform!.worldBounds!, frustum);
 
 /** @internal */

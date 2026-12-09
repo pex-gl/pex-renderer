@@ -52,7 +52,7 @@ export interface BasicMaterialComponentOptions {
   blend?: BlendMode | GPUBlendState;
   /**
    * Draw order in the transparent and transmission passes, before depth: lower
-   * draws first. Also where transmission layers split. Defaults to 0.
+   * draws first. Also where transmission layers split.
    */
   renderOrder?: number;
   /** Default: `true` unless `blend` is set. */
@@ -62,7 +62,6 @@ export interface BasicMaterialComponentOptions {
    * depth is reversed-Z: near is 1, far is 0, so "greater" means closer.
    */
   depthCompare?: GPUCompareFunction;
-  /** Default: "back". */
   cullMode?: GPUCullMode;
   castShadows?: boolean;
   /**
@@ -178,12 +177,12 @@ export interface StandardMaterialComponentOptions extends StandardUnlitMaterialC
   /**
    * Screen-space variance of the specular anti-aliasing filter, in [0, 1].
    * Higher removes more highlight flicker but roughens curved surfaces more. 0
-   * turns it off. Default: 0.15
+   * turns it off.
    */
   specularAntiAliasingVariance?: number;
   /**
    * Cap on what specular anti-aliasing adds to the squared roughness, in [0,
-   * 1]. 0 turns it off. Default: 0.2
+   * 1]. 0 turns it off.
    */
   specularAntiAliasingThreshold?: number;
   specular?: number;
@@ -293,6 +292,13 @@ export type MaterialComponent = MaterialComponentOptions &
           | "clearcoatNormalTextureScale"
           | "displacementScale"
           | "displacementMidlevel"
+          | "specularAntiAliasingVariance"
+          | "specularAntiAliasingThreshold"
+          | "clearcoatRoughness"
+          | "sheenRoughness"
+          | "attenuationColor"
+          | "attenuationDistance"
+          | "diffuseTransmissionColor"
           | "responsiveAA"
           | "cullMode"
           | "castShadows"
@@ -335,6 +341,13 @@ export default (options?: MaterialComponentOptions): MaterialComponent => {
     clearcoatNormalTextureScale: 1,
     displacementScale: 1,
     displacementMidlevel: 0.5,
+    specularAntiAliasingVariance: 0.15,
+    specularAntiAliasingThreshold: 0.2,
+    clearcoatRoughness: 0,
+    sheenRoughness: 0,
+    attenuationColor: [1, 1, 1],
+    attenuationDistance: Infinity,
+    diffuseTransmissionColor: [1, 1, 1],
     responsiveAA: false,
     cullMode: "back",
     castShadows: false,

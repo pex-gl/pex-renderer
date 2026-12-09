@@ -220,7 +220,7 @@ export interface DoFComponentOptions {
   luminanceThreshold?: number;
   /**
    * Extra punch for out of focus highlights, as a multiplier approaching `1 +
-   * luminanceGain`. Artistic, and off by default.
+   * luminanceGain`. Artistic.
    *
    * Not an energy correction, despite what the control is usually called
    * elsewhere: a normalised gather of unclamped radiance already spreads a
@@ -392,7 +392,7 @@ export interface FogComponentOptions {
   /**
    * Distance from the camera, in meters, past which nothing is fogged. Excludes
    * the background, e.g. a sky that already holds its own haze, once larger
-   * than the scene. Infinite by default: everything is fogged.
+   * than the scene.
    */
   cutoffDistance?: number;
   sunPosition?: Vec3;
