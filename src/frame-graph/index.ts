@@ -7,7 +7,6 @@ export * from "./handles.js";
 export * from "./inspect.js";
 export { default as inspectGraph } from "./inspect.js";
 export * from "./pool.js";
-export * from "./profile.js";
 export * from "./setup.js";
 export * from "./state.js";
 export type * from "./types.js";

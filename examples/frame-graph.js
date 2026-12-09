@@ -3,7 +3,7 @@ import {
   world as createWorld,
   entity as createEntity,
   components,
-  frameGraph as frameGraphModule,
+  frameGraph,
 } from "pex-renderer";
 
 import * as gpu from "pex-gpu";
@@ -77,13 +77,12 @@ const ctx = await gpu.createContext({ pixelRatio });
 const renderEngine = createRenderEngine({ ctx });
 const world = createWorld();
 
-const { frameGraph } = renderEngine;
 const renderPipeline = renderEngine.systems.find(
   (system) => system.type === "render-pipeline-system",
 );
 
 const renderPassGraphViz = getRenderPassGraphViz();
-renderPassGraphViz.init(ctx, frameGraph);
+renderPassGraphViz.init(ctx, renderEngine.frameGraph);
 
 // Entities
 const cameraEntity = createEntity({
@@ -199,7 +198,7 @@ const CAPTURE_SIZE = 256;
 // Two ways of getting hold of a texture the effect produced, neither of which
 // the effect had to offer: it published under a name, and a name in the
 // register is readable by anything holding the register.
-frameGraph.on(
+renderEngine.frameGraph.on(
   "postProcessing",
   ({ renderView, textures, samplers, addRenderPass }) => {
     const reflections = textures.get("ssr.temporal");
@@ -209,7 +208,7 @@ frameGraph.on(
     // what stores the last write and keeps the texture out of the pool until the
     // frame ends. The identity still churns frame to frame, so the GUI has to
     // re-resolve the handle every frame (see the draw loop).
-    frameGraph.exportTexture(reflections);
+    renderEngine.frameGraph.exportTexture(reflections);
 
     // A fixed-size copy for the GUI thumbnail. Persistent: the same texture every
     // frame, so pex-gui can hold onto it — a pooled one would change identity,
@@ -223,7 +222,7 @@ frameGraph.on(
       uniforms: { uTexture: reflections, uTextureSampler: samplers.linear },
       colorAttachments: [
         {
-          texture: frameGraph.createTexture({
+          texture: renderEngine.frameGraph.createTexture({
             label: `ssrCapture_${renderView.cameraEntity.id}`,
             width: CAPTURE_SIZE,
             height: CAPTURE_SIZE,
@@ -263,10 +262,10 @@ const formatBytes = (bytes) =>
  * which resources share a physical texture (same #id on non-overlapping rows).
  */
 function drawMemoryTimeline() {
-  const inspection = frameGraph.inspect();
-  const { passCount, rows } = frameGraphModule.memoryTimeline(inspection);
+  const inspection = renderEngine.frameGraph.inspect();
+  const { passCount, rows } = frameGraph.memoryTimeline(inspection);
   const { memory, stats } = inspection;
-  const pool = frameGraph.poolStats();
+  const pool = renderEngine.frameGraph.poolStats();
 
   timelineElement.textContent = [
     `${stats.declaredPasses} declared  ${stats.culledPasses} culled  ${stats.mergedPasses} merged  ${passCount} render passes`,
@@ -376,7 +375,7 @@ gui.addColumn("Overrides");
 // same attachments, same uniforms, its command with another pipeline. The
 // refraction of the glass sphere is what samples the result.
 gui.addParam("Tint grab pass", State, "tintedGrab", null, (enabled) => {
-  frameGraph.overridePass(
+  renderEngine.frameGraph.overridePass(
     `grab.${cameraId}`,
     enabled
       ? (declaration) => ({
@@ -406,8 +405,8 @@ gui.addParam("Tint saturation", State, "tintSaturation", { min: 0, max: 1 });
 // no surviving pass reads or writes is never acquired at all, so the pool hands
 // nothing out and the one it is holding keeps what is in it.
 gui.addParam("Freeze capture", State, "freezeCapture", null, (frozen) => {
-  if (frozen) frameGraph.disablePass(`ssr.capture.${cameraId}`);
-  else frameGraph.overridePass(`ssr.capture.${cameraId}`, null);
+  if (frozen) renderEngine.frameGraph.disablePass(`ssr.capture.${cameraId}`);
+  else renderEngine.frameGraph.overridePass(`ssr.capture.${cameraId}`, null);
   redrawGraph();
 });
 
@@ -453,14 +452,17 @@ gpu.frame(ctx, () => {
 
   // The register is published on the blackboard, one entry per view: that is
   // how a reader outside the graph reaches the frame's images by name.
-  const textures = frameGraph.blackboard.get(`renderTextures.${cameraId}`);
+  const textures = renderEngine.frameGraph.blackboard.get(
+    `renderTextures.${cameraId}`,
+  );
 
   // Handles only become textures once the graph has allocated them, and a
   // pooled texture is a different one next frame — hence the re-resolve. The
   // capture is persistent, so it only has to be resolved until it is found.
   const reflectionHandle = textures?.get("ssr.temporal");
   guiReflectionControl.texture =
-    (reflectionHandle && frameGraph.resolve(reflectionHandle)) || dummyTexture;
+    (reflectionHandle && renderEngine.frameGraph.resolve(reflectionHandle)) ||
+    dummyTexture;
 
   if (
     !guiCaptureControl.texture ||
@@ -468,7 +470,8 @@ gpu.frame(ctx, () => {
   ) {
     const captureHandle = textures?.get("ssr.capture");
     guiCaptureControl.texture =
-      (captureHandle && frameGraph.resolve(captureHandle)) || dummyTexture;
+      (captureHandle && renderEngine.frameGraph.resolve(captureHandle)) ||
+      dummyTexture;
   }
 
   if (State.timeline) drawMemoryTimeline();

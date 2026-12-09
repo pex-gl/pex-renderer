@@ -27,7 +27,10 @@ const State = {
 };
 
 const pixelRatio = devicePixelRatio;
-const ctx = await gpu.createContext({ pixelRatio });
+const ctx = await gpu.createContext({
+  pixelRatio,
+  optionalFeatures: ["timestamp-query"],
+});
 const renderEngine = createRenderEngine({ ctx, debug: true });
 const world = createWorld();
 
@@ -245,6 +248,7 @@ const gui = createGUI(ctx);
 const unitOptions = { min: 0, max: 1 };
 gui.addColumn("Capture");
 gui.addFPSMeeter();
+const timingsLabel = gui.addLabel("GPU timings");
 gui.addParam("Auto Rotate", State, "autoRotate");
 // gui.addParam("MSAA", State, "msaa", null, () => {
 //   if (State.msaa) {
@@ -405,6 +409,23 @@ gui.addParam(
 // Events
 let debugOnce = false;
 
+const TIMINGS_SHOWN = 8;
+const formatTimings = ({ gpuTime, passes, quantized }) => {
+  const measured = passes.filter(({ ms }) => ms !== null);
+  const slowest = measured
+    .toSorted((a, b) => b.ms - a.ms)
+    .slice(0, TIMINGS_SHOWN)
+    .map(({ label, ms }) => `${ms.toFixed(2)}ms ${label}`);
+  const unmeasured = passes.filter(({ timed, ms }) => timed && ms === null);
+  const untimed = passes.length - measured.length - unmeasured.length;
+  return [
+    `GPU ${gpuTime?.toFixed(2) ?? "-"}ms${quantized ? " (quantized)" : ""}`,
+    ...slowest,
+    ...unmeasured.map(({ label }) => `unmeasured ${label}`),
+    ...(untimed ? [`${untimed} untimed`] : []),
+  ].join("\n");
+};
+
 window.addEventListener("resize", () => {
   const width = window.innerWidth;
   const height = window.innerHeight;
@@ -414,6 +435,13 @@ window.addEventListener("resize", () => {
 window.addEventListener("keydown", ({ key }) => {
   if (key === "g") gui.enabled = !gui.enabled;
   if (key === "d") debugOnce = true;
+});
+
+// Exported, or the graph recycles the grab once its last pass has read it.
+let grabHandle;
+renderEngine.frameGraph.on("blit", ({ textures }) => {
+  grabHandle = textures.get("transmission.grab");
+  if (grabHandle) renderEngine.frameGraph.exportTexture(grabHandle);
 });
 
 gpu.frame(ctx, () => {
@@ -429,17 +457,22 @@ gpu.frame(ctx, () => {
   renderEngine.update(world.entities);
   renderEngine.render(world.entities, cameraEntity);
 
-  const textures = renderEngine.frameGraph.blackboard.get(
-    `renderTextures.${cameraEntity.id}`,
-  );
-  const grabHandle = textures?.get("transmission.grab");
-
   guiCaptureControl.texture =
     (grabHandle && renderEngine.frameGraph.resolve(grabHandle)) ||
     dummyTexture2D;
 
-  gpu.debug(ctx, debugOnce);
+  gpu.debug(ctx, {
+    log: debugOnce && "resources",
+    groups: debugOnce,
+    timing: true,
+  });
   debugOnce = false;
+
+  // debugStats lists every live resource: refresh every 30 frames, not each one.
+  if (renderEngine.frameIndex % 30 === 0) {
+    const { timings } = gpu.debugStats(ctx);
+    if (timings) timingsLabel.setTitle(formatTimings(timings));
+  }
 
   gui.draw();
 

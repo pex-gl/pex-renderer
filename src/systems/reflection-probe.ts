@@ -435,18 +435,12 @@ export default ({ ctx, frameGraph }: SystemOptions): ReflectionProbeSystem => ({
           },
           uOutput: getStorageView(specular, level),
         },
-        execute: ({ uniforms, timestampWrites }) => {
+        execute: ({ uniforms }) => {
           submit(ctx, {
             label: `reflectionProbePrefilterCmd${level}`,
             pipeline: prefilterPipeline,
             uniforms,
             dispatch: dispatch2d(faceSize),
-            ...(timestampWrites && {
-              pass: {
-                label: `reflectionProbePrefilter${level}.${scope}`,
-                timestampWrites,
-              },
-            }),
           });
 
           // Cleared on the last level, not at declaration: a bake that never

@@ -1,5 +1,5 @@
 import { beginFrame, endFrame } from "pex-gpu";
-import { getCommandsState, getFrameState } from "pex-gpu/internals";
+import { getCommandsState } from "pex-gpu/internals";
 
 import { NAMESPACE } from "../utils.js";
 import {
@@ -19,7 +19,6 @@ import { isTextureViewHandle } from "./handles.js";
 import compilePlan from "./compile.js";
 import executePlan from "./execute.js";
 import inspectGraph from "./inspect.js";
-import { PassProfiler } from "./profile.js";
 import type { GpuBuffer, GpuContext, GpuTexture } from "pex-gpu";
 import type { GraphState } from "./state.js";
 import type { PoolStats } from "./pool.js";
@@ -110,15 +109,6 @@ export class FrameGraph<
   plan: CompiledPlan | undefined;
   debug = false;
   /**
-   * Measure each pass' GPU time with timestamp queries, into `profiler.latest`.
-   * Needs the context created with `requiredFeatures: ["timestamp-query"]`.
-   *
-   * Off by default: it adds two query writes per pass and a readback, and the
-   * results lag a frame or two behind.
-   */
-  profile = false;
-  profiler: PassProfiler;
-  /**
    * Give attachments that live and die inside one render pass no backing memory
    * (Chrome 146+, `TRANSIENT_ATTACHMENT`). Saves the bandwidth of writing them
    * out on tiled GPUs, where an MSAA attachment resolving into a single-sample
@@ -134,7 +124,6 @@ export class FrameGraph<
     this.ctx = ctx;
     this.state = createGraphState();
     this.pool = new ResourcePool(ctx);
-    this.profiler = new PassProfiler(ctx);
   }
 
   // ─── Declaration ───────────────────────────────────────────────────────────
@@ -410,20 +399,7 @@ export class FrameGraph<
   execute(): void {
     requirePhase(this.state, "compiled", "execute()", "Call compile() first.");
 
-    const timing =
-      this.profile && this.profiler.begin(this.plan!.passes.length);
-
-    executePlan(
-      this.ctx,
-      this.state,
-      this.plan!,
-      this.reportedErrors,
-      timing ? this.profiler : undefined,
-    );
-
-    // Before the frame's submit, and never awaited: the read depends on that
-    // submit, so awaiting it here would stall what it is waiting for.
-    if (timing) this.profiler.end(getFrameState(this.ctx).encoder);
+    executePlan(this.ctx, this.state, this.plan!, this.reportedErrors);
 
     this.state.phase = "idle";
   }

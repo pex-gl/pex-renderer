@@ -23,7 +23,7 @@ Rendering correctness is validated through the visual examples under `examples/`
 The core model (see README "Architecture" section):
 
 - **Components are plain data objects.** Each file in `components/` exports a factory function (e.g. `components.geometry(options)`) that returns `{ ...defaults, ...options }`, typed `XComponent`: its `XComponentOptions` with the defaulted keys required, so systems read them without `!`. `Entity` fields and nested slots (`postProcessing.bloom`) hold the component type. No behavior lives on components.
-- **Systems are functions.** Each file in `systems/` exports a factory `(options) => ({ type, update(entities, ...), dispose(entities) })`. Systems mutate components/entities in place and cache derived GPU resources (buffers, textures, programs) keyed by `entity.id` on an internal `cache` object (e.g. `systems/geometry.js`'s `cache[entity.id]`, exposed back on the entity as `entity._geometry`).
+- **Systems are functions.** Each file in `systems/` exports a factory `(options) => ({ type, update(entities, ...), dispose(entities) })` returning its `XSystem` interface (`CameraSystem`, `TransformSystem`): `System` plus its own members, `@internal` unless they are API, so the literal is checked rather than inferred. Systems mutate components/entities in place and cache derived GPU resources (buffers, textures, programs) keyed by `entity.id` on an internal `cache` object (e.g. `systems/geometry.ts`'s `cache[entity.id]`, exposed back on the entity as `entity._geometry`).
 - **Systems communicate through components**, not directly with each other. Data flows: components → systems compute/cache → renderer systems consume for draw calls.
 - **System order is maintained by the caller** — there's no scheduler. `render-engine.js` shows the canonical order: `animation → skin → geometry → morph → transform → layer → skybox → camera`, then per-camera in `render()`: `helper → reflectionProbe → light → renderPipeline`.
 - **Entities** (`entity.js`) are just `{ id, ...components }` — created via `createEntity({ transform: components.transform(), geometry: components.geometry(...), ... })` and added to a `world` (`world.js`), which holds `entities`/`systems` arrays and drives `update()`/`dispose()`.
@@ -105,8 +105,9 @@ ordered pass list:
   bare view built per frame leaks a bind group per frame; `getTextureView`
   memoizes per texture and descriptor.
 - A pass records through `execute(context)`, or hands the graph one pex-gpu
-  `command`: the graph adds the resolved `uniforms` and submits it, timing
-  compute passes when profiling. Exactly one of the two.
+  `command`: the graph adds the resolved `uniforms` and submits it. Exactly
+  one of the two. Per-pass GPU time is pex-gpu's: `gpu.debug(ctx, { timing: true })`
+  reports each pass by its graph name.
 - `render()` and `stage()` hooks are sync. Drive it from a `gpu.frame`
   callback: the graph joins the open segment rather than opening its own, so
   everything drawn afterwards — GUI included — batches into one command buffer.

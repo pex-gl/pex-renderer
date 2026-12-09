@@ -7,7 +7,6 @@ import { requirePhase } from "./state.js";
 
 import type {
   ColorAttachment,
-  ComputeCommand,
   DepthStencilAttachment,
   GpuBuffer,
   GpuContext,
@@ -18,7 +17,6 @@ import type {
   Uniforms,
 } from "pex-gpu";
 import type { GraphState } from "./state.js";
-import type { PassProfiler } from "./profile.js";
 import type {
   CompiledColorAttachment,
   CompiledDepthStencilAttachment,
@@ -196,8 +194,6 @@ export default function execute(
   plan: CompiledPlan,
   /** Messages already logged, so a pass that throws every frame logs once. */
   reportedErrors: Set<string>,
-  /** Per-pass GPU timing, when the graph is profiling. */
-  profiler?: PassProfiler,
 ): void {
   // Bound once: the resolvers a pass is handed close over this frame's plan.
   const resolve = (handle: ResourceHandle) => {
@@ -219,27 +215,19 @@ export default function execute(
   const resolveBuffer = (handle: ResourceHandle) =>
     resolve(handle) as GpuBuffer;
   // Render commands join the pass already open; compute commands open their
-  // own, which is where the profiler's timestamps go.
+  // own.
   const submitCommand = (
     command: NonNullable<PassDeclaration["command"]>,
     uniforms: Uniforms,
-    label: string,
-    extra: Pick<PassContext, "timestampWrites"> | undefined,
-  ) => {
-    if ("dispatch" in command) {
-      const computeCommand: ComputeCommand = { ...command, uniforms };
-      if (extra?.timestampWrites) {
-        computeCommand.pass = { label, timestampWrites: extra.timestampWrites };
-      }
-      submit(ctx, computeCommand);
-    } else {
-      submit(ctx, { ...command, uniforms } as RenderCommand);
-    }
-  };
+  ) =>
+    // eslint-disable-next-line sonarjs/no-all-duplicated-branches -- Each branch narrows `command` to one of submit's overloads.
+    "dispatch" in command
+      ? submit(ctx, { ...command, uniforms })
+      : submit(ctx, { ...command, uniforms });
 
   const runSubPasses = (
     pass: CompiledPass,
-    extra?: Pick<PassContext, "encoder" | "timestampWrites">,
+    extra?: Pick<PassContext, "encoder">,
   ) => {
     state.phase = "executing";
     try {
@@ -249,7 +237,7 @@ export default function execute(
 
         try {
           if (declaration.command) {
-            submitCommand(declaration.command, uniforms, pass.label, extra);
+            submitCommand(declaration.command, uniforms);
           } else {
             const context: PassContext = {
               ctx,
@@ -282,7 +270,7 @@ export default function execute(
     }
   };
 
-  for (const [index, pass] of plan.passes.entries()) {
+  for (const pass of plan.passes) {
     if (pass.type === "raw") {
       // No render or compute pass to open: the callback records straight into
       // the frame's live encoder, or hands it to a pex-gpu helper that opens
@@ -293,26 +281,15 @@ export default function execute(
     }
 
     if (pass.type === "compute") {
-      // pex-gpu opens a compute pass per dispatch and there is no descriptor
-      // state to share between them, so nothing is opened here — the dispatch
-      // inside `execute` opens its own. Merging never folds a compute pass into
-      // another (see canMerge), so there is exactly one dispatch to time and
-      // handing it the writes is the only way it gets timed at all.
-      const computeWrites = profiler?.writesFor(index, pass.label);
-      runSubPasses(pass, {
-        ...(computeWrites && { timestampWrites: computeWrites }),
-      });
+      // pex-gpu opens a compute pass per dispatch, so nothing is opened here.
+      runSubPasses(pass);
       continue;
     }
 
     // Scoped submit keeps the render pass open for the nested draws.
-    const timestampWrites = profiler?.writesFor(index, pass.label);
     const command: RenderCommand = {
       label: pass.label,
-      pass: {
-        ...buildPassDescriptor(plan, pass),
-        ...(timestampWrites && { timestampWrites }),
-      },
+      pass: buildPassDescriptor(plan, pass),
     };
 
     submit(ctx, command, () => runSubPasses(pass));
