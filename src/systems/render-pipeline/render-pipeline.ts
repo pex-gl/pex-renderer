@@ -374,7 +374,7 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
     const { cameraEntity } = renderView;
     const width = renderView.viewport[2];
     const height = renderView.viewport[3];
-    const postProcessing = cameraEntity.postProcessing;
+    const { postProcessing } = cameraEntity;
     const viewId = cameraEntity.id;
 
     const frame: FrameContext = {
@@ -719,7 +719,7 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
 
     scenePass("opaque", drawMeshOptions, {
       outputs: mainOutputs,
-      clearValue: toLinear(camera.backgroundColor ?? [0, 0, 0, 1]),
+      clearValue: toLinear(camera.backgroundColor),
       // The pre-pass already cleared it; loading what it wrote is what lets the
       // depth test reject before the fragment shader runs.
       ...(!usePrePass && { depthClearValue: 0 }),

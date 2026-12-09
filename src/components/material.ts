@@ -276,6 +276,7 @@ export type MaterialComponent = MaterialComponentOptions &
           | "lineWidth"
           | "lineResolution"
           | "perspectiveScaling"
+          | "renderOrder"
         >
       >
     | Required<
@@ -296,6 +297,7 @@ export type MaterialComponent = MaterialComponentOptions &
           | "cullMode"
           | "castShadows"
           | "receiveShadows"
+          | "renderOrder"
         >
       >
   );
@@ -310,6 +312,7 @@ export default (options?: MaterialComponentOptions): MaterialComponent => {
       lineWidth: 1,
       lineResolution: 6,
       perspectiveScaling: false,
+      renderOrder: 0,
       ...options,
     };
   }
@@ -336,6 +339,7 @@ export default (options?: MaterialComponentOptions): MaterialComponent => {
     cullMode: "back",
     castShadows: false,
     receiveShadows: false,
+    renderOrder: 0,
     ...options,
   };
 };

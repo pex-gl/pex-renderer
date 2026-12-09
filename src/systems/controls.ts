@@ -277,7 +277,7 @@ export default ({ ctx }: SystemOptions): ControlsSystem => ({
       }
       if (!entity.controls || !entity.camera || !entity.transform) continue;
 
-      const camera = entity.camera;
+      const { camera } = entity;
       const transform: TransformComponentOptions = entity.transform;
       const position = (transform.position ??= vec3.create());
       const rotation = (transform.rotation ??= quat.create());

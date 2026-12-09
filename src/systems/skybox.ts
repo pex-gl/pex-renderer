@@ -129,7 +129,7 @@ export default ({ ctx, frameGraph }: SystemOptions): SkyboxSystem => ({
         // the lux is the author's responsibility rather than a property of the
         // number. The analytic sky is generated here, so its scale is known and
         // the same field divides by it to actually mean lux.
-        const intensity = entity.skybox.intensity ?? 1;
+        const { intensity } = entity.skybox;
         entity.skybox._luminanceScale = entity.skybox.envMap
           ? intensity
           : intensity / SKY_REFERENCE_IRRADIANCE;
@@ -150,7 +150,7 @@ export default ({ ctx, frameGraph }: SystemOptions): SkyboxSystem => ({
     let declared = false;
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i]!;
-      const skybox = entity.skybox;
+      const { skybox } = entity;
       const cached = this.cache[entity.id];
       if (!skybox?._skyTexture || !cached?.needsBake) continue;
 

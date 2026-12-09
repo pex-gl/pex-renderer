@@ -36,8 +36,7 @@ const taa: PostProcessingEffect = {
     textures,
     addRenderPass,
   }) {
-    const cameraEntity = renderView.cameraEntity;
-    const camera = renderView.camera;
+    const { cameraEntity, camera } = renderView;
     const component = cameraEntity.postProcessing!.taa!;
 
     // Reprojection is the whole mechanism, and it reads depth.
@@ -81,7 +80,7 @@ const taa: PostProcessingEffect = {
     // for us: the resolve reads what the last frame recorded, and the pass
     // declared after it overwrites that with this frame's. A second output on
     // the resolve would have needed two textures alternating instead.
-    const disocclusionTolerance = component.disocclusionTolerance ?? 0;
+    const { disocclusionTolerance } = component;
     const previousDepth =
       disocclusionTolerance > 0
         ? frameGraph.createTexture({
@@ -128,8 +127,8 @@ const taa: PostProcessingEffect = {
       previousViewMatrix: camera._previousViewMatrix!,
       texelSize: [1 / width, 1 / height],
       depthOffset,
-      blendFactor: component.blendFactor ?? 0.1,
-      varianceGamma: component.varianceGamma ?? 1.25,
+      blendFactor: component.blendFactor,
+      varianceGamma: component.varianceGamma,
       historyValid: historyValid ? 1 : 0,
       disocclusionTolerance,
     };
@@ -231,7 +230,7 @@ const taa: PostProcessingEffect = {
     // unsharpened image: sharpening what is then sharpened again next frame
     // compounds without bound. Skipped entirely at zero, which is what makes it
     // free rather than merely cheap.
-    const sharpness = component.sharpness ?? 0;
+    const { sharpness } = component;
     if (sharpness > 0) {
       addRenderPass({
         name: "taa.sharpen",

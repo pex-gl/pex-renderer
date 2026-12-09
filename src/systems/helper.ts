@@ -22,7 +22,7 @@ import type {
 import type { CameraComponent } from "../components/camera.js";
 import type { CameraHelperComponent } from "../components/camera-helper.js";
 import type { Entity, EntityId } from "../entity.js";
-import type { GridHelperComponentOptions } from "../components/grid-helper.js";
+import type { GridHelperComponent } from "../components/grid-helper.js";
 import type { PointLightComponentOptions } from "../components/point-light.js";
 import type { RenderEngine } from "../render-engine.js";
 import type { SkinComponentOptions } from "../components/skin.js";
@@ -450,10 +450,7 @@ const AXES_POSITIONS = [
   [0, 0, 0],
   [0, 0, 1],
 ];
-const getGridLines = ({
-  size = 1,
-  step = 10,
-}: GridHelperComponentOptions = {}) => {
+const getGridLines = ({ size, step }: GridHelperComponent) => {
   // TODO: acount for transform scale?
   const subdivisions = Math.max(Math.ceil(size), 2);
   const halfSize = size * 0.5;
@@ -470,7 +467,7 @@ const getGridLines = ({
     );
   });
 };
-const getGrid = (grid: GridHelperComponentOptions) => [
+const getGrid = (grid: GridHelperComponent) => [
   ...getGridLines(grid).flat(),
   ...getGridLines(grid)
     .flat()
@@ -771,7 +768,7 @@ export default (): HelperSystem => ({
       const entity = entities[i]!;
 
       const modelMatrix = entity._transform?.modelMatrix;
-      const lineWidth = this.lineWidth;
+      const { lineWidth } = this;
 
       if (entity.transform?.worldBounds && entity.boundingBoxHelper) {
         this.addToBuilder(

@@ -437,11 +437,11 @@ window.addEventListener("keydown", ({ key }) => {
   if (key === "d") debugOnce = true;
 });
 
-// Exported, or the graph recycles the grab once its last pass has read it.
-let grabHandle;
-renderEngine.frameGraph.on("blit", ({ textures }) => {
-  grabHandle = textures.get("transmission.grab");
-  if (grabHandle) renderEngine.frameGraph.exportTexture(grabHandle);
+// Exported, or the graph recycles it once its last pass has read it.
+let captureHandle;
+renderEngine.frameGraph.on("transmission", ({ textures }) => {
+  captureHandle = textures.get("color");
+  if (captureHandle) renderEngine.frameGraph.exportTexture(captureHandle);
 });
 
 gpu.frame(ctx, () => {
@@ -458,7 +458,7 @@ gpu.frame(ctx, () => {
   renderEngine.render(world.entities, cameraEntity);
 
   guiCaptureControl.texture =
-    (grabHandle && renderEngine.frameGraph.resolve(grabHandle)) ||
+    (captureHandle && renderEngine.frameGraph.resolve(captureHandle)) ||
     dummyTexture2D;
 
   gpu.debug(ctx, {

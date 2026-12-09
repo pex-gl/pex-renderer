@@ -19,7 +19,7 @@ export interface ResolvedNodeTransform {
 export function resolveNodeTransform(node: GLTF.Node): ResolvedNodeTransform {
   if (node.matrix) {
     const mn = mat4.create();
-    const matrix = node.matrix;
+    const { matrix } = node;
     const scale = [
       Math.hypot(matrix[0], matrix[1], matrix[2]),
       Math.hypot(matrix[4], matrix[5], matrix[6]),

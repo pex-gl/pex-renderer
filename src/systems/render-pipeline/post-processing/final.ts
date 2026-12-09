@@ -75,7 +75,7 @@ const final: PostProcessingEffect = {
           filmGrainColorIntensity: filmGrain?.colorIntensity ?? 0,
           filmGrainLuminanceIntensity: filmGrain?.luminanceIntensity ?? 0,
           filmGrainSpeed: filmGrain?.speed ?? 0,
-          opacity: opacity ?? 1,
+          opacity: opacity,
         },
         ...(luma && {
           uLumaTexture: luma,

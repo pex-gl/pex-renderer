@@ -28,8 +28,7 @@ function updateSkin(skin: SkinComponentOptions) {
 
     mat4.identity(m);
     if (joint._transform) {
-      const modelMatrix = joint._transform.modelMatrix;
-      mat4.mult(m, modelMatrix);
+      mat4.mult(m, joint._transform.modelMatrix);
       mat4.mult(m, inverseBindMatrices[i]!);
     }
 

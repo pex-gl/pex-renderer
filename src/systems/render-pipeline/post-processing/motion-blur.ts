@@ -36,7 +36,6 @@ const motionBlur: PostProcessingEffect = {
   // built at all: what moved, per pixel, from the geometry that moved it.
   colorAttachments: ["velocity"],
   declare({ renderView, samplers, textures, addRenderPass }) {
-    const camera = renderView.camera;
     const component = renderView.cameraEntity.postProcessing!.motionBlur!;
 
     // Both are structural: without motion there is nothing to smear along, and
@@ -45,12 +44,12 @@ const motionBlur: PostProcessingEffect = {
     const depth = textures.get("depth");
     if (!velocity || !depth) return;
 
-    const intensity = component.intensity ?? 1;
+    const { intensity } = component;
     if (intensity <= 0) return;
 
     const width = renderView.viewport[2];
     const height = renderView.viewport[3];
-    const tileSize = Math.max(1, Math.trunc(component.tileSize ?? 40));
+    const tileSize = Math.max(1, Math.trunc(component.tileSize));
     const tilesX = Math.ceil(width / tileSize);
     const tilesY = Math.ceil(height / tileSize);
 
@@ -60,11 +59,11 @@ const motionBlur: PostProcessingEffect = {
       texelSize: [1 / width, 1 / height],
       tileSize,
       intensity,
-      centerWeightBias: component.centerWeightBias ?? 40,
-      directionBlend: component.directionBlend ?? 1.5,
-      jitterScale: component.jitterScale ?? 27,
-      tileBlend: component.tileBlend ?? 1,
-      inverseProjectionMatrix: camera._inverseProjectionMatrix!,
+      centerWeightBias: component.centerWeightBias,
+      directionBlend: component.directionBlend,
+      jitterScale: component.jitterScale,
+      tileBlend: component.tileBlend,
+      inverseProjectionMatrix: renderView.camera._inverseProjectionMatrix!,
     };
 
     // Separable, so each invocation reads a row of a tile rather than all of
@@ -114,7 +113,7 @@ const motionBlur: PostProcessingEffect = {
     addRenderPass({
       name: "motionBlur.main",
       shader: motionBlurShader,
-      constants: { MOTION_BLUR_SAMPLES: component.samples ?? 35 },
+      constants: { MOTION_BLUR_SAMPLES: component.samples },
       uniforms: {
         uTexture: textures.get("color")!,
         uTextureSampler: samplers.linear,

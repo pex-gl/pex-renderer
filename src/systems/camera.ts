@@ -86,7 +86,7 @@ function updateCameraJitter(
   viewport: number[],
 ) {
   const jitter = (entity.camera!._jitter ??= [0, 0]);
-  const postProcessing = entity.postProcessing;
+  const { postProcessing } = entity;
   let sample = NO_JITTER;
   if (postProcessing?.taa) {
     sample = JITTER_SAMPLES[frameIndex % JITTER_SAMPLE_COUNT]!;
@@ -153,7 +153,7 @@ function updateCameraViewProjection(camera: CameraComponent) {
 function updateCameraExposure(camera: CameraComponent) {
   camera._exposure = lens.exposureFromEV100(
     lens.ev100(camera.fStop, camera.shutterSpeed, camera.iso) -
-      (camera.exposureCompensation ?? 0),
+      camera.exposureCompensation,
   );
 }
 
@@ -325,7 +325,7 @@ export default ({ ctx }: SystemOptions): CameraSystem => ({
 
       if (entity.camera) {
         if (!this.checkCamera(null, entity)) continue;
-        const camera = entity.camera;
+        const { camera } = entity;
         const viewport = camera.viewport || getDefaultViewport(ctx);
 
         updateCameraLens(camera, viewport);

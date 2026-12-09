@@ -611,8 +611,8 @@ export default ({
           position: e._transform!.worldPosition,
           color: lightColor(light),
           invSqrFalloff: light._invSqrFalloff!,
-          depthBiasNormalized: light.depthBiasNormalized ?? 0,
-          radius: light.bulbRadius ?? 0,
+          depthBiasNormalized: light.depthBiasNormalized,
+          radius: light.bulbRadius,
           // Normalizes the stored/compared radial distance (shadow-mapping.ts
           // writes length(view)/far into the cube).
           far: shadow.far,

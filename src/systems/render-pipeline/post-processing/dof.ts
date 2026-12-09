@@ -108,8 +108,7 @@ const dof: PostProcessingEffect = {
     if (!depth) return;
 
     const { viewport } = renderView;
-    const cameraEntity = renderView.cameraEntity;
-    const camera = renderView.camera;
+    const { cameraEntity, camera } = renderView;
     const postProcessing = cameraEntity.postProcessing!;
     const component = postProcessing.dof!;
     const viewId = cameraEntity.id;
@@ -124,7 +123,7 @@ const dof: PostProcessingEffect = {
     // converts once here: a fraction of viewport height, which is what keeps a
     // given setting blurring over the same fraction of the image at every
     // resolution.
-    const maxCoCRadius = (component.maxCoCRadius ?? 0.05) * height * 0.5;
+    const maxCoCRadius = component.maxCoCRadius * height * 0.5;
     if (maxCoCRadius < MIN_COC_RADIUS) return;
 
     const tilePixels = Math.max(
@@ -138,9 +137,9 @@ const dof: PostProcessingEffect = {
     // At least one of each: the gather divides by the ring count and steps the
     // angle by the sample count, so zero is a division by zero that reaches the
     // tap offsets as NaN rather than as a missing effect.
-    const nearRings = Math.max(1, Math.round(component.nearRings ?? 8));
-    const farRings = Math.max(1, Math.round(component.farRings ?? 8));
-    const samples = Math.max(1, Math.round(component.samples ?? 6));
+    const nearRings = Math.max(1, Math.round(component.nearRings));
+    const farRings = Math.max(1, Math.round(component.farRings));
+    const samples = Math.max(1, Math.round(component.samples));
 
     // The footprint one tap stands for, which sets how deep the chain has to
     // go. Rings are evenly spaced, so the level has to cover the larger of the
@@ -166,9 +165,8 @@ const dof: PostProcessingEffect = {
       ),
     );
 
-    const physical = component.physical ?? true;
+    const { physical, chromaticAberration } = component;
     const focusOnScreenPoint = !!component.focusOnScreenPoint;
-    const chromaticAberration = component.chromaticAberration ?? 0;
 
     const defines = new Set(
       focusOnScreenPoint ? ["USE_FOCUS_ON_SCREEN_POINT"] : [],
@@ -179,7 +177,7 @@ const dof: PostProcessingEffect = {
     const uDoFParams = {
       texelSize: [1 / width, 1 / height],
       halfTexelSize: [1 / halfWidth, 1 / halfHeight],
-      screenPoint: component.screenPoint ?? [0.5, 0.5],
+      screenPoint: component.screenPoint,
       // The tile grid is a whole number of tiles, so it covers `tilesX *
       // tilePixels >= halfWidth`. Addressing it with the image's own UV assumes
       // those are equal — true only when the width divides — and otherwise
@@ -192,7 +190,7 @@ const dof: PostProcessingEffect = {
       ],
       inverseProjectionMatrix: camera._inverseProjectionMatrix!,
       // m -> mm, the unit the thin lens model works in.
-      focusDistance: (component.focusDistance ?? 7) * 1000,
+      focusDistance: component.focusDistance * 1000,
 
       focalLength: camera._focalLength!,
       fStop: camera.fStop,
@@ -201,24 +199,24 @@ const dof: PostProcessingEffect = {
       // camera system fitted to the viewport, so this follows sensorFit rather
       // than assuming the frame is filled.
       cocScale: (height * 0.25) / camera._sensorHeight!,
-      focusScale: component.focusScale ?? 1,
+      focusScale: component.focusScale,
 
-      blurScale: (component.blurriness ?? 0.03) * height * 0.5,
-      focusRange: (component.focusRange ?? 1) * 1000,
+      blurScale: component.blurriness * height * 0.5,
+      focusRange: component.focusRange * 1000,
       // Zero would make the ramp a step at the edge of the in-focus zone, and
       // pow(0, 0) is 1 rather than 0.
-      focusFalloff: Math.max(component.focusFalloff ?? 1, 1e-3),
+      focusFalloff: Math.max(component.focusFalloff, 1e-3),
 
       maxCoCRadius,
       chromaticAberration,
-      luminanceThreshold: component.luminanceThreshold ?? 0.7,
-      luminanceGain: component.luminanceGain ?? 0,
-      luminanceKnee: component.luminanceKnee ?? 0.5,
+      luminanceThreshold: component.luminanceThreshold,
+      luminanceGain: component.luminanceGain,
+      luminanceKnee: component.luminanceKnee,
       // The diaphragm is the camera's, not this effect's: the lens flare images
       // the same opening as its starburst.
-      blades: postProcessing.blades ?? 0,
-      bladeRotation: postProcessing.bladeRotation ?? 0,
-      bladeCurvature: postProcessing.bladeCurvature ?? 0,
+      blades: postProcessing.blades,
+      bladeRotation: postProcessing.bladeRotation,
+      bladeCurvature: postProcessing.bladeCurvature,
     };
 
     const depthUniforms = {
@@ -445,7 +443,7 @@ const dof: PostProcessingEffect = {
         DOF_FAR_RINGS: farRings,
         DOF_SAMPLES: samples,
         DOF_MAX_MIP: mipLevelCount - 1,
-        USE_DOF_RING_OCCLUSION: component.ringOcclusion ?? true,
+        USE_DOF_RING_OCCLUSION: component.ringOcclusion,
       },
       uniforms: {
         uTexture: prefilter,
@@ -480,7 +478,7 @@ const dof: PostProcessingEffect = {
     let farField = far!;
     let nearField = near!;
 
-    if (component.postFilter ?? true) {
+    if (component.postFilter) {
       [farField, nearField] = addRenderPass({
         name: "dof.farBlur",
         shader: dofPostFilterShader,
@@ -517,7 +515,7 @@ const dof: PostProcessingEffect = {
       constants: {
         USE_DOF_PHYSICAL: physical,
         USE_DOF_CHROMATIC_ABERRATION: chromaticAberration > 0,
-        USE_DOF_TRANSITION_BLUR: component.transitionBlur ?? true,
+        USE_DOF_TRANSITION_BLUR: component.transitionBlur,
       },
       uniforms: {
         uTexture: textures.get("color")!,

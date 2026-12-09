@@ -106,9 +106,7 @@ export default ({ ctx }: SystemOptions): SkyboxRendererSystem => ({
    * only apply where the view has one.
    */
   useBackgroundBlur(entity: Entity, options: RendererPassOptions) {
-    return (
-      !!options.reflectionProbe && (entity.skybox!.backgroundBlur ?? 0) > 0
-    );
+    return !!options.reflectionProbe && entity.skybox!.backgroundBlur > 0;
   },
 
   checkSkybox(skybox: SkyboxComponentOptions) {
@@ -127,7 +125,7 @@ export default ({ ctx }: SystemOptions): SkyboxRendererSystem => ({
     const skybox = entity.skybox!;
     const texture = getSkyboxEnvMap(skybox);
 
-    const backgroundBlur = skybox.backgroundBlur ?? 0;
+    const { backgroundBlur } = skybox;
     const useBackgroundBlur = this.useBackgroundBlur(entity, options);
 
     if (

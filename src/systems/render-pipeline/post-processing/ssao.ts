@@ -129,12 +129,11 @@ function declareDepthPyramid(
  */
 function declareGTAO(scope: EstimatorScope) {
   const { renderView, frameIndex, addRenderPass, normal } = scope;
-  const cameraEntity = renderView.cameraEntity;
   const { camera, component, width, height, viewportSize, viewportPixelSize } =
     getEstimatorScope(scope);
 
   const bentNormals = !!component.bentNormals;
-  const denoisePasses = component.denoisePasses;
+  const { denoisePasses } = component;
 
   // The projection in the one form the estimator needs it: a view position is
   // (ndcToViewMul * uv + ndcToViewAdd) * clip w. The vertical terms are negated
@@ -172,7 +171,9 @@ function declareGTAO(scope: EstimatorScope) {
     // "frameIndex % 64 if using TAA or 0 otherwise". Held at 0 without one:
     // decorrelating the noise with nothing to accumulate it turns a static
     // pattern into a flickering one, which reads worse.
-    noiseIndex: cameraEntity.postProcessing?.taa ? frameIndex % 64 : 0,
+    noiseIndex: renderView.cameraEntity.postProcessing?.taa
+      ? frameIndex % 64
+      : 0,
   };
 
   const depthMips = declareDepthPyramid(scope, {

@@ -131,8 +131,7 @@ const smaa: PostProcessingEffect = {
     const { area, search } = getLookups(ctx);
     if (!area || !search) return;
 
-    const cameraEntity = renderView.cameraEntity;
-    const camera = renderView.camera;
+    const { cameraEntity, camera } = renderView;
     const component = cameraEntity.postProcessing!.smaa!;
     const usesDepth = component.edges === "depth";
     const predication = !usesDepth && !!component.predication;

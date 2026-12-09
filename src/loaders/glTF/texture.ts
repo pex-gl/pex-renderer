@@ -277,7 +277,7 @@ export function resolveTexture(
   // https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_texture_transform/schema/KHR_texture_transform.textureInfo.schema.json
   const textureTransform = materialTexture.extensions?.KHR_texture_transform as
     KHR_texture_transform.TextureInfo | undefined;
-  const texCoord = materialTexture.texCoord;
+  const { texCoord } = materialTexture;
 
   if (texCoord || textureTransform || sampler) {
     return {

@@ -114,7 +114,7 @@ const bloom: PostProcessingEffect = {
           // for: without it, anything that moves such a pixel by a few percent
           // — a temporal resolve's residual, a thin line's coverage, a motion
           // blur streak — swings the whole cutoff.
-          softKnee: component.softKnee ?? 0.5,
+          softKnee: component.softKnee,
         },
         ...(emissive && {
           uEmissiveTexture: emissive,

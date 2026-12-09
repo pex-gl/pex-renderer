@@ -45,7 +45,7 @@ const getOutputFormat = (
 const combine: PostProcessingEffect = {
   name: "combine",
   declare({ renderView, textures, samplers, frameIndex, addRenderPass }) {
-    const camera = renderView.camera;
+    const { camera } = renderView;
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const { fog, bloom, lensFlare, vignette, lut, colorCorrection, dither } =
       postProcessing;

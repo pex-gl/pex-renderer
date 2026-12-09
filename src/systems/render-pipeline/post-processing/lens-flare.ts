@@ -176,13 +176,14 @@ const lensFlare: PostProcessingEffect = {
     const component = postProcessing.lensFlare!;
     const viewId = renderView.cameraEntity.id;
 
-    const ghostIntensity = component.ghostIntensity ?? 0;
-    const reversedIntensity = component.reversedIntensity ?? 0;
-    const warpedIntensity = component.warpedIntensity ?? 0;
-    const haloIntensity = component.haloIntensity ?? 0;
-    const streakIntensity = component.streakIntensity ?? 0;
-
-    const ghosts = component.ghosts ?? 4;
+    const {
+      ghostIntensity,
+      reversedIntensity,
+      warpedIntensity,
+      haloIntensity,
+      streakIntensity,
+      ghosts,
+    } = component;
     const useGhosts = ghosts > 0 && ghostIntensity > 0;
     const useReversed = ghosts > 0 && reversedIntensity > 0;
     const useWarped = ghosts > 0 && warpedIntensity > 0;
@@ -194,8 +195,8 @@ const lensFlare: PostProcessingEffect = {
     // Spike axes come from the diaphragm unless a count is named: an anamorphic
     // streak is a cylindrical element's, not the aperture's, so it has no blade
     // count to derive from and asks for one directly.
-    const blades = postProcessing.blades ?? 0;
-    const requested = component.streakDirections ?? 0;
+    const { blades } = postProcessing;
+    const requested = component.streakDirections;
     const fromBlades = requested < 1 && blades >= 3;
     const directions = Math.min(
       MAX_STREAK_DIRECTIONS,
@@ -204,15 +205,15 @@ const lensFlare: PostProcessingEffect = {
 
     // A rounded blade has no straight edge to diffract off, so the spikes it
     // produces fade as the diaphragm approaches a circle.
-    const curvature = fromBlades ? (postProcessing.bladeCurvature ?? 0) : 0;
+    const curvature = fromBlades ? postProcessing.bladeCurvature : 0;
     const useStreaks = streakIntensity > 0 && curvature < 1;
 
     if (!useGhosts && !useReversed && !useWarped && !useHalo && !useStreaks) {
       return;
     }
 
-    const blur = Math.max(0, Math.round(component.blur ?? 2));
-    const chromaticAberration = component.chromaticAberration ?? 0;
+    const blur = Math.max(0, Math.round(component.blur));
+    const { chromaticAberration } = component;
 
     const brightWidth = Math.max(1, Math.ceil(width / BRIGHT_DIVISOR));
     const brightHeight = Math.max(1, Math.ceil(height / BRIGHT_DIVISOR));
@@ -223,7 +224,7 @@ const lensFlare: PostProcessingEffect = {
     // grows both ways from the source. A fraction of viewport width rather than
     // of the atlas, so one setting streaks the same distance on screen at every
     // resolution.
-    const reach = ((component.streakLength ?? 0.5) * streakWidth) / 2;
+    const reach = (component.streakLength * streakWidth) / 2;
 
     // Reach decides the pass count, not the other way round: the growth is
     // capped at what stays smooth, so a chain too short to reach cannot be
@@ -231,7 +232,7 @@ const lensFlare: PostProcessingEffect = {
     // `streakIterations` is the budget that bounds it.
     const maxIterations = Math.min(
       MAX_STREAK_ITERATIONS,
-      Math.max(1, component.streakIterations ?? 5),
+      Math.max(1, component.streakIterations),
     );
     let iterations = 1;
     while (
@@ -248,7 +249,7 @@ const lensFlare: PostProcessingEffect = {
     // flare drawn about the viewport centre would drift against its own source.
     // One expression covers both projections — the perspective divide is the
     // identity when w stays 1.
-    const projectionMatrix = camera.projectionMatrix;
+    const { projectionMatrix } = camera;
     const axisW = -projectionMatrix[11]! + projectionMatrix[15]! || 1;
     const axisX = (-projectionMatrix[8]! + projectionMatrix[12]!) / axisW;
     const axisY = (-projectionMatrix[9]! + projectionMatrix[13]!) / axisW;
@@ -268,26 +269,26 @@ const lensFlare: PostProcessingEffect = {
       center: [axisX * 0.5 + 0.5, 0.5 - axisY * 0.5],
       aspect: [width / height, 1],
 
-      tint: component.tint ?? [1, 1, 1],
-      clamp: component.clamp ?? 50,
+      tint: component.tint,
+      clamp: component.clamp,
 
       ghostIntensity,
       ghostReversedIntensity: reversedIntensity,
       ghostWarpedIntensity: warpedIntensity,
-      ghostStart: component.ghostStart ?? 1.25,
+      ghostStart: component.ghostStart,
 
-      ghostSpacing: component.ghostSpacing ?? 1.5,
-      ghostDimmer: component.ghostDimmer ?? 0.8,
+      ghostSpacing: component.ghostSpacing,
+      ghostDimmer: component.ghostDimmer,
       chromaticAberration,
       haloIntensity,
 
-      haloRadius: component.haloRadius ?? 0.4,
-      vignette: component.vignette ?? 1,
-      threshold: component.threshold ?? 1,
+      haloRadius: component.haloRadius,
+      vignette: component.vignette,
+      threshold: component.threshold,
 
-      softKnee: component.softKnee ?? 0.5,
+      softKnee: component.softKnee,
       streakIntensity: streakIntensity * (1 - curvature),
-      streakThreshold: component.streakThreshold ?? 0,
+      streakThreshold: component.streakThreshold,
       // Spikes are perpendicular to the blade edges, so they are spaced by the
       // polygon's own sector. An explicit count spreads its axes evenly over
       // the half turn a bidirectional chain does not already cover.
@@ -296,15 +297,15 @@ const lensFlare: PostProcessingEffect = {
         : Math.PI / directions,
 
       streakRotation:
-        (component.streakRotation ?? 0) +
-        (fromBlades ? (postProcessing.bladeRotation ?? 0) : 0),
+        component.streakRotation +
+        (fromBlades ? postProcessing.bladeRotation : 0),
       streakInset: 0.5 / streakHeight,
       // Replaced per iteration.
       streakStride: 1,
     };
 
     const constants = {
-      LENS_FLARE_CHROMATIC_SAMPLES: component.chromaticSamples ?? 4,
+      LENS_FLARE_CHROMATIC_SAMPLES: component.chromaticSamples,
       USE_LENS_FLARE_CHROMATIC_ABERRATION: chromaticAberration > 0,
     };
 

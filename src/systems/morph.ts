@@ -76,7 +76,7 @@ export default (): MorphSystem => ({
 
       updateMorph(entity.morph);
 
-      const current = entity.morph.current;
+      const { current } = entity.morph;
       // Morphed attributes go back onto the geometry component under the keys
       // the morph component uses, which the component type cannot express
       // without an index signature over every named attribute.

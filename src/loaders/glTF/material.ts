@@ -42,7 +42,7 @@ export function resolveMaterial(
   };
 
   // https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/schema/material.pbrMetallicRoughness.schema.json
-  const pbrMetallicRoughness = material.pbrMetallicRoughness;
+  const { pbrMetallicRoughness } = material;
   if (pbrMetallicRoughness) {
     result.baseColorFactor = pbrMetallicRoughness.baseColorFactor ?? [
       1, 1, 1, 1,

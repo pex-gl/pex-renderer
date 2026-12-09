@@ -40,7 +40,7 @@ export function getAccessor(
   // or another accessor's data) in between, so each item is copied out individually into
   // a tightly-packed array — every other consumer of `_data` assumes that layout.
   const itemBytes = byteSize * numberOfComponents;
-  const byteStride = accessor._bufferView.byteStride;
+  const { byteStride } = accessor._bufferView;
   if (byteStride && byteStride !== itemBytes) {
     accessor._data = new TypedArrayConstructor(
       accessor.count * numberOfComponents,
