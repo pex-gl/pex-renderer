@@ -1,7 +1,13 @@
 import { shaders as SHADERS } from "pex-shaders";
 
+import { getGamutFunction } from "./gamut.js";
+import type { Gamut } from "./gamut.js";
+
 /** Draws a linear texture to the canvas, sRGB-encoded. */
-export const blitShader = (): string => /* wgsl */ `
+export const blitShader = (from: Gamut = "srgb", to: Gamut = from): string => {
+  const convertGamut = getGamutFunction(from, to);
+
+  return /* wgsl */ `
 @group(0) @binding(0) var uTexture: texture_2d<f32>;
 @group(0) @binding(1) var uTextureSampler: sampler;
 
@@ -11,6 +17,7 @@ struct VertexOutput {
 }
 
 ${SHADERS.encodeDecode}
+${convertGamut ? SHADERS.gamut : ""}
 
 @vertex
 fn vertexMain(@location(0) position: vec2f) -> VertexOutput {
@@ -19,6 +26,9 @@ fn vertexMain(@location(0) position: vec2f) -> VertexOutput {
 
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  return encode(textureSample(uTexture, uTextureSampler, input.texCoord0), SRGB);
+  ${convertGamut ? "var" : "let"} color = textureSample(uTexture, uTextureSampler, input.texCoord0);
+  ${convertGamut ? `color = vec4f(max(${convertGamut}(color.rgb), vec3f(0.0)), color.a);` : ""}
+  return encode(color, SRGB);
 }
 `;
+};

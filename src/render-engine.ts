@@ -19,6 +19,7 @@ import createStandardRenderer from "./systems/renderer/standard.js";
 import createLineRenderer from "./systems/renderer/line.js";
 import createSkyboxRenderer from "./systems/renderer/skybox.js";
 
+import { DEFAULT_DISPLAY } from "./systems/render-pipeline/display.js";
 import { FrameGraph } from "./frame-graph/frame-graph.js";
 import { getDefaultViewport, mapValues } from "./utils.js";
 import type { GpuContext, GpuTexture } from "pex-gpu";
@@ -36,6 +37,7 @@ import type {
   RenderPipelineStages,
   RenderPipelineSystem,
 } from "./systems/render-pipeline/render-pipeline.js";
+import type { Display } from "./systems/render-pipeline/display.js";
 import type { HelperSystem } from "./systems/helper.js";
 
 export interface RenderEngineOptions {
@@ -60,6 +62,8 @@ export interface RenderEngine {
    * the ambient occlusion noise index.
    */
   frameIndex: number;
+  /** What the frame is produced for. Follows the canvas until `type` is set. */
+  display: Display;
   /** @internal */
   _prevTime: number;
   /** Where stage callbacks, `afterPass` hooks and pass overrides register. */
@@ -171,6 +175,7 @@ export default ({
     // Advanced in update(), so the camera system indexes the frame the next
     // render draws. Not pex-gpu's counter: a caller's own loop has none.
     frameIndex: 0,
+    display: { ...DEFAULT_DISPLAY },
     _prevTime: performance.now(),
     frameGraph,
     systems: [
@@ -315,6 +320,7 @@ export default ({
             frameIndex: this.frameIndex,
             renderers: options.renderers || this.renderers,
             renderView,
+            display: this.display,
             renderEngine: this,
           };
 

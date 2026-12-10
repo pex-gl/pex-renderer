@@ -88,6 +88,8 @@ function getLookups(ctx: GpuContext): SMAALookups {
 }
 
 const isHistoryValid = createHistoryTracker();
+// Its own: the scene image can be requested after the first frame.
+const isSceneHistoryValid = createHistoryTracker();
 
 /** Reprojection reads the motion vectors the main pass writes. */
 const usesReprojection = (cameraEntity: Entity) => {
@@ -123,6 +125,7 @@ const smaa: PostProcessingEffect = {
     renderView,
     textures,
     samplers,
+    displayOutput: { headroom },
     addRenderPass,
   }) {
     // Skipped until the lookups have loaded rather than drawn with a
@@ -141,6 +144,7 @@ const smaa: PostProcessingEffect = {
 
     // The image SMAA starts from, before any of its passes chains its own.
     const color = textures.get("color");
+    const scene = textures.get("scene");
 
     const preset = SMAA.PRESETS[QUALITIES[component.quality] ?? "high"];
 
@@ -223,7 +227,11 @@ const smaa: PostProcessingEffect = {
       ],
     });
 
-    const blendDefines = new Set(reprojection ? ["USE_SMAA_REPROJECTION"] : []);
+    const blendDefines = new Set([
+      ...(reprojection ? ["USE_SMAA_REPROJECTION"] : []),
+      ...(scene ? ["USE_SCENE_OUTPUT"] : []),
+    ]);
+    const hdrConstants = { SMAA_HDR_INPUT: headroom > 1 || !!scene };
     const blendUniforms = {
       uTexture: color!,
       uTextureSampler: samplers.linear,
@@ -235,6 +243,7 @@ const smaa: PostProcessingEffect = {
         uVelocityTexture: velocity,
         uVelocityTextureSampler: samplers.linear,
       }),
+      ...(scene && { uSceneTexture: scene }),
     };
 
     if (!temporal) {
@@ -242,6 +251,7 @@ const smaa: PostProcessingEffect = {
         name: "smaa.blend",
         shader: smaaBlendShader,
         defines: blendDefines,
+        constants: hdrConstants,
         uniforms: blendUniforms,
         colorAttachments: [
           {
@@ -249,6 +259,7 @@ const smaa: PostProcessingEffect = {
             clearValue: [0, 0, 0, 0],
             publish: ["smaa.blend", "color"],
           },
+          ...(scene ? [{ texture: {}, publish: ["smaa.scene", "scene"] }] : []),
         ],
       });
       return;
@@ -270,14 +281,31 @@ const smaa: PostProcessingEffect = {
     );
     const historyValid = isHistoryValid(cameraEntity, frameIndex, descriptor);
 
+    const sceneDescriptor = {
+      ...descriptor,
+      format: "rgba16float" as GPUTextureFormat,
+    };
+    const sceneHistories =
+      scene &&
+      createHistoryPair(
+        frameGraph,
+        "smaa.sceneHistory",
+        cameraEntity.id,
+        sceneDescriptor,
+      );
+    const sceneHistoryValid =
+      !!scene && isSceneHistoryValid(cameraEntity, frameIndex, sceneDescriptor);
+
     // This frame's blend, kept for the next frame to resolve against.
-    const [current] = addRenderPass({
+    const [current, currentScene] = addRenderPass({
       name: "smaa.blend",
       shader: smaaBlendShader,
       defines: blendDefines,
+      constants: hdrConstants,
       uniforms: blendUniforms,
       colorAttachments: [
         { texture: histories[parity]!, publish: "smaa.blend" },
+        ...(sceneHistories ? [{ texture: sceneHistories[parity]! }] : []),
       ],
     });
 
@@ -288,6 +316,7 @@ const smaa: PostProcessingEffect = {
       shader: smaaResolveShader,
       defines: blendDefines,
       constants: {
+        ...hdrConstants,
         SMAA_REPROJECTION_WEIGHT_SCALE: component.reprojectionWeightScale,
       },
       uniforms: {
@@ -299,8 +328,18 @@ const smaa: PostProcessingEffect = {
           uVelocityTextureSampler: samplers.nearest,
           uColorTexture: color!,
         }),
+        ...(sceneHistories && {
+          uSceneTexture: currentScene!,
+          uSceneHistoryTexture: sceneHistoryValid
+            ? sceneHistories[1 - parity]!
+            : currentScene!,
+          ...(reprojection && { uSceneColorTexture: scene }),
+        }),
       },
-      colorAttachments: [{ texture: {}, publish: ["smaa.resolve", "color"] }],
+      colorAttachments: [
+        { texture: {}, publish: ["smaa.resolve", "color"] },
+        ...(scene ? [{ texture: {}, publish: ["smaa.scene", "scene"] }] : []),
+      ],
     });
   },
 };

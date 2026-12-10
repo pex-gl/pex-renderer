@@ -17,6 +17,7 @@ import { cube as createCube } from "primitive-geometry";
 
 import { debugSceneTree, getURL } from "./utils.js";
 import { getSceneGraphViz } from "./graph-viz.js";
+import { addDisplayColumn } from "./gui.js";
 
 const MODELS_PATH =
   location.hostname === "localhost"
@@ -461,6 +462,8 @@ gui.addButton("Toggle Scene Graph", () => {
 gui.addButton("Tree", () => {
   debugSceneTree(world.entities);
 });
+
+addDisplayColumn(gui, ctx, renderEngine, [postProcessingComponent]);
 
 // Filter models
 models = models.filter(({ name }) =>

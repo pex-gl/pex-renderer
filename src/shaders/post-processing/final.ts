@@ -56,6 +56,7 @@ export const finalShader = (defines: Set<string> = new Set()): string => {
   const useFXAA = defines.has("USE_FXAA");
   const useFilmGrain = defines.has("USE_FILM_GRAIN");
   const useLumaTexture = useFXAA || useFilmGrain;
+  const useHighlights = defines.has("USE_HIGHLIGHTS");
 
   const alloc = createBindingAllocator(1);
 
@@ -70,6 +71,7 @@ struct Final {
   filmGrainLuminanceIntensity: f32,
   filmGrainSpeed: f32,
   opacity: f32,
+  headroom: f32,
 }
 @group(0) @binding(${alloc.next()}) var<uniform> uFinal: Final;
 
@@ -83,6 +85,7 @@ ${SHADERS.math.saturate}
 ${SHADERS.encodeDecode}
 ${useLumaTexture ? READ_LUMA_TEXTURE : ""}
 ${useFXAA ? SHADERS.fxaa : ""}
+${useFXAA && useHighlights ? `${SHADERS.math.max3}\n${SHADERS.highlights}` : ""}
 ${
   useFilmGrain
     ? `// 0 random, 1 large (Lottes), 2 Upitis periodic simplex noise.
@@ -117,14 +120,22 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
       : "let uv = input.texCoord0;"
   }
 
-  var colorSRGB = encode(textureSample(uTexture, uTextureSampler, uv), SRGB);
+  var color = textureSample(uTexture, uTextureSampler, uv);
+  ${
+    useFXAA && useHighlights
+      ? `if (any(uv != input.texCoord0)) {
+    color = expandHighlights(sampleCompressedHighlights(uTexture, uv));
+  }`
+      : ""
+  }
+  var colorSRGB = encode(color, SRGB);
 
   ${
     useFilmGrain
       ? `colorSRGB = vec4f(
     filmGrain(
       colorSRGB.rgb,
-      readLumaTexture(uLumaTexture, uLumaTextureSampler, input.texCoord0),
+      saturate(readLumaTexture(uLumaTexture, uLumaTextureSampler, input.texCoord0)),
       uv,
       uPass.viewportSize,
       uFinal.filmGrainSize,
@@ -138,9 +149,12 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
       : ""
   }
 
-  let color = decode(colorSRGB, SRGB);
+  color = decode(colorSRGB, SRGB);
 
-  return vec4f(color.rgb, color.a * uFinal.opacity);
+  return vec4f(
+    clamp(color.rgb, vec3f(0.0), vec3f(uFinal.headroom)),
+    color.a * uFinal.opacity
+  );
 }
 `);
 };

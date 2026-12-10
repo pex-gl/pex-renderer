@@ -74,8 +74,9 @@ const explainRequirements = ({
  * `"color"` is the frame's image: whatever was published under it last is what
  * post-processing reads, what the debug picker defaults to and what the blit
  * presents. `"depth"`, `"normal"` and `"emissive"` come from the main pass when
- * the pipeline was asked for them; post-processing publishes each sub-pass
- * output as `"<effect>.<subPass>"`. Names are otherwise free-form.
+ * the pipeline was asked for them, `"scene"` from combine; post-processing
+ * publishes each sub-pass output as `"<effect>.<subPass>"`. Names are otherwise
+ * free-form.
  *
  * Attachments and sampled results share the register, which is why it is named
  * for what the entries are — textures — and not for what half of them happen to
@@ -98,6 +99,11 @@ export class RenderTextures implements InspectableRegister {
    * is what makes the register readable from `inspect()` output.
    */
   publications: RegisterPublication[] = [];
+  /**
+   * Whether `"color"` is the display's image or still the scene's. The format
+   * doesn't tell: both can be `rgba16float`.
+   */
+  displayReferred = false;
 
   constructor(frameGraph: FrameGraph, renderView: CameraRenderView) {
     this.frameGraph = frameGraph;

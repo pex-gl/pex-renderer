@@ -1,9 +1,11 @@
 import { shaders as SHADERS, toneMap as TONE_MAP } from "pex-shaders";
 
 import { NAMESPACE } from "../../utils.js";
+import { getGamutFunction } from "../gamut.js";
 import {
   createBindingAllocator,
   formatShader,
+  fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
 import {
@@ -11,12 +13,13 @@ import {
   fullscreenVertex,
   passStruct,
 } from "../render-view-pass.js";
+import type { Gamut } from "../gamut.js";
 
 // Where the frame stops being scene-referred: everything above the tonemap
 // works in linear HDR radiance, everything below it in display-referred sRGB.
-// The pass writes to an `-srgb` format target, so the encode/decode pair around
-// the LDR effects is what puts them in the space they were authored for —
-// hardware re-encodes the linear value on write.
+// The pass writes linear values, 1 being reference white, so the encode/decode
+// pair around the display effects is what puts them in the space they were
+// authored for.
 
 /**
  * Operator name, as `postProcessing.toneMap` spells it, to the module that
@@ -38,6 +41,7 @@ const TONE_MAP_SOURCES: Record<string, string | undefined> = {
   agxNeedle: TONE_MAP.AGX,
   agxPunchy: TONE_MAP.AGX,
   filmic: TONE_MAP.FILMIC,
+  gt7: TONE_MAP.GT7,
   hejl: TONE_MAP.HEJL,
   lottes: TONE_MAP.LOTTES,
   neutral: TONE_MAP.NEUTRAL,
@@ -52,6 +56,9 @@ const TONE_MAP_SOURCES: Record<string, string | undefined> = {
 /** Selectable tone map operators, in `postProcessing.toneMap` terms. */
 export const TONE_MAP_OPERATORS = Object.keys(TONE_MAP_SOURCES);
 
+/** Operators with an HDR version, its function suffixed with `Hdr`. */
+export const HDR_TONE_MAP_OPERATORS = ["agx", "gt7"];
+
 /**
  * Prefix that carries the selection through `defines` — `TONE_MAP_agxPunchy`. A
  * define with a value in its name, as `COLOR_FUNCTION_*` is: it keys the
@@ -59,6 +66,14 @@ export const TONE_MAP_OPERATORS = Object.keys(TONE_MAP_SOURCES);
  * literally the WGSL function the pass calls.
  */
 export const TONE_MAP_DEFINE = "TONE_MAP_";
+
+/** Prefix that carries the display's gamut — `GAMUT_rec2020`. */
+export const GAMUT_DEFINE = "GAMUT_";
+
+const getDefineValue = (defines: Set<string>, prefix: string) =>
+  [...defines]
+    .find((define) => define.startsWith(prefix))
+    ?.slice(prefix.length);
 
 /**
  * Composites the HDR chain — fog, ambient occlusion, bloom — then tonemaps and
@@ -68,14 +83,18 @@ export const TONE_MAP_DEFINE = "TONE_MAP_";
  * struct fields would make the packing depend on the define set, and the cost
  * of a few unread floats in one per-pass uniform buffer is nil.
  *
- * With no `TONE_MAP_*` define the chain is left scene-referred and only
- * encoded, matching `postProcessing.toneMap: null`.
+ * With no `TONE_MAP_*` define the image is only clipped to the display's range,
+ * matching `postProcessing.toneMap: null`. `USE_HDR_TONE_MAP` selects the
+ * operator's HDR version.
+ *
+ * `USE_SCENE_OUTPUT` also writes the scene-referred image, before any of it.
  */
 export const combineShader = (defines: Set<string> = new Set()): string => {
-  const operator = [...defines]
-    .find((define) => define.startsWith(TONE_MAP_DEFINE))
-    ?.slice(TONE_MAP_DEFINE.length);
+  const operator = getDefineValue(defines, TONE_MAP_DEFINE);
   const toneMapSource = operator ? TONE_MAP_SOURCES[operator] : undefined;
+  const toneMapped = defines.has("USE_HDR_TONE_MAP")
+    ? `${operator}Hdr(color.rgb, uCombine.headroom)`
+    : `saturateVec3(${operator}(color.rgb))`;
   if (operator && !toneMapSource) {
     console.error(
       NAMESPACE,
@@ -91,6 +110,11 @@ export const combineShader = (defines: Set<string> = new Set()): string => {
   const useLUT = defines.has("USE_LUT");
   const useColorCorrection = defines.has("USE_COLOR_CORRECTION");
   const useDither = defines.has("USE_DITHER");
+  const useSceneOutput = defines.has("USE_SCENE_OUTPUT");
+  const convertGamut = getGamutFunction(
+    "srgb",
+    (getDefineValue(defines, GAMUT_DEFINE) ?? "srgb") as Gamut,
+  );
 
   const alloc = createBindingAllocator(1);
 
@@ -122,6 +146,7 @@ struct Combine {
   fogInvCutoffDistance: f32,
   ditherFrame: f32,
   ditherLevels: f32,
+  headroom: f32,
 }
 @group(0) @binding(${alloc.next()}) var<uniform> uCombine: Combine;
 
@@ -138,14 +163,18 @@ ${SHADERS.math.PI}
 ${SHADERS.math.saturate}
 ${SHADERS.encodeDecode}
 ${toneMapSource ?? ""}
+${convertGamut ? SHADERS.gamut : ""}
 ${useFog ? `${SHADERS.depthRead}\n${SHADERS.depthPosition}\n${SHADERS.fog}` : ""}
 ${useVignette ? SHADERS.vignette : ""}
 ${useLUT ? SHADERS.lut : ""}
 ${useColorCorrection ? SHADERS.colorCorrection : ""}
 ${useDither ? `${SHADERS.noise.interleavedGradient}\n${SHADERS.dither}` : ""}
 
+${fragmentOutputStruct([useSceneOutput && { name: "scene", type: "vec4f" }])}
+
 @fragment
-fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
+fn fragmentMain(input: VertexOutput) -> FragmentOutput {
+  var output: FragmentOutput;
   let uv = input.texCoord0;
   var color = textureSample(uTexture, uTextureSampler, uv);
 
@@ -193,11 +222,20 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   // Grading exposure — the camera's is already in the image — then tone
   // mapping and gamma conversion.
   color = vec4f(color.rgb * uCombine.exposure, color.a);
-  ${toneMapSource ? `color = vec4f(saturateVec3(${operator}(color.rgb)), color.a);` : ""}
+  ${
+    useSceneOutput
+      ? "output.scene = vec4f(min(color.rgb, vec3f(MEDIUMP_FLT_MAX)), color.a);"
+      : ""
+  }
+  ${
+    toneMapSource
+      ? `color = vec4f(${toneMapped}, color.a);`
+      : "color = vec4f(min(color.rgb, vec3f(uCombine.headroom)), color.a);"
+  }
 
   var colorSRGB = encode(color, SRGB);
 
-  // LDR effects
+  // Display effects
   ${
     useVignette
       ? "colorSRGB = vec4f(vignette(colorSRGB.rgb, uv, uCombine.vignetteRadius, uCombine.vignetteIntensity), colorSRGB.a);"
@@ -205,7 +243,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
   }
   ${
     useLUT
-      ? "colorSRGB = vec4f(lut(vec4f(colorSRGB.rgb, 1.0), uLUTTexture, uLUTTextureSampler, uCombine.lutTextureSize).rgb, colorSRGB.a);"
+      ? "colorSRGB = vec4f(lut(vec4f(saturateVec3(colorSRGB.rgb), 1.0), uLUTTexture, uLUTTextureSampler, uCombine.lutTextureSize).rgb, colorSRGB.a);"
       : ""
   }
   ${
@@ -216,12 +254,20 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
       : ""
   }
   ${
+    convertGamut
+      ? `colorSRGB = encode(vec4f(${convertGamut}(decode(colorSRGB, SRGB).rgb), colorSRGB.a), SRGB);`
+      : ""
+  }
+  ${
     useDither
       ? `colorSRGB = vec4f(dither(colorSRGB.rgb, ${FRAGMENT_COORD}, uCombine.ditherFrame, uCombine.ditherLevels), colorSRGB.a);`
       : ""
   }
 
-  return decode(colorSRGB, SRGB);
+  color = decode(colorSRGB, SRGB);
+  output.color = vec4f(clamp(color.rgb, vec3f(0.0), vec3f(uCombine.headroom)), color.a);
+
+  return output;
 }
 `);
 };

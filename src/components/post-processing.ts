@@ -675,8 +675,11 @@ export interface PostProcessingComponentOptions {
    */
   exposure?: number;
   /**
-   * Tone map operator, or null to leave the image linear and un-mapped: values
-   * above 1 are kept, in `rgba16float`, until the canvas clips them.
+   * Tone map operator, or null for no curve: values are clipped at the brightest
+   * the display holds, 1 in SDR.
+   *
+   * On an HDR display, `"agx"` and `"gt7"` go up to its peak. The others stop at
+   * reference white.
    */
   toneMap?:
     | "aces"
@@ -686,6 +689,7 @@ export interface PostProcessingComponentOptions {
     | "agxNeedle"
     | "agxPunchy"
     | "filmic"
+    | "gt7"
     | "hejl"
     | "lottes"
     | "neutral"

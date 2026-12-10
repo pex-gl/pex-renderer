@@ -223,6 +223,23 @@ post-processing published. So splicing passes into a frame is just publishing
 full names everywhere, built-in effects included: `name: "dof.main"`. Both
 return, and publish, each output as written: a view stays a view.
 
+What the frame is produced for is `renderEngine.display` (`display.ts`): it
+follows the canvas until `type` is set, which an export does. Resolved once per
+view as `displayOutput` (format, gamut, headroom) on the context, `@internal`.
+Combine is where `"color"` becomes display-referred: linear, in the display's
+gamut, 1 being reference white and `headroom` the maximum. It sets
+`textures.displayReferred`, which is what tells the two images apart: an HDR
+display image and a scene one are both `rgba16float`, so never test the `-srgb`
+suffix for it. The blit converts `"color"` to the canvas's gamut. Without
+`postProcessing`, `"color"` stays the scene image.
+
+`"scene"` is the image before the tone map, linear Rec.709 (EXR, custom tone
+maps). Requested by adding it at the `colorAttachments` stage, but written by
+combine as a second attachment, then by SMAA with the edges found in `"color"`
+and its own T2x history. Filters that mix values above 1 compress them first,
+with a curve that is the identity up to 1 so SDR values filter the same:
+pex-shaders' `highlights`, or wgsl-smaa's `SMAA_HDR_INPUT`.
+
 The register holds views as well as handles, which is how a compute pass
 replaces display-referred `"color"`: `-srgb` formats can't be storage, so
 `addComputePass` allocates the plain format with an `-srgb` view format, binds

@@ -4,6 +4,7 @@ import {
   bindingDeclaration,
   createBindingAllocator,
   formatShader,
+  fragmentOutputStruct,
   textureSamplerDeclaration,
 } from "../wgsl.js";
 import {
@@ -147,10 +148,20 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
 /**
  * Pass 3: blends each pixel with the neighbour its weights point at.
  * `USE_SMAA_REPROJECTION` also packs the antialiased velocity into alpha, for
- * the temporal resolve.
+ * the temporal resolve, and `USE_SCENE_OUTPUT` blends the scene image too, with
+ * the same weights.
  */
 export const smaaBlendShader = (defines: Set<string> = new Set()): string => {
   const reprojection = defines.has("USE_SMAA_REPROJECTION");
+  const useSceneOutput = defines.has("USE_SCENE_OUTPUT");
+  const blendFunction = reprojection
+    ? "smaaNeighborhoodBlendingReprojection"
+    : "smaaNeighborhoodBlending";
+  const velocityArguments = reprojection
+    ? `
+    uVelocityTexture,
+    uVelocityTextureSampler,`
+    : "";
 
   const alloc = createBindingAllocator(1);
 
@@ -169,31 +180,51 @@ ${
     : ""
 }
 
+${useSceneOutput ? bindingDeclaration(0, alloc.next(), "uSceneTexture", "texture_2d<f32>") : ""}
+
 ${fullscreenVertex()}
 
 // Includes
+${SMAA.chunks.hdr}
 ${decodeVelocity}
 ${SMAA.chunks.blend}
 
-@fragment
-fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  let texelSize = ${TEXEL_SIZE};
+${fragmentOutputStruct([useSceneOutput && { name: "scene", type: "vec4f" }])}
 
-  return ${reprojection ? "smaaNeighborhoodBlendingReprojection" : "smaaNeighborhoodBlending"}(
+@fragment
+fn fragmentMain(input: VertexOutput) -> FragmentOutput {
+  let texelSize = ${TEXEL_SIZE};
+  let offset = smaaNeighborhoodBlendingOffset(input.texCoord0, texelSize);
+
+  var output: FragmentOutput;
+  output.color = ${blendFunction}(
     uTexture,
     uTextureSampler,
     uBlendTexture,
-    uBlendTextureSampler,${
-      reprojection
-        ? `
-    uVelocityTexture,
-    uVelocityTextureSampler,`
-        : ""
-    }
+    uBlendTextureSampler,${velocityArguments}
     texelSize,
     input.texCoord0,
-    smaaNeighborhoodBlendingOffset(input.texCoord0, texelSize)
+    offset
   );
+  ${
+    useSceneOutput
+      ? `output.scene = smaaNeighborhoodBlending(
+    uSceneTexture,
+    uTextureSampler,
+    uBlendTexture,
+    uBlendTextureSampler,
+    texelSize,
+    input.texCoord0,
+    offset
+  );`
+      : ""
+  }
+  ${
+    // The resolve reads the packed velocity from alpha.
+    useSceneOutput && reprojection ? "output.scene.a = output.color.a;" : ""
+  }
+
+  return output;
 }
 `);
 };
@@ -204,48 +235,80 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
  * `USE_SMAA_REPROJECTION` follows the velocity to where each pixel was, and
  * takes alpha from the image SMAA started from (`uColorTexture`): the blend
  * packed velocity where the image's own alpha was, and the chain after this
- * composites with it.
+ * composites with it. `USE_SCENE_OUTPUT` resolves the scene image too.
  */
 export const smaaResolveShader = (defines: Set<string> = new Set()): string => {
   const reprojection = defines.has("USE_SMAA_REPROJECTION");
+  const useSceneOutput = defines.has("USE_SCENE_OUTPUT");
 
   const alloc = createBindingAllocator(1);
+  const textureDeclaration = (name: string) =>
+    bindingDeclaration(0, alloc.next(), name, "texture_2d<f32>");
+
+  const resolveFunction = reprojection
+    ? "smaaResolveReprojection"
+    : "smaaResolve";
+  const resolveArguments = [
+    "uTextureSampler",
+    ...(reprojection ? ["uVelocityTexture", "uVelocityTextureSampler"] : []),
+    "input.texCoord0",
+  ].join(", ");
+
+  const resolveOutput = (name: string, resolved: string, source: string) =>
+    reprojection
+      ? `output.${name} = vec4f(
+    ${resolved}.rgb,
+    textureSampleLevel(${source}, uTextureSampler, input.texCoord0, 0.0).a
+  );`
+      : `output.${name} = ${resolved};`;
 
   return formatShader(/* wgsl */ `
 ${passStruct}
 
 ${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uTexture")}
-${bindingDeclaration(0, alloc.next(), "uHistoryTexture", "texture_2d<f32>")}
+${textureDeclaration("uHistoryTexture")}
 ${
   reprojection
     ? `${textureSamplerDeclaration(0, alloc.nextTextureSampler(), "uVelocityTexture")}
-${bindingDeclaration(0, alloc.next(), "uColorTexture", "texture_2d<f32>")}`
+${textureDeclaration("uColorTexture")}`
     : ""
 }
+${
+  useSceneOutput
+    ? `${textureDeclaration("uSceneTexture")}
+${textureDeclaration("uSceneHistoryTexture")}`
+    : ""
+}
+${useSceneOutput && reprojection ? textureDeclaration("uSceneColorTexture") : ""}
 
 ${fullscreenVertex()}
 
 // Includes
+${SMAA.chunks.hdr}
 ${decodeVelocity}
 ${SMAA.chunks.resolve}
 
-@fragment
-fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-  ${
-    reprojection
-      ? `let resolved = smaaResolveReprojection(
-    uTexture,
-    uHistoryTexture,
-    uTextureSampler,
-    uVelocityTexture,
-    uVelocityTextureSampler,
-    input.texCoord0
-  );
-  let alpha = textureSampleLevel(uColorTexture, uTextureSampler, input.texCoord0, 0.0).a;
+${fragmentOutputStruct([useSceneOutput && { name: "scene", type: "vec4f" }])}
 
-  return vec4f(resolved.rgb, alpha);`
-      : `return smaaResolve(uTexture, uHistoryTexture, uTextureSampler, input.texCoord0);`
+@fragment
+fn fragmentMain(input: VertexOutput) -> FragmentOutput {
+  var output: FragmentOutput;
+  ${resolveOutput(
+    "color",
+    `${resolveFunction}(uTexture, uHistoryTexture, ${resolveArguments})`,
+    "uColorTexture",
+  )}
+  ${
+    useSceneOutput
+      ? resolveOutput(
+          "scene",
+          `${resolveFunction}(uSceneTexture, uSceneHistoryTexture, ${resolveArguments})`,
+          "uSceneColorTexture",
+        )
+      : ""
   }
+
+  return output;
 }
 `);
 };

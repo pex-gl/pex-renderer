@@ -28,6 +28,7 @@ export type * from "./transform.js";
 
 export type * from "./render-pipeline/culling.js";
 export { default as cullingPipelineMethods } from "./render-pipeline/culling.js";
+export * from "./render-pipeline/display.js";
 export * from "./render-pipeline/post-processing.js";
 export { default as postProcessingPipelineMethods } from "./render-pipeline/post-processing.js";
 export * from "./render-pipeline/render-pipeline.js";

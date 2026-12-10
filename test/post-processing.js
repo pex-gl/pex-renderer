@@ -49,6 +49,8 @@ const postProcessingMethods = (
 const renderViewPassMethods = (
   await import("../lib/systems/render-pipeline/render-view-passes.js")
 ).default;
+const { DEFAULT_DISPLAY, resolveDisplayOutput } =
+  await import("../lib/systems/render-pipeline/display.js");
 const { postProcessing: shaders } = await import("../lib/shaders/index.js");
 
 // smaa is deliberately absent: its area/search lookups load through an Image,
@@ -160,6 +162,12 @@ function declareFrame(
     pool,
     cameraEntity: reuse,
     omit,
+    displayOutput = {
+      format: "rgba8unorm-srgb",
+      gamut: "srgb",
+      headroom: 1,
+    },
+    sceneRequested = false,
   } = {},
 ) {
   const graph = new FrameGraph(undefined);
@@ -255,6 +263,8 @@ function declareFrame(
       samplers: system.samplers,
       renderView,
       textures,
+      displayOutput,
+      sceneRequested,
       addRenderPass: (options) =>
         system.addRenderPass({ renderView, textures }, options),
       addComputePass: (options) =>
@@ -481,25 +491,87 @@ const bloomComponent = (extra) => ({
   check("nothing culled", plan.culledPasses, []);
 }
 
-// ─── Combine's output format ─────────────────────────────────────────────────
-// Without a tone map, f16 keeps values above 1 rather than clipping them at
-// combine.
+// ─── What the frame is produced for ──────────────────────────────────────────
 {
-  const formatOf = (toneMap) => {
-    const { plan, resourceOf } = declareFrame(
+  const canvas = (options) => ({
+    format: "bgra8unorm",
+    colorSpace: "srgb",
+    toneMapping: { mode: "standard" },
+    ...options,
+  });
+  const outputOf = (options, display) => {
+    const { format, gamut, headroom } = resolveDisplayOutput(canvas(options), {
+      ...DEFAULT_DISPLAY,
+      ...display,
+    });
+    return [format, gamut, Number(headroom.toFixed(2))];
+  };
+  const extended = {
+    format: "rgba16float",
+    toneMapping: { mode: "extended" },
+  };
+  const eight = "rgba8unorm-srgb";
+  const float = "rgba16float";
+
+  console.log("\nDisplay output");
+  check("SDR canvas", outputOf(), [eight, "srgb", 1]);
+  check("P3 canvas", outputOf({ colorSpace: "display-p3" }), [
+    eight,
+    "display-p3",
+    1,
+  ]);
+  check("f16 SDR canvas", outputOf({ format: float }), [float, "srgb", 1]);
+  check("HDR canvas", outputOf(extended), [float, "srgb", 4.93]);
+  check("16-bit SDR export", outputOf({}, { type: "srgb" }), [
+    float,
+    "srgb",
+    1,
+  ]);
+  check(
+    "PQ export from an SDR canvas",
+    outputOf({}, { type: "rec2100-pq", peak: 4000, referenceWhite: 100 }),
+    [float, "rec2020", 40],
+  );
+}
+
+// ─── Combine's outputs ───────────────────────────────────────────────────────
+{
+  const combineOf = (options) => {
+    const { plan, textures } = declareFrame(
       [64, 32],
-      { exposure: 0, toneMap },
+      { exposure: 0, toneMap: "aces" },
       ["combine"],
+      options,
     );
-    const combine = plan.passes.find((pass) =>
+    const { colorAttachments } = plan.passes.find((pass) =>
       pass.subPasses.some((sub) => sub.name.startsWith("combine.main")),
     );
-    return resourceOf(combine).descriptor.format;
+    return {
+      textures,
+      formats: colorAttachments.map(
+        ({ handle }) =>
+          plan.resources.find(({ name }) => name === handle.name).descriptor
+            .format,
+      ),
+    };
   };
 
-  console.log("\nCombine output format");
-  check("tone mapped: 8-bit sRGB", formatOf("aces"), "rgba8unorm-srgb");
-  check("toneMap: null: f16", formatOf(null), "rgba16float");
+  console.log("\nCombine outputs");
+  const { textures, formats } = combineOf();
+  check("one attachment", formats, ["rgba8unorm-srgb"]);
+  check("no scene image", textures.get("scene"), undefined);
+  check("display-referred", textures.displayReferred, true);
+
+  const requested = combineOf({ sceneRequested: true });
+  check("scene image on request", requested.formats, [
+    "rgba8unorm-srgb",
+    "rgba16float",
+  ]);
+  check(
+    "published",
+    requested.textures.get("scene") === requested.textures.get("combine.scene"),
+    true,
+  );
 }
 
 // ─── Depth-consuming effects under MSAA ──────────────────────────────────────
@@ -1140,7 +1212,9 @@ const bloomComponent = (extra) => ({
         name: "sharpen",
         compute: () => "",
         uniforms: { uTexture: textures.get("color") },
-        storageTextures: [{ binding: "uOutput", texture: {}, publish: "color" }],
+        storageTextures: [
+          { binding: "uOutput", texture: {}, publish: "color" },
+        ],
         dispatch: [8, 4],
       },
     );

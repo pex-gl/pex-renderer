@@ -305,12 +305,18 @@ const postProcessingVariants = [
   { name: "combine [grade]", shader: postProcessing.combineShader, defines: new Set(["USE_VIGNETTE", "USE_LUT", "USE_COLOR_CORRECTION"]) },
   { name: "combine [dither]", shader: postProcessing.combineShader, defines: new Set(["USE_DITHER"]) },
   { name: "combine [everything]", shader: postProcessing.combineShader, defines: new Set(["USE_FOG", "USE_BLOOM", "USE_VIGNETTE", "USE_LUT", "USE_COLOR_CORRECTION", "USE_DITHER"]) },
+  { name: "combine [rec2020 + scene]", shader: postProcessing.combineShader, defines: new Set([`${postProcessing.GAMUT_DEFINE}rec2020`, "USE_SCENE_OUTPUT"]) },
   // Every operator: only the selected one is included, so a broken source shows
   // up in its own variant and nowhere else.
   ...postProcessing.TONE_MAP_OPERATORS.map((operator) => ({
     name: `combine [${operator}]`,
     shader: postProcessing.combineShader,
     defines: new Set([`${postProcessing.TONE_MAP_DEFINE}${operator}`]),
+  })),
+  ...postProcessing.HDR_TONE_MAP_OPERATORS.map((operator) => ({
+    name: `combine [${operator} HDR]`,
+    shader: postProcessing.combineShader,
+    defines: new Set([`${postProcessing.TONE_MAP_DEFINE}${operator}`, "USE_HDR_TONE_MAP"]),
   })),
   { name: "smaa edges [luma]", shader: postProcessing.smaaEdgesShader, defines: new Set() },
   { name: "smaa edges [color]", shader: postProcessing.smaaEdgesShader, defines: new Set(["SMAA_EDGES_COLOR"]) },
@@ -320,8 +326,12 @@ const postProcessingVariants = [
   { name: "smaa weights", shader: postProcessing.smaaWeightsShader, defines: new Set() },
   { name: "smaa blend", shader: postProcessing.smaaBlendShader, defines: new Set() },
   { name: "smaa blend [reprojection]", shader: postProcessing.smaaBlendShader, defines: new Set(["USE_SMAA_REPROJECTION"]) },
+  { name: "smaa blend [scene]", shader: postProcessing.smaaBlendShader, defines: new Set(["USE_SCENE_OUTPUT"]) },
+  { name: "smaa blend [reprojection + scene]", shader: postProcessing.smaaBlendShader, defines: new Set(["USE_SMAA_REPROJECTION", "USE_SCENE_OUTPUT"]) },
   { name: "smaa resolve", shader: postProcessing.smaaResolveShader, defines: new Set() },
   { name: "smaa resolve [reprojection]", shader: postProcessing.smaaResolveShader, defines: new Set(["USE_SMAA_REPROJECTION"]) },
+  { name: "smaa resolve [scene]", shader: postProcessing.smaaResolveShader, defines: new Set(["USE_SCENE_OUTPUT"]) },
+  { name: "smaa resolve [reprojection + scene]", shader: postProcessing.smaaResolveShader, defines: new Set(["USE_SMAA_REPROJECTION", "USE_SCENE_OUTPUT"]) },
   { name: "taa [depth reprojection]", shader: postProcessing.taaShader, defines: new Set() },
   { name: "taa [velocity]", shader: postProcessing.taaShader, defines: new Set(["USE_TAA_VELOCITY"]) },
   { name: "taa [disocclusion]", shader: postProcessing.taaShader, defines: new Set(["USE_TAA_DISOCCLUSION"]) },
@@ -339,6 +349,7 @@ const postProcessingVariants = [
   { name: "final [fxaa]", shader: postProcessing.finalShader, defines: new Set(["USE_FXAA"]) },
   { name: "final [film grain]", shader: postProcessing.finalShader, defines: new Set(["USE_FILM_GRAIN"]) },
   { name: "final [fxaa + film grain]", shader: postProcessing.finalShader, defines: new Set(["USE_FXAA", "USE_FILM_GRAIN"]) },
+  { name: "final [fxaa + film grain + highlights]", shader: postProcessing.finalShader, defines: new Set(["USE_FXAA", "USE_FILM_GRAIN", "USE_HIGHLIGHTS"]) },
 ];
 
 for (const v of basicVariants) {
@@ -351,6 +362,7 @@ for (const v of standardVariants) {
   await check(`standard [${v.name}]`, standard.standardShader(v.defines, v.options));
 }
 await check("blit", blit.blitShader());
+await check("blit [rec2020 to display-p3]", blit.blitShader("rec2020", "display-p3"));
 // One variant per MSAA level: the sample loop is unrolled per count.
 for (const samples of [2, 4, 8]) {
   await check(`depthResolve [${samples}x]`, depthResolve.depthResolveShader(samples));

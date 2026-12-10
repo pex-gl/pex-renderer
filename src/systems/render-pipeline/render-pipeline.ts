@@ -15,6 +15,11 @@ import { blitShader } from "../../shaders/blit.js";
 import { grabPassShader } from "../../shaders/grab-pass.js";
 import { depthResolveShader } from "../../shaders/depth-resolve.js";
 import { RenderTextures } from "./render-textures.js";
+import {
+  DEFAULT_DISPLAY,
+  getCanvasGamut,
+  resolveDisplayOutput,
+} from "./display.js";
 import { toResourceHandle } from "../../frame-graph/handles.js";
 import { getDefaultViewport, getSkyboxEnvMap, mapValues } from "../../utils.js";
 import type { GpuTexture, GpuTextureView, RenderPipeline } from "pex-gpu";
@@ -36,6 +41,8 @@ import type {
 } from "../../frame-graph/types.js";
 import type { Entity } from "../../entity.js";
 import type { FragmentOutputs } from "../../shaders/wgsl.js";
+import type { Gamut } from "../../shaders/gamut.js";
+import type { Display, DisplayOutput } from "./display.js";
 import type { LightShadow, ShadowMappingMethods } from "./shadow-mapping.js";
 import type { ReflectionProbeCache } from "../reflection-probe.js";
 import type { FrameContext, Samplers } from "../../render-engine.js";
@@ -73,6 +80,7 @@ export interface RenderPipelineUpdateOptions {
   frameIndex?: number | undefined;
   renderers?: RendererSystem[] | undefined;
   renderView?: CameraRenderView | undefined;
+  display?: Display | undefined;
 }
 
 /** The render pipeline system's own state and top-level orchestration. */
@@ -88,8 +96,7 @@ export interface RenderPipelineCore {
   depthPrePass: boolean;
   transmissionLayers: number;
   samplers: Samplers;
-  blitPipeline: RenderPipeline;
-  blitPremultipliedPipeline: RenderPipeline;
+  blitPipelines: Map<string, RenderPipeline>;
   /** Resolve the depth buffer under MSAA so effects can sample it. */
   depthResolve: boolean;
   /** Main pass attachments every view gets. `"color"` and `"depth"` always. */
@@ -99,6 +106,7 @@ export interface RenderPipelineCore {
   /** Per-attachment format overrides, for attachments not holding colour. */
   colorAttachmentFormats: Record<string, GPUTextureFormat>;
 
+  getBlitPipeline(gamut: Gamut): RenderPipeline;
   drawMeshes(options: DrawMeshesOptions): void;
   update(
     entities: Entity[],
@@ -121,6 +129,9 @@ export interface RenderPipelineCore {
  * Each name is an attachment on the main pass, so the set changing relayouts it
  * and recompiles every material pipeline — a requirement that flickers frame to
  * frame is far more expensive than one that is simply always on.
+ *
+ * `"scene"` is the exception, written by combine: the image with fog, bloom,
+ * lens flare and exposure, before the tone map, in linear Rec.709.
  */
 export interface ColorAttachmentsContext extends FrameContext {
   renderView: CameraRenderView;
@@ -136,6 +147,10 @@ export interface RenderViewContext extends FrameContext {
    * `"normal"`, `"emissive"`) and whatever passes published so far.
    */
   textures: RenderTextures;
+  /** @internal */
+  displayOutput: DisplayOutput;
+  /** @internal */
+  sceneRequested: boolean;
   /**
    * Declare one fullscreen triangle pass. Returns each color attachment as
    * written, allocated ones as their handle; only `publish` puts it in the
@@ -180,14 +195,14 @@ export type RenderPipelineSystem = RenderPipelineCore &
   CullingMethods &
   SortingMethods;
 
-const BLIT_WGSL = blitShader();
-
 // A "premultiplied" canvas expects encode(rgb) * a. Blending multiplies after
 // the shader has encoded; doing it in linear would give encode(rgb * a).
 const PREMULTIPLY_BLEND: GPUBlendState = {
   color: { srcFactor: "src-alpha", dstFactor: "zero" },
   alpha: { srcFactor: "one", dstFactor: "zero" },
 };
+
+const SCENE_IMAGE = "scene";
 
 const MSAA_SAMPLE_COUNT = 4;
 
@@ -234,15 +249,8 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
     }),
   },
 
-  blitPipeline: {
-    shader: BLIT_WGSL,
-    depthWriteEnabled: false,
-  },
-  blitPremultipliedPipeline: {
-    shader: BLIT_WGSL,
-    blend: PREMULTIPLY_BLEND,
-    depthWriteEnabled: false,
-  },
+  // Stable descriptors: pex-gpu caches compiled pipelines by identity.
+  blitPipelines: new Map<string, RenderPipeline>(),
   /**
    * Resolve the depth buffer under MSAA so it can be sampled. Off, depth
    * readers sit out the frame.
@@ -278,6 +286,19 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
   ...postProcessingPipelineMethods({ ctx, frameGraph }),
   ...cullingPipelineMethods(),
   ...sortingPipelineMethods(),
+
+  getBlitPipeline(gamut: Gamut) {
+    const canvasGamut = getCanvasGamut(ctx);
+    const premultiplied = ctx.alphaMode === "premultiplied";
+    return this.blitPipelines.getOrInsertComputed(
+      `${gamut}|${canvasGamut}|${premultiplied}`,
+      () => ({
+        shader: blitShader(gamut, canvasGamut),
+        ...(premultiplied && { blend: PREMULTIPLY_BLEND }),
+        depthWriteEnabled: false,
+      }),
+    );
+  },
 
   /** Dispatch one pass' draws to every renderer implementing its entry point. */
   drawMeshes({
@@ -355,7 +376,12 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
   },
 
   update(entities: Entity[], options: RenderPipelineUpdateOptions = {}) {
-    const { time = 0, frameIndex = 0, renderers = [] } = options;
+    const {
+      time = 0,
+      frameIndex = 0,
+      renderers = [],
+      display = DEFAULT_DISPLAY,
+    } = options;
 
     this.time = time;
     this.frameIndex = frameIndex;
@@ -398,6 +424,7 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
       colorAttachments,
       renderView,
     });
+    const sceneRequested = colorAttachments.delete(SCENE_IMAGE);
 
     // TAA supersedes MSAA: its history is single-sample and WebGPU can't load
     // it back into a multisampled attachment.
@@ -539,6 +566,8 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
       ...frame,
       renderView: renderPassView,
       textures,
+      displayOutput: resolveDisplayOutput(ctx, display),
+      sceneRequested,
       addRenderPass: (options) =>
         this.addRenderPass({ renderView: renderPassView, textures }, options),
       addComputePass: (options) =>
@@ -855,6 +884,10 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
     // }
     enterStage("postProcessing");
 
+    if (sceneRequested && !textures.displayReferred) {
+      textures.set(SCENE_IMAGE, textures.get("color")!);
+    }
+
     enterStage("blit");
 
     // Only "prePass" can be skipped. "colorAttachments" is entered before the
@@ -880,6 +913,12 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
           textures.require(this.debugRender, { filterableFloat: true })) ||
         color;
 
+      // A debug view is shown as stored.
+      let gamut = getCanvasGamut(ctx);
+      if (presented === color) {
+        gamut = textures.displayReferred ? context.displayOutput.gamut : "srgb";
+      }
+
       const label = `blit.${viewId}`;
       frameGraph.addPass({
         name: label,
@@ -895,10 +934,7 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
         execute: ({ uniforms }) => {
           this.drawFullscreen({
             label,
-            pipeline:
-              ctx.alphaMode === "premultiplied"
-                ? this.blitPremultipliedPipeline
-                : this.blitPipeline,
+            pipeline: this.getBlitPipeline(gamut),
             uniforms,
             viewport: renderView.viewport,
           });

@@ -1,12 +1,12 @@
 import {
   combineShader,
+  GAMUT_DEFINE,
+  HDR_TONE_MAP_OPERATORS,
   TONE_MAP_DEFINE,
 } from "../../../shaders/post-processing/combine.js";
+import { NAMESPACE } from "../../../utils.js";
 import type { PostProcessingEffect } from "../post-processing.js";
-import type {
-  DitherComponentOptions,
-  PostProcessingComponentOptions,
-} from "../../../components/post-processing.js";
+import type { DitherComponentOptions } from "../../../components/post-processing.js";
 
 // `2^bits - 1` of the formats that round. Float targets are left undithered.
 const DITHER_LEVELS: Partial<Record<GPUTextureFormat, number>> = {
@@ -32,11 +32,17 @@ const getDitherSettings = (
   frame: dither?.temporal ? frameIndex % 64 : 0,
 });
 
-// Later passes publishing "color" inherit it. Without a tone map, f16 keeps
-// values above 1 instead of clipping them; the canvas clips.
-const getOutputFormat = (
-  toneMap: PostProcessingComponentOptions["toneMap"],
-): GPUTextureFormat => (toneMap ? "rgba8unorm-srgb" : "rgba16float");
+const reportedToneMaps = new Set<string>();
+
+const reportSDRToneMap = (toneMap: string) => {
+  if (reportedToneMaps.has(toneMap)) return;
+  reportedToneMaps.add(toneMap);
+  console.warn(
+    NAMESPACE,
+    "post-processing",
+    `tone map "${toneMap}" is SDR only: nothing is brighter than reference white on this HDR display.`,
+  );
+};
 
 /**
  * Composites the HDR chain and tonemaps it. Always declared: the tone map is
@@ -44,11 +50,30 @@ const getOutputFormat = (
  */
 const combine: PostProcessingEffect = {
   name: "combine",
-  declare({ renderView, textures, samplers, frameIndex, addRenderPass }) {
+  declare({
+    renderView,
+    textures,
+    samplers,
+    frameIndex,
+    displayOutput: { format, gamut, headroom },
+    sceneRequested,
+    addRenderPass,
+  }) {
     const { camera } = renderView;
     const postProcessing = renderView.cameraEntity.postProcessing!;
-    const { fog, bloom, lensFlare, vignette, lut, colorCorrection, dither } =
-      postProcessing;
+    const {
+      fog,
+      bloom,
+      lensFlare,
+      vignette,
+      lut,
+      colorCorrection,
+      dither,
+      toneMap,
+    } = postProcessing;
+
+    const tonemapsHDR = !!toneMap && HDR_TONE_MAP_OPERATORS.includes(toneMap);
+    if (toneMap && headroom > 1 && !tonemapsHDR) reportSDRToneMap(toneMap);
 
     const depth = textures.get("depth");
     const glare = textures.get("bloom.threshold");
@@ -58,16 +83,14 @@ const combine: PostProcessingEffect = {
     const addsLensFlare = !!lensFlare && !!flare;
     const showsFog = !!fog && !!depth;
 
-    const format = getOutputFormat(postProcessing.toneMap);
     const ditherSettings = getDitherSettings(dither, format, frameIndex);
 
     addRenderPass({
       name: "combine.main",
       shader: combineShader,
       defines: new Set([
-        ...(postProcessing.toneMap
-          ? [`${TONE_MAP_DEFINE}${postProcessing.toneMap}`]
-          : []),
+        ...(toneMap ? [`${TONE_MAP_DEFINE}${toneMap}`] : []),
+        ...(tonemapsHDR && headroom > 1 ? ["USE_HDR_TONE_MAP"] : []),
         ...(showsFog ? ["USE_FOG"] : []),
         ...(addsBloom ? ["USE_BLOOM"] : []),
         ...(addsLensFlare ? ["USE_LENS_FLARE"] : []),
@@ -75,6 +98,8 @@ const combine: PostProcessingEffect = {
         ...(lut?.texture ? ["USE_LUT"] : []),
         ...(colorCorrection ? ["USE_COLOR_CORRECTION"] : []),
         ...(ditherSettings.levels ? ["USE_DITHER"] : []),
+        ...(sceneRequested ? ["USE_SCENE_OUTPUT"] : []),
+        ...(gamut === "srgb" ? [] : [`${GAMUT_DEFINE}${gamut}`]),
       ]),
       uniforms: {
         uTexture: textures.get("color")!,
@@ -106,6 +131,7 @@ const combine: PostProcessingEffect = {
           hue: colorCorrection?.hue ?? 0,
           ditherFrame: ditherSettings.frame,
           ditherLevels: ditherSettings.levels,
+          headroom,
         },
         ...(showsFog && {
           uDepthTexture: depth,
@@ -126,8 +152,14 @@ const combine: PostProcessingEffect = {
       },
       colorAttachments: [
         { texture: { format }, publish: ["combine.main", "color"] },
+        ...(sceneRequested
+          ? [{ texture: {}, publish: ["combine.scene", "scene"] }]
+          : []),
       ],
     });
+
+    // Also when an override replaced the pass: its stand-in tone maps too.
+    textures.displayReferred = true;
   },
 };
 

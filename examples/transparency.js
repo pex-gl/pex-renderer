@@ -16,6 +16,7 @@ import { projection } from "cameras";
 
 import { getTexture, getURL } from "./utils.js";
 import { getRenderPassGraphViz } from "./graph-viz.js";
+import { addDisplayColumn } from "./gui.js";
 
 const pixelRatio = devicePixelRatio;
 const ctx = await gpu.createContext({ pixelRatio });
@@ -26,6 +27,7 @@ const renderPassGraphViz = getRenderPassGraphViz();
 renderPassGraphViz.init(ctx, renderEngine.frameGraph);
 
 const gui = createGUI(ctx);
+gui.addColumn();
 gui.addFPSMeeter().setPosition(10, 40);
 gui.addStats();
 gui.addButton("Toggle Render Pass Graph", () => {
@@ -252,6 +254,7 @@ world.add(skyEntity);
 // Events
 let debugOnce = false;
 
+addDisplayColumn(gui, ctx, renderEngine);
 gui.addColumn("", 300);
 const headers = cellScenarios.map(
   (scenario) => scenario && gui.addHeader(scenario[0]),

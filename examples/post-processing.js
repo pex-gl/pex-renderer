@@ -3,7 +3,6 @@ import {
   world as createWorld,
   entity as createEntity,
   components,
-  shaders,
 } from "pex-renderer";
 
 import * as gpu from "pex-gpu";
@@ -18,6 +17,7 @@ import { cube, roundedCube, capsule, sphere } from "primitive-geometry";
 import { dragon, getTexture, getURL } from "./utils.js";
 
 import { getRenderPassGraphViz } from "./graph-viz.js";
+import { addDisplayColumn } from "./gui.js";
 
 random.seed(14);
 
@@ -28,6 +28,7 @@ const State = {
   roughness: 0.5,
   metallic: 0.1,
   baseColor: [0.8, 0.1, 0.1, 1.0],
+  emissiveStrength: 1,
 
   msaa: false,
   taa: false,
@@ -373,6 +374,7 @@ for (let j = -5; j <= 5; j += 2) {
         metallic: 0.0, // 0.01, // (j + 5) / 10,
         baseColorTexture,
         roughnessTexture,
+        emissive: [1, 1, 1, 1],
         emissiveTexture,
         metallicTexture,
         normalTexture,
@@ -513,17 +515,6 @@ const enablePostProPass = (name) => {
 //   enablePostProPass("msaa");
 // });
 gui.addParam("Exposure", postProcessing, "exposure", { min: -3, max: 3 });
-gui.addRadioList(
-  "Tone Map",
-  postProcessing,
-  "toneMap",
-  [{ name: "none", value: null }].concat(
-    shaders.postProcessing.TONE_MAP_OPERATORS.map((value) => ({
-      name: value,
-      value,
-    })),
-  ),
-);
 gui.addParam("Blades", postProcessing, "blades", { min: 0, max: 11, step: 1 });
 gui.addParam("Blade Rotation", postProcessing, "bladeRotation", {
   min: 0,
@@ -534,6 +525,22 @@ gui.addParam("Blade Curvature", postProcessing, "bladeCurvature", {
   max: 1,
 });
 gui.addParam("Opacity", postProcessing, "opacity", { min: 0, max: 1 });
+
+gui.addTab("Display");
+addDisplayColumn(gui, ctx, renderEngine, [postProcessing]);
+gui.addColumn("Scene");
+gui.addParam(
+  "Emissive Strength",
+  State,
+  "emissiveStrength",
+  { min: 0, max: 10 },
+  () => {
+    for (const { material } of world.entities) {
+      if (material?.emissive)
+        material.emissiveStrength = State.emissiveStrength;
+    }
+  },
+);
 
 gui.addTab("Rendering");
 gui.addColumn("Render");
@@ -551,11 +558,17 @@ gui.addRadioList(
   })),
 );
 
+const renderPipeline = renderEngine.systems.find(
+  (system) => system.type == "render-pipeline-system",
+);
+renderEngine.frameGraph.on("colorAttachments", ({ colorAttachments }) => {
+  if (renderPipeline.debugRender.endsWith("scene")) {
+    colorAttachments.add("scene");
+  }
+});
 gui.addRadioList(
   "Debug Post-Processing",
-  renderEngine.systems.find(
-    (system) => system.type == "render-pipeline-system",
-  ),
+  renderPipeline,
   "debugRender",
   [
     "",
@@ -602,11 +615,13 @@ gui.addRadioList(
     "lensFlare.streak[3]",
     "lensFlare.main",
     "combine.main",
+    "combine.scene",
     "final.luma",
     "final.main",
     "smaa.edges",
     "smaa.weights",
     "smaa.blend",
+    "smaa.scene",
     "dof.debug",
     "taa.debug",
   ].map((value) => ({

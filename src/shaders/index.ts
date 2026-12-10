@@ -3,6 +3,7 @@ export * as blit from "./blit.js";
 export * as depthPass from "./depth-pass.js";
 export * as depthResolve from "./depth-resolve.js";
 export * as error from "./error.js";
+export * as gamut from "./gamut.js";
 export * as gaussianPyramid from "./gaussian-pyramid.js";
 export * as grabPass from "./grab-pass.js";
 export * as light from "./light.js";

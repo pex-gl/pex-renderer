@@ -21,7 +21,13 @@ const FXAA_THRESHOLDS = [
  */
 const final: PostProcessingEffect = {
   name: "final",
-  declare({ renderView, textures, samplers, addRenderPass }) {
+  declare({
+    renderView,
+    textures,
+    samplers,
+    displayOutput: { headroom },
+    addRenderPass,
+  }) {
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const { fxaa, filmGrain, opacity } = postProcessing;
 
@@ -31,6 +37,7 @@ const final: PostProcessingEffect = {
     if (!fxaa && !filmGrain && !usesOpacity) return;
 
     const color = textures.get("color")!;
+    const hasHighlights = headroom > 1;
 
     // Both consumers read luma per tap; computing it once is the point.
     const [luma] =
@@ -41,7 +48,7 @@ const final: PostProcessingEffect = {
             uniforms: { uTexture: color, uTextureSampler: samplers.linear },
             colorAttachments: [
               {
-                texture: { format: "r8unorm" },
+                texture: { format: hasHighlights ? "r16float" : "r8unorm" },
                 clearValue: [0, 0, 0, 1],
                 publish: "final.luma",
               },
@@ -57,6 +64,7 @@ const final: PostProcessingEffect = {
       defines: new Set([
         ...(fxaa ? ["USE_FXAA"] : []),
         ...(filmGrain ? ["USE_FILM_GRAIN"] : []),
+        ...(hasHighlights ? ["USE_HIGHLIGHTS"] : []),
       ]),
       constants: {
         ...(fxaa && {
@@ -76,6 +84,7 @@ const final: PostProcessingEffect = {
           filmGrainLuminanceIntensity: filmGrain?.luminanceIntensity ?? 0,
           filmGrainSpeed: filmGrain?.speed ?? 0,
           opacity: opacity,
+          headroom,
         },
         ...(luma && {
           uLumaTexture: luma,

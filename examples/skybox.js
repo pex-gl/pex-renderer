@@ -15,6 +15,7 @@ import { sphere } from "primitive-geometry";
 
 import { getURL, updateSunPosition } from "./utils.js";
 import { getRenderPassGraphViz } from "./graph-viz.js";
+import { addDisplayColumn } from "./gui.js";
 
 const State = {
   envMap: false,
@@ -198,6 +199,8 @@ gui.addParam("MieDirectionalG", skyboxEntity.skybox, "mieDirectionalG", {
   min: 0,
   max: 1,
 });
+
+addDisplayColumn(gui, ctx, renderEngine, [cameraEntity.postProcessing]);
 
 gui.addColumn("Textures");
 const dummyTexture2D = gpu.createTexture(ctx, {

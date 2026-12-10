@@ -15,6 +15,7 @@ import gridCells from "grid-cells";
 
 import { getTexture, getURL } from "./utils.js";
 import { getRenderPassGraphViz } from "./graph-viz.js";
+import { addDisplayColumn } from "./gui.js";
 
 const pixelRatio = devicePixelRatio;
 const ctx = await gpu.createContext({ pixelRatio });
@@ -25,6 +26,7 @@ const renderPassGraphViz = getRenderPassGraphViz();
 renderPassGraphViz.init(ctx, renderEngine.frameGraph);
 
 const gui = createGUI(ctx);
+gui.addColumn();
 gui.addFPSMeeter().setPosition(10, 40);
 gui.addStats();
 gui.addButton("Toggle Render Pass Graph", () => {
@@ -227,6 +229,12 @@ world.add(skyEntity);
 // Events
 let debugOnce = false;
 
+addDisplayColumn(
+  gui,
+  ctx,
+  renderEngine,
+  world.entities.flatMap(({ postProcessing }) => postProcessing ?? []),
+);
 const headers = Object.keys(materials).map((headerTitle) =>
   gui.addHeader(headerTitle),
 );
