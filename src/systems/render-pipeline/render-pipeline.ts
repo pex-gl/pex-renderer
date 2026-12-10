@@ -87,8 +87,6 @@ export interface RenderPipelineCore {
   /** Draw depth (+ normal) before shading. See render-pipeline.ts. */
   depthPrePass: boolean;
   transmissionLayers: number;
-  /** Set when the canvas is configured `alphaMode: "premultiplied"`. */
-  premultipliedAlpha: boolean;
   samplers: Samplers;
   blitPipeline: RenderPipeline;
   blitPremultipliedPipeline: RenderPipeline;
@@ -183,9 +181,13 @@ export type RenderPipelineSystem = RenderPipelineCore &
   SortingMethods;
 
 const BLIT_WGSL = blitShader();
-const BLIT_PREMULTIPLIED_WGSL = blitShader(
-  new Set(["USE_PREMULTIPLIED_ALPHA"]),
-);
+
+// A "premultiplied" canvas expects encode(rgb) * a. Blending multiplies after
+// the shader has encoded; doing it in linear would give encode(rgb * a).
+const PREMULTIPLY_BLEND: GPUBlendState = {
+  color: { srcFactor: "src-alpha", dstFactor: "zero" },
+  alpha: { srcFactor: "one", dstFactor: "zero" },
+};
 
 const MSAA_SAMPLE_COUNT = 4;
 
@@ -231,14 +233,14 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
       addressMode: "repeat",
     }),
   },
-  premultipliedAlpha: ctx.alphaMode === "premultiplied",
 
   blitPipeline: {
     shader: BLIT_WGSL,
     depthWriteEnabled: false,
   },
   blitPremultipliedPipeline: {
-    shader: BLIT_PREMULTIPLIED_WGSL,
+    shader: BLIT_WGSL,
+    blend: PREMULTIPLY_BLEND,
     depthWriteEnabled: false,
   },
   /**
@@ -893,9 +895,10 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
         execute: ({ uniforms }) => {
           this.drawFullscreen({
             label,
-            pipeline: this.premultipliedAlpha
-              ? this.blitPremultipliedPipeline
-              : this.blitPipeline,
+            pipeline:
+              ctx.alphaMode === "premultiplied"
+                ? this.blitPremultipliedPipeline
+                : this.blitPipeline,
             uniforms,
             viewport: renderView.viewport,
           });

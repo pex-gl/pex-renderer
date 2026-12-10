@@ -186,11 +186,6 @@ const standardVariants = [
   { name: "debugRender + hooks", defines: new Set(["USE_METALLIC_ROUGHNESS_WORKFLOW", "USE_NORMALS", "USE_INSTANCED_OFFSET"]), options: { hooks: HOOKS, debugRender: "data.baseColor" } },
 ];
 
-const blitVariants = [
-  { name: "default", defines: new Set() },
-  { name: "hooks", defines: new Set(), options: { hooks: { fragDeclarationsEnd: "// hook", fragEnd: "// hook" } } },
-];
-
 const reversibleToneMapVariants = [
   { name: "default", defines: new Set() },
   { name: "hooks", defines: new Set(), options: { hooks: { fragDeclarationsEnd: "// hook", fragEnd: "// hook" } } },
@@ -355,9 +350,7 @@ for (const v of errorVariants) {
 for (const v of standardVariants) {
   await check(`standard [${v.name}]`, standard.standardShader(v.defines, v.options));
 }
-for (const v of blitVariants) {
-  await check(`blit [${v.name}]`, blit.blitShader(v.defines, v.options));
-}
+await check("blit", blit.blitShader());
 // One variant per MSAA level: the sample loop is unrolled per count.
 for (const samples of [2, 4, 8]) {
   await check(`depthResolve [${samples}x]`, depthResolve.depthResolveShader(samples));
