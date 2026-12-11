@@ -655,7 +655,10 @@ export interface HelperUpdateOptions {
   renderEngine: Pick<RenderEngine, "systems">;
 }
 
-/** Builds the line geometry of helper components. Per view, so `update` takes the view. */
+/**
+ * Builds the line geometry of helper components. Per view, so `update` takes
+ * the view.
+ */
 export interface HelperSystem extends Omit<System, "update"> {
   cache: Record<EntityId, HelperEntities>;
   debug: boolean;

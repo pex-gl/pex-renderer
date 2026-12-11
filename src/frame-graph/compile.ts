@@ -295,10 +295,7 @@ const getPassAttachments = (
     : { colorAttachments };
 };
 
-/**
- * Transient: whole life in one render pass, never sampled, copied or
- * exported.
- */
+/** Transient: whole life in one render pass, never sampled, copied or exported. */
 const markTransientAttachments = (records: ResourceCompilation[]) => {
   if (TRANSIENT_ATTACHMENT === undefined) return;
   for (const record of records) {

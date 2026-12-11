@@ -48,7 +48,10 @@ export interface RenderEngineOptions {
   time?: number;
 }
 
-/** The default bundle of systems and renderers, and the frame graph it renders through. */
+/**
+ * The default bundle of systems and renderers, and the frame graph it renders
+ * through.
+ */
 export interface RenderEngine {
   /** Toggles debug logging on every system, renderer and the frame graph. */
   debug: (enable: boolean) => void;

@@ -168,9 +168,9 @@ const getStreakIterations = (reach: number, streakIterations: number) => {
  * The optical axis, projected, in UV. A point in front of the camera on the
  * axis rather than the middle of the viewport: a sheared or off-centre frustum
  * moves the principal point, and every family is mirrored through it, so a
- * flare drawn about the viewport centre would drift against its own source.
- * One expression covers both projections — the perspective divide is the
- * identity when w stays 1.
+ * flare drawn about the viewport centre would drift against its own source. One
+ * expression covers both projections — the perspective divide is the identity
+ * when w stays 1.
  */
 const getOpticalCenter = (projectionMatrix: Mat4) => {
   const axisW = -projectionMatrix[11]! + projectionMatrix[15]! || 1;
@@ -181,7 +181,10 @@ const getOpticalCenter = (projectionMatrix: Mat4) => {
   return [axisX * 0.5 + 0.5, 0.5 - axisY * 0.5];
 };
 
-/** Halvings the bright pass has before a level stops having neighbours to gather from. */
+/**
+ * Halvings the bright pass has before a level stops having neighbours to gather
+ * from.
+ */
 const getBlurLevels = (blur: number, width: number, height: number) =>
   Math.min(
     blur,

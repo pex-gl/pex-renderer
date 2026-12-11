@@ -32,10 +32,10 @@ export interface JointsLayout {
 }
 
 /**
- * JOINTS_0 is an unnormalized integer accessor, UNSIGNED_BYTE or
- * UNSIGNED_SHORT per spec. The shader's `joint` input is vec4u, which
- * reflects to uint32x4 — vec4<u32> is fed by uint8x4/uint16x4/uint32x4
- * alike, so the width has to come from the accessor rather than the WGSL.
+ * JOINTS_0 is an unnormalized integer accessor, UNSIGNED_BYTE or UNSIGNED_SHORT
+ * per spec. The shader's `joint` input is vec4u, which reflects to uint32x4 —
+ * vec4<u32> is fed by uint8x4/uint16x4/uint32x4 alike, so the width has to come
+ * from the accessor rather than the WGSL.
  */
 const getJointsLayout = (accessor: ResolvedAccessor): JointsLayout =>
   accessor.componentType === WEBGL_CONSTANTS.UNSIGNED_BYTE
@@ -44,7 +44,7 @@ const getJointsLayout = (accessor: ResolvedAccessor): JointsLayout =>
 
 /**
  * The conversions below rewrite values CPU-side and compose: an accessor may
- * legally be sparse *and* normalized, or normalized *and* a VEC3 COLOR_0. Each
+ * legally be sparse _and_ normalized, or normalized _and_ a VEC3 COLOR_0. Each
  * reads whatever the previous one produced, falling back to the accessor's own
  * tightly-packed copy. Undefined when none applies, so the attribute can use
  * the shared-bufferView buffer, since rewritten values live only in the new

@@ -114,8 +114,8 @@ export type PassUniforms = Record<
 export interface PassContext {
   ctx: GpuContext;
   /**
-   * Physical texture for a handle, or pex-gpu's view for a view. Throws
-   * outside a pass's `execute`.
+   * Physical texture for a handle, or pex-gpu's view for a view. Throws outside
+   * a pass's `execute`.
    */
   resolveTexture: <T extends ResourceHandle | TextureViewHandle>(
     texture: T,
@@ -149,8 +149,8 @@ export type PassCommand =
 /**
  * A read or write with an explicit usage flag, where the default is wrong: a
  * texture read as a storage texture (`STORAGE_BINDING`), or a resource a
- * `"raw"` pass touches outside the attachment path (eg. `RENDER_ATTACHMENT`
- * for a helper that opens its own render passes on the raw encoder).
+ * `"raw"` pass touches outside the attachment path (eg. `RENDER_ATTACHMENT` for
+ * a helper that opens its own render passes on the raw encoder).
  */
 export interface AccessDeclaration {
   handle: ResourceHandle;

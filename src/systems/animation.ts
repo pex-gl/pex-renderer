@@ -210,7 +210,10 @@ export interface AnimationSystem extends System {
   ) => void;
 }
 
-/** Advances `time` on animation components and writes their channels into the targeted transforms and morph weights. */
+/**
+ * Advances `time` on animation components and writes their channels into the
+ * targeted transforms and morph weights.
+ */
 export default (): AnimationSystem => ({
   type: "animation-system",
   updateAnimation,

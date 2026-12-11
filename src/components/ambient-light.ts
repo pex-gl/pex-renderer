@@ -18,7 +18,10 @@ export interface AmbientLightComponentOptions {
 export type AmbientLightComponent = AmbientLightComponentOptions &
   Required<Pick<AmbientLightComponentOptions, "color" | "intensity">>;
 
-/** Uniform light from every direction, in the luminance unit of image-based lighting. */
+/**
+ * Uniform light from every direction, in the luminance unit of image-based
+ * lighting.
+ */
 export default (
   options?: AmbientLightComponentOptions,
 ): AmbientLightComponent => ({

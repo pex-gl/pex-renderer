@@ -8,8 +8,8 @@ export interface CameraComponentOptions {
   projection?: "perspective" | "orthographic";
   /**
    * Reversed-Z makes depth precision independent of `near`, so it only sets
-   * what clips: at the default fov, a subject down to ~1 cm can
-   * fill the frame.
+   * what clips: at the default fov, a subject down to ~1 cm can fill the
+   * frame.
    *
    * Post-processing reads depth as a positive distance from the camera, so an
    * orthographic `near` below 0 leaves what is behind the camera to ambient

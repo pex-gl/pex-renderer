@@ -6,8 +6,8 @@ import { vertexOutputStruct } from "./wgsl.js";
 // triangle corners).
 
 /**
- * Uniforms written for every pass, bound at `@group(0)` `@binding(0)`:
- * the size of the pass's own target and the time. Other sizes come from
+ * Uniforms written for every pass, bound at `@group(0)` `@binding(0)`: the size
+ * of the pass's own target and the time. Other sizes come from
  * `textureDimensions`, which always matches what is bound.
  */
 export const passStruct = /* wgsl */ `
@@ -55,9 +55,9 @@ const AXIS_MEMBERS = [
 ];
 
 /**
- * `VertexOutput` for a render view pass. Neighbour taps are interpolated
- * rather than recomputed per fragment — the down/upsample and FXAA shader take
- * them as parameters for exactly that reason.
+ * `VertexOutput` for a render view pass. Neighbour taps are interpolated rather
+ * than recomputed per fragment — the down/upsample and FXAA shader take them as
+ * parameters for exactly that reason.
  */
 const fullscreenVertexOutput = ({
   corners = false,

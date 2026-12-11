@@ -112,8 +112,8 @@ export class RenderTextures implements InspectableRegister {
 
   /**
    * Publish `handle` as the current value of `name`. A view is published as
-   * itself: readers get that format, level or layer, eg. the `-srgb` view of
-   * an image a compute pass wrote encoded.
+   * itself: readers get that format, level or layer, eg. the `-srgb` view of an
+   * image a compute pass wrote encoded.
    */
   set(name: string, handle: ResourceHandle | TextureViewHandle): void {
     this.versions.getOrInsertComputed(name, () => []).push(handle);
@@ -227,8 +227,8 @@ export interface PassFormatOptions {
 }
 
 /**
- * The format `addRenderPass()` allocates when given none: `"color"`'s own for
- * a texture replacing it, so the image keeps its encoding, HDR otherwise.
+ * The format `addRenderPass()` allocates when given none: `"color"`'s own for a
+ * texture replacing it, so the image keeps its encoding, HDR otherwise.
  */
 export function resolvePassFormat(
   textures: RenderTextures,

@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+# [6.0.0-alpha.8](https://github.com/pex-gl/pex-renderer/compare/v6.0.0-alpha.7...v6.0.0-alpha.8) (2026-12-11)
+
+### Bug Fixes
+
+* draw blended transmissive materials ([25a732e](https://github.com/pex-gl/pex-renderer/commit/25a732e3bea5a4d3a55e51197c8d5ff6689711b4))
+* follow canvas alphaMode changes in the blit ([936ea4c](https://github.com/pex-gl/pex-renderer/commit/936ea4c07eb640ee4c7693866f4c485c832dd677))
+* invalidate post-processing history on a format change ([fc0a038](https://github.com/pex-gl/pex-renderer/commit/fc0a03813c063d1d8808105a00ee25d7ba4ea67e))
+* light helpers range and scale ([7dab5a2](https://github.com/pex-gl/pex-renderer/commit/7dab5a201ee23530dd6c1ac33d579366d891c435)), closes [#440](https://github.com/pex-gl/pex-renderer/issues/440)
+* resolve inherited layer every frame into _layer ([36ea872](https://github.com/pex-gl/pex-renderer/commit/36ea8726bd9b05eabebe23be239a6d26dd481645)), closes [#437](https://github.com/pex-gl/pex-renderer/issues/437)
+
+### Features
+
+* add HDR and wide-gamut output ([be6c892](https://github.com/pex-gl/pex-renderer/commit/be6c892487bc89dbc050da328250c95281a31dc9))
+* add post-processing dither ([0f1b9ef](https://github.com/pex-gl/pex-renderer/commit/0f1b9eff35162be2a08e4fe796cb3efcdf8e59e2)), closes [#441](https://github.com/pex-gl/pex-renderer/issues/441)
+* add storageBuffers to addComputePass ([833a43d](https://github.com/pex-gl/pex-renderer/commit/833a43db70bcafa0d3a1b92e33d4176c9119d56b))
+* add transmission layers and material renderOrder ([85f34e8](https://github.com/pex-gl/pex-renderer/commit/85f34e879e00da0845f01d3dfb889a6e27b7f4b8))
+* build the transmission capture as a Gaussian pyramid with depth ([ed2e301](https://github.com/pex-gl/pex-renderer/commit/ed2e3019b58ef6ce1625166d1303cdf09f408f10))
+* draw transparents in front of glass after it ([1146b40](https://github.com/pex-gl/pex-renderer/commit/1146b40e4f64ccdbfda532c287e89c49bf5b9489))
+* enable specular anti-aliasing on standard materials by default ([13008d7](https://github.com/pex-gl/pex-renderer/commit/13008d7aa6edc10b1df22fc3dab4adc2fea94f89))
+* make displayOutput public on the render view context ([0fea420](https://github.com/pex-gl/pex-renderer/commit/0fea42054ce1486c4468ffe36285a7369aed6ea8))
+* move pass helpers to render-view-passes and use full pass names ([195946e](https://github.com/pex-gl/pex-renderer/commit/195946ee3078104fc4aa0accce6b37bce2c50dab))
+* rename addComputePass writes to storageTextures and publish -srgb views for compute outputs ([9dc587e](https://github.com/pex-gl/pex-renderer/commit/9dc587eae773412cdf7e5da325b0abd000e43f0c))
+* replace pass helpers with addRenderPass/addComputePass and explicit publish ([1d58009](https://github.com/pex-gl/pex-renderer/commit/1d58009f1d2f830fc4cb7652506c21622d93adf4))
+* sort transparent and transmissive draws back to front ([f48fa46](https://github.com/pex-gl/pex-renderer/commit/f48fa464fe1e145d5850a9702bc8b21f3afb8d32))
+* use WebGPU attachment keys and texture views in the frame graph ([93505e4](https://github.com/pex-gl/pex-renderer/commit/93505e4128ec158d83d8e71cbe30c24cbc830f5d))
+* write combine output as rgba16float when toneMap is null ([55919d6](https://github.com/pex-gl/pex-renderer/commit/55919d68d365889ac11abbf286050f0de7a98234))
+
 # [6.0.0-alpha.7](https://github.com/pex-gl/pex-renderer/compare/v6.0.0-alpha.6...v6.0.0-alpha.7) (2026-12-01)
 
 ### Features

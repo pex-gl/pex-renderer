@@ -125,9 +125,9 @@ export interface RenderPipelineCore {
  * than any stage that hands over {@link RenderTextures}. Adding a name here is
  * how anything outside the pipeline asks for one.
  *
- * Union only: there is no way to withdraw a name another module asked for.
- * Each name is an attachment on the main pass, so the set changing relayouts it
- * and recompiles every material pipeline — a requirement that flickers frame to
+ * Union only: there is no way to withdraw a name another module asked for. Each
+ * name is an attachment on the main pass, so the set changing relayouts it and
+ * recompiles every material pipeline — a requirement that flickers frame to
  * frame is far more expensive than one that is simply always on.
  *
  * `"scene"` is the exception, written by combine: the image with fog, bloom,
@@ -139,7 +139,10 @@ export interface ColorAttachmentsContext extends FrameContext {
   colorAttachments: Set<string>;
 }
 
-/** Context of every per-view stage after `colorAttachments`, and of each built-in effect. */
+/**
+ * Context of every per-view stage after `colorAttachments`, and of each
+ * built-in effect.
+ */
 export interface RenderViewContext extends FrameContext {
   renderView: CameraRenderView;
   /**
@@ -177,16 +180,15 @@ export type RenderPipelineStages = {
 
 /**
  * The render-pipeline-system object built in
- * systems/render-pipeline/render-pipeline.ts by spreading RenderViewPassMethods,
- * ShadowMappingMethods, PostProcessingMethods, CullingMethods and
- * SortingMethods into one literal
- * alongside RenderPipelineCore. Declared once here rather than in any single
- * one of those files because each calls back into members another one
- * contributes (a shadow pass calls `drawMeshes`, post-processing reads `time`):
- * a contributor types its return as its own slice (e.g.
- * `ShadowMappingMethods`) intersected with `ThisType<RenderPipelineSystem>`, so
- * `this` resolves across all of them instead of being typed from that one
- * file's own object literal alone.
+ * systems/render-pipeline/render-pipeline.ts by spreading
+ * RenderViewPassMethods, ShadowMappingMethods, PostProcessingMethods,
+ * CullingMethods and SortingMethods into one literal alongside
+ * RenderPipelineCore. Declared once here rather than in any single one of those
+ * files because each calls back into members another one contributes (a shadow
+ * pass calls `drawMeshes`, post-processing reads `time`): a contributor types
+ * its return as its own slice (e.g. `ShadowMappingMethods`) intersected with
+ * `ThisType<RenderPipelineSystem>`, so `this` resolves across all of them
+ * instead of being typed from that one file's own object literal alone.
  */
 export type RenderPipelineSystem = RenderPipelineCore &
   RenderViewPassMethods &

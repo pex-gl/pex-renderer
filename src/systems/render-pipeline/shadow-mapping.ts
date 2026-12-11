@@ -179,7 +179,10 @@ const shadowParticipants = (entities: Entity[]) =>
 /** Depth range along the light's -z: [near, far]. */
 const TEMP_DEPTH_RANGE = [Infinity, 0];
 
-/** Grows the light's light-space box and `depthRange` by a participant's corners. */
+/**
+ * Grows the light's light-space box and `depthRange` by a participant's
+ * corners.
+ */
 const includeInLightSpace = (
   light: ShadowCastingLightComponentOptions,
   worldBounds: AABB,
@@ -201,8 +204,10 @@ const includeInLightSpace = (
 /**
  * Light radius as a UV fraction of the shadow map, measured at the plane the
  * projection defines so PCSS penumbra scaling is geometrically correct:
- * - orthographic (directional): the frustum has a constant cross-section.
- * - perspective (spot/area): the frustum width at the near plane, 2·near·tan(halfFov).
+ *
+ * - Orthographic (directional): the frustum has a constant cross-section.
+ * - Perspective (spot/area): the frustum width at the near plane,
+ *   2·near·tan(halfFov).
  */
 const updateRadiusUV = (
   shadow: LightShadow,
@@ -279,7 +284,6 @@ const assignShadowMapBuckets = (
  * samples, and — once the graph has allocated — the map itself.
  *
  * @private
- *
  * @internal
  */
 export default ({
@@ -381,8 +385,8 @@ export default ({
   /**
    * An orthographic light has no apex, so its transform position carries no
    * meaning and "in front" is not a constraint: the box has to span every
-   * participant along the light axis or casters on the far side of that position
-   * get clipped out of the map. Negative near is legal here.
+   * participant along the light axis or casters on the far side of that
+   * position get clipped out of the map. Negative near is legal here.
    */
   fitOrthographicDepth(shadow: LightShadow, sceneBboxInLightSpace: AABB) {
     const [boxMin, boxMax] = sceneBboxInLightSpace as [Vec3, Vec3];

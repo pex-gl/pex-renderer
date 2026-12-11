@@ -675,11 +675,11 @@ export interface PostProcessingComponentOptions {
    */
   exposure?: number;
   /**
-   * Tone map operator, or null for no curve: values are clipped at the brightest
-   * the display holds, 1 in SDR.
+   * Tone map operator, or null for no curve: values are clipped at the
+   * brightest the display holds, 1 in SDR.
    *
-   * On an HDR display, `"agx"` and `"gt7"` go up to its peak. The others stop at
-   * reference white.
+   * On an HDR display, `"agx"` and `"gt7"` go up to its peak. The others stop
+   * at reference white.
    */
   toneMap?:
     | "aces"

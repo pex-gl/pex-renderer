@@ -61,7 +61,10 @@ export type SkyboxComponent = SkyboxComponentOptions &
     >
   >;
 
-/** The environment: an analytic sky or an envMap, drawn as background and lighting the scene. */
+/**
+ * The environment: an analytic sky or an envMap, drawn as background and
+ * lighting the scene.
+ */
 export default (options?: SkyboxComponentOptions): SkyboxComponent => ({
   // Shared
   backgroundBlur: 0,

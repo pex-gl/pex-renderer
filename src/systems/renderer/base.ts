@@ -555,8 +555,8 @@ export default ({ ctx }: Pick<SystemOptions, "ctx">): BaseRendererSystem => ({
    * per draw: the shadow, pre- and main passes run the same vertex hook, and a
    * value read from a clock would displace a vertex differently in each — a
    * shadow that does not match its caster, and a pre-pass depth the opaque pass
-   * can no longer test `less-equal` against. Without a frame index nothing
-   * is reused.
+   * can no longer test `less-equal` against. Without a frame index nothing is
+   * reused.
    */
   getHookUniforms(
     entity: Entity,

@@ -96,11 +96,11 @@ export interface PassWrites {
 }
 
 /**
- * Handle-valued entries in a uniform bag are read edges, except where they
- * name what the pass writes:
+ * Handle-valued entries in a uniform bag are read edges, except where they name
+ * what the pass writes:
  *
- * - a handle in `writes` is the storage binding the pass writes through;
- * - a view of a written resource reads another sub-resource, which the
+ * - A handle in `writes` is the storage binding the pass writes through;
+ * - A view of a written resource reads another sub-resource, which the
  *   write-after-write edge already orders.
  *
  * A plain handle to an attachment stays a read, so it is reported: a pass can't
