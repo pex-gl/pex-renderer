@@ -52,6 +52,9 @@ const renderViewPassMethods = (
 const { DEFAULT_DISPLAY, resolveDisplayOutput } =
   await import("../lib/systems/render-pipeline/display.js");
 const { postProcessing: shaders } = await import("../lib/shaders/index.js");
+const createPostProcessing = (
+  await import("../lib/components/post-processing.js")
+).default;
 
 // smaa is deliberately absent: its area/search lookups load through an Image,
 // which needs a browser, so it would only ever sit the frame out here.
@@ -957,28 +960,33 @@ const bloomComponent = (extra) => ({
 
 // ─── Lens flare ──────────────────────────────────────────────────────────────
 {
-  const lensFlareComponent = (extra) => ({
-    intensity: 1,
-    threshold: 3,
-    softKnee: 0.5,
-    source: false,
-    clamp: 50,
-    blur: 2,
-    ghosts: 4,
-    ghostIntensity: 1,
-    reversedIntensity: 0.5,
-    warpedIntensity: 0,
-    haloIntensity: 0.4,
-    haloRadius: 0.4,
-    chromaticAberration: 0.02,
-    streakIntensity: 0.5,
-    streakLength: 0.5,
-    streakDirections: 0,
-    ...extra,
-  });
+  const lensFlareComponent = (extra) =>
+    createPostProcessing.lensFlare({
+      intensity: 1,
+      threshold: 3,
+      softKnee: 0.5,
+      source: false,
+      clamp: 50,
+      blur: 2,
+      ghosts: 4,
+      ghostIntensity: 1,
+      reversedIntensity: 0.5,
+      warpedIntensity: 0,
+      haloIntensity: 0.4,
+      haloRadius: 0.4,
+      chromaticAberration: 0.02,
+      streakIntensity: 0.5,
+      streakLength: 0.5,
+      streakDirections: 0,
+      ...extra,
+    });
 
   const flareFrame = (postProcessing, load = ["lensFlare"]) =>
-    declareFrame([1920, 1080], { exposure: 1, ...postProcessing }, load);
+    declareFrame(
+      [1920, 1080],
+      createPostProcessing({ exposure: 1, ...postProcessing }),
+      load,
+    );
 
   const flareNames = (names) =>
     names.filter((name) => name.startsWith("lensFlare."));
@@ -1048,18 +1056,22 @@ const bloomComponent = (extra) => ({
   // a longer streak has to buy another pass rather than a longer stride. The
   // budget bounds it: asking for more than it allows shortens the spike.
   console.log("\nLens flare streak length drives the pass count");
-  const streakPassesAt = (streakLength, streakIterations) => {
+  const streakPassesAt = (options) => {
     const { names } = flareFrame({
       blades: 6,
-      lensFlare: lensFlareComponent({ streakLength, streakIterations }),
+      lensFlare: lensFlareComponent(options),
     });
     return flareNames(names).filter((name) => name.includes("streak[")).length;
   };
-  check("0.02", streakPassesAt(0.02), 1);
-  check("0.1", streakPassesAt(0.1), 3);
-  check("0.5", streakPassesAt(0.5), 4);
-  check("2", streakPassesAt(2), 5);
-  check("2, capped at 3", streakPassesAt(2, 3), 3);
+  check("0.02", streakPassesAt({ streakLength: 0.02 }), 1);
+  check("0.1", streakPassesAt({ streakLength: 0.1 }), 3);
+  check("0.5", streakPassesAt({ streakLength: 0.5 }), 4);
+  check("2", streakPassesAt({ streakLength: 2 }), 5);
+  check(
+    "2, capped at 3",
+    streakPassesAt({ streakLength: 2, streakIterations: 3 }),
+    3,
+  );
 
   // Down and straight back up, so the ghosts resample a band-limited image at
   // its own resolution rather than magnifying a coarse level. Bloom's filter
@@ -1069,10 +1081,10 @@ const bloomComponent = (extra) => ({
   const blurAt = (blur, viewport = [1920, 1080]) => {
     const { names } = declareFrame(
       viewport,
-      {
+      createPostProcessing({
         exposure: 1,
         lensFlare: lensFlareComponent({ blur, streakIntensity: 0 }),
-      },
+      }),
       ["lensFlare"],
     );
     return flareNames(names).filter((name) => name.includes("blur")).length;

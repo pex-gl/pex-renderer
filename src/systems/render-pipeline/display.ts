@@ -28,8 +28,6 @@ export interface Display {
 /**
  * What display-referred `"color"` holds: linear values, 1 being reference
  * white.
- *
- * @internal
  */
 export interface DisplayOutput {
   format: GPUTextureFormat;

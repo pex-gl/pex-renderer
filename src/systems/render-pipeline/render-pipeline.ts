@@ -147,7 +147,7 @@ export interface RenderViewContext extends FrameContext {
    * `"normal"`, `"emissive"`) and whatever passes published so far.
    */
   textures: RenderTextures;
-  /** @internal */
+  /** `renderEngine.display`, resolved for this view. */
   displayOutput: DisplayOutput;
   /** @internal */
   sceneRequested: boolean;

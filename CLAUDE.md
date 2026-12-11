@@ -225,7 +225,7 @@ return, and publish, each output as written: a view stays a view.
 
 What the frame is produced for is `renderEngine.display` (`display.ts`): it
 follows the canvas until `type` is set, which an export does. Resolved once per
-view as `displayOutput` (format, gamut, headroom) on the context, `@internal`.
+view as `displayOutput` (format, gamut, headroom) on the context.
 Combine is where `"color"` becomes display-referred: linear, in the display's
 gamut, 1 being reference white and `headroom` the maximum. It sets
 `textures.displayReferred`, which is what tells the two images apart: an HDR
