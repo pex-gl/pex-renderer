@@ -9,11 +9,14 @@ import {
   lensFlareStreakShader,
 } from "../../../shaders/post-processing/lens-flare.js";
 
+import type { Mat4 } from "pex-math";
 import type {
   ResourceHandle,
   TextureViewHandle,
 } from "../../../frame-graph/types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
+import type { RenderViewContext } from "../render-pipeline.js";
+import type { LensFlareComponent } from "../../../components/post-processing.js";
 
 /**
  * Bright pass resolution, as a divisor of the viewport.
@@ -123,6 +126,240 @@ const bladeDirections = (blades: number) =>
   blades % 2 === 0 ? blades / 2 : blades;
 
 /**
+ * Spike axes come from the diaphragm unless a count is named: an anamorphic
+ * streak is a cylindrical element's, not the aperture's, so it has no blade
+ * count to derive from and asks for one directly.
+ */
+const isStreakFromBlades = (requested: number, blades: number) =>
+  requested < 1 && blades >= 3;
+
+const getStreakDirections = (requested: number, blades: number) =>
+  Math.min(
+    MAX_STREAK_DIRECTIONS,
+    Math.max(
+      1,
+      requested ||
+        (isStreakFromBlades(requested, blades) ? bladeDirections(blades) : 1),
+    ),
+  );
+
+/**
+ * Reach decides the pass count, not the other way round: the growth is capped
+ * at what stays smooth, so a chain too short to reach cannot be stretched into
+ * one and has to be given another iteration instead. `streakIterations` is the
+ * budget that bounds it.
+ */
+const getStreakIterations = (reach: number, streakIterations: number) => {
+  const maxIterations = Math.min(
+    MAX_STREAK_ITERATIONS,
+    Math.max(1, streakIterations),
+  );
+  let iterations = 1;
+  while (
+    iterations < maxIterations &&
+    streakReach(STREAK_MAX_GROWTH, iterations) < reach
+  ) {
+    iterations++;
+  }
+  return iterations;
+};
+
+/**
+ * The optical axis, projected, in UV. A point in front of the camera on the
+ * axis rather than the middle of the viewport: a sheared or off-centre frustum
+ * moves the principal point, and every family is mirrored through it, so a
+ * flare drawn about the viewport centre would drift against its own source.
+ * One expression covers both projections — the perspective divide is the
+ * identity when w stays 1.
+ */
+const getOpticalCenter = (projectionMatrix: Mat4) => {
+  const axisW = -projectionMatrix[11]! + projectionMatrix[15]! || 1;
+  const axisX = (-projectionMatrix[8]! + projectionMatrix[12]!) / axisW;
+  const axisY = (-projectionMatrix[9]! + projectionMatrix[13]!) / axisW;
+  // Normalized device coordinates to UV. Y flips: the texture origin is
+  // top-left and clip space points up.
+  return [axisX * 0.5 + 0.5, 0.5 - axisY * 0.5];
+};
+
+/** Halvings the bright pass has before a level stops having neighbours to gather from. */
+const getBlurLevels = (blur: number, width: number, height: number) =>
+  Math.min(
+    blur,
+    Math.max(0, Math.floor(Math.log2(Math.min(width, height) / MIN_BLUR_SIZE))),
+  );
+
+/** The families other than streaks, as the main pass' defines. */
+const getFamilyDefines = ({
+  ghosts,
+  ghostIntensity,
+  reversedIntensity,
+  warpedIntensity,
+  haloIntensity,
+}: LensFlareComponent) =>
+  new Set([
+    ...(ghosts > 0 && ghostIntensity > 0 ? ["USE_LENS_FLARE_GHOSTS"] : []),
+    ...(ghosts > 0 && reversedIntensity > 0 ? ["USE_LENS_FLARE_REVERSED"] : []),
+    ...(ghosts > 0 && warpedIntensity > 0 ? ["USE_LENS_FLARE_WARPED"] : []),
+    ...(haloIntensity > 0 ? ["USE_LENS_FLARE_HALO"] : []),
+  ]);
+
+/** Whether any of the three ghost families is drawn. */
+const hasGhostLoop = ({
+  ghosts,
+  ghostIntensity,
+  reversedIntensity,
+  warpedIntensity,
+}: LensFlareComponent) =>
+  ghosts > 0 &&
+  (ghostIntensity > 0 || reversedIntensity > 0 || warpedIntensity > 0);
+
+const getChromaticConstants = (component: LensFlareComponent) => ({
+  LENS_FLARE_CHROMATIC_SAMPLES: component.chromaticSamples,
+  USE_LENS_FLARE_CHROMATIC_ABERRATION: component.chromaticAberration > 0,
+});
+
+/**
+ * Down then straight back up, keeping nothing on the way: a dual filter, not a
+ * pyramid sum. Bloom accumulates every level because a glare is the sum of
+ * every scale; a ghost is one image of the aperture, so what it wants is the
+ * same image band-limited, at the same brightness.
+ */
+function declareBlurChain(
+  { samplers, addRenderPass }: RenderViewContext,
+  bright: ResourceHandle | TextureViewHandle,
+  size: number[],
+  blur: number,
+) {
+  const levels = getBlurLevels(blur, size[0]!, size[1]!);
+  const levelSize = (level: number) => [
+    Math.max(1, Math.ceil(size[0]! / 2 ** level)),
+    Math.max(1, Math.ceil(size[1]! / 2 ** level)),
+  ];
+
+  let smooth = bright;
+  for (let level = 0; level < levels; level++) {
+    [smooth] = addRenderPass({
+      name: `lensFlare.blurDown[${level}]`,
+      shader: downsampleShader,
+      // The plain box, not bloom's anti-flicker weighting: that one is a
+      // non-linear average that pulls bright samples down, and here the
+      // bright samples are the subject. The ceiling in the bright pass is
+      // what keeps them bounded instead.
+      defines: PLAIN_BOX,
+      uniforms: {
+        uTexture: smooth,
+        uTextureSampler: samplers.linear,
+        uDownsample: { intensity: 1 },
+      },
+      colorAttachments: [
+        {
+          texture: { size: levelSize(level + 1) },
+          publish: `lensFlare.blurDown[${level}]`,
+        },
+      ],
+    }) as [ResourceHandle | TextureViewHandle];
+  }
+
+  for (let level = levels - 1; level >= 0; level--) {
+    [smooth] = addRenderPass({
+      name: `lensFlare.blurUp[${level}]`,
+      shader: upsampleShader,
+      uniforms: { uTexture: smooth, uTextureSampler: samplers.linear },
+      colorAttachments: [
+        {
+          texture: { size: levelSize(level) },
+          publish: `lensFlare.blurUp[${level}]`,
+        },
+      ],
+    }) as [ResourceHandle | TextureViewHandle];
+  }
+
+  return smooth;
+}
+
+/** @internal */
+export interface StreakChain {
+  directions: number;
+  iterations: number;
+  /** Stride multiplier from one iteration to the next. */
+  growth: number;
+  /** One direction's band of the atlas. */
+  size: number[];
+}
+
+/** Returns the last iteration's atlas. */
+function declareStreaks(
+  { frameGraph, renderView, samplers, addRenderPass }: RenderViewContext,
+  bright: ResourceHandle | TextureViewHandle,
+  uLensFlare: Record<string, number | number[]>,
+  { directions, iterations, growth, size }: StreakChain,
+): ResourceHandle {
+  const viewId = renderView.cameraEntity.id;
+  const streakConstants = {
+    ...getChromaticConstants(
+      renderView.cameraEntity.postProcessing!.lensFlare!,
+    ),
+    LENS_FLARE_STREAK_DIRECTIONS: directions,
+  };
+  const atlasSize = [size[0]!, size[1]! * directions];
+
+  // Two, ping-ponged: a pass may not read and write one handle, and the
+  // chain is every iteration reading what the last one left.
+  const atlas = [
+    frameGraph.createTexture({
+      label: `lensFlare.streakAtlas0_${viewId}`,
+      width: atlasSize[0]!,
+      height: atlasSize[1]!,
+      format: "rgba16float",
+    }),
+    frameGraph.createTexture({
+      label: `lensFlare.streakAtlas1_${viewId}`,
+      width: atlasSize[0]!,
+      height: atlasSize[1]!,
+      format: "rgba16float",
+    }),
+  ];
+
+  addRenderPass({
+    name: "lensFlare.streakSeed",
+    shader: lensFlareStreakSeedShader,
+    constants: streakConstants,
+    uniforms: {
+      uTexture: bright,
+      uTextureSampler: samplers.linear,
+      uLensFlare,
+    },
+    colorAttachments: [{ texture: atlas[0]!, publish: "lensFlare.streakSeed" }],
+  });
+
+  let streaks = atlas[0]!;
+  for (let iteration = 0; iteration < iterations; iteration++) {
+    const target = atlas[(iteration + 1) % 2]!;
+
+    addRenderPass({
+      name: `lensFlare.streak[${iteration}]`,
+      shader: lensFlareStreakShader,
+      constants: streakConstants,
+      uniforms: {
+        uTexture: streaks,
+        uTextureSampler: samplers.linear,
+        uLensFlare: {
+          ...uLensFlare,
+          streakStride: growth ** iteration,
+        },
+      },
+      colorAttachments: [
+        { texture: target, publish: `lensFlare.streak[${iteration}]` },
+      ],
+    });
+
+    streaks = target;
+  }
+
+  return streaks;
+}
+
+/**
  * Lens flare.
  *
  * After depth of field, so an out-of-focus source flares as its bokeh rather
@@ -170,50 +407,38 @@ const bladeDirections = (blades: number) =>
  */
 const lensFlare: PostProcessingEffect = {
   name: "lensFlare",
-  declare({ frameGraph, renderView, textures, samplers, addRenderPass }) {
+  declare(context) {
+    const { renderView, textures, samplers, addRenderPass } = context;
     const { camera, viewport } = renderView;
     const postProcessing = renderView.cameraEntity.postProcessing!;
     const component = postProcessing.lensFlare!;
-    const viewId = renderView.cameraEntity.id;
-
     const {
       ghostIntensity,
       reversedIntensity,
       warpedIntensity,
       haloIntensity,
       streakIntensity,
+      streakDirections,
+      chromaticAberration,
       ghosts,
     } = component;
-    const useGhosts = ghosts > 0 && ghostIntensity > 0;
-    const useReversed = ghosts > 0 && reversedIntensity > 0;
-    const useWarped = ghosts > 0 && warpedIntensity > 0;
-    const useHalo = haloIntensity > 0;
+    const families = getFamilyDefines(component);
 
     const width = viewport[2];
     const height = viewport[3];
 
-    // Spike axes come from the diaphragm unless a count is named: an anamorphic
-    // streak is a cylindrical element's, not the aperture's, so it has no blade
-    // count to derive from and asks for one directly.
     const { blades } = postProcessing;
-    const requested = component.streakDirections;
-    const fromBlades = requested < 1 && blades >= 3;
-    const directions = Math.min(
-      MAX_STREAK_DIRECTIONS,
-      Math.max(1, requested || (fromBlades ? bladeDirections(blades) : 1)),
-    );
+    const fromBlades = isStreakFromBlades(streakDirections, blades);
+    const directions = getStreakDirections(streakDirections, blades);
 
     // A rounded blade has no straight edge to diffract off, so the spikes it
     // produces fade as the diaphragm approaches a circle.
     const curvature = fromBlades ? postProcessing.bladeCurvature : 0;
     const useStreaks = streakIntensity > 0 && curvature < 1;
 
-    if (!useGhosts && !useReversed && !useWarped && !useHalo && !useStreaks) {
-      return;
-    }
+    if (!families.size && !useStreaks) return;
 
     const blur = Math.max(0, Math.round(component.blur));
-    const { chromaticAberration } = component;
 
     const brightWidth = Math.max(1, Math.ceil(width / BRIGHT_DIVISOR));
     const brightHeight = Math.max(1, Math.ceil(height / BRIGHT_DIVISOR));
@@ -226,33 +451,8 @@ const lensFlare: PostProcessingEffect = {
     // resolution.
     const reach = (component.streakLength * streakWidth) / 2;
 
-    // Reach decides the pass count, not the other way round: the growth is
-    // capped at what stays smooth, so a chain too short to reach cannot be
-    // stretched into one and has to be given another iteration instead.
-    // `streakIterations` is the budget that bounds it.
-    const maxIterations = Math.min(
-      MAX_STREAK_ITERATIONS,
-      Math.max(1, component.streakIterations),
-    );
-    let iterations = 1;
-    while (
-      iterations < maxIterations &&
-      streakReach(STREAK_MAX_GROWTH, iterations) < reach
-    ) {
-      iterations++;
-    }
+    const iterations = getStreakIterations(reach, component.streakIterations);
     const growth = streakGrowth(reach, iterations);
-
-    // The optical axis, projected. A point in front of the camera on the axis
-    // rather than the middle of the viewport: a sheared or off-centre frustum
-    // moves the principal point, and every family is mirrored through it, so a
-    // flare drawn about the viewport centre would drift against its own source.
-    // One expression covers both projections — the perspective divide is the
-    // identity when w stays 1.
-    const { projectionMatrix } = camera;
-    const axisW = -projectionMatrix[11]! + projectionMatrix[15]! || 1;
-    const axisX = (-projectionMatrix[8]! + projectionMatrix[12]!) / axisW;
-    const axisY = (-projectionMatrix[9]! + projectionMatrix[13]!) / axisW;
 
     // Bloom's pyramid holds the same bright pixels blurred to the same scales,
     // so a scene already paying for it can read that instead. Its levels are
@@ -264,9 +464,7 @@ const lensFlare: PostProcessingEffect = {
         : undefined;
 
     const uLensFlare = {
-      // Normalized device coordinates to UV. Y flips: the texture origin is
-      // top-left and clip space points up.
-      center: [axisX * 0.5 + 0.5, 0.5 - axisY * 0.5],
+      center: getOpticalCenter(camera.projectionMatrix),
       aspect: [width / height, 1],
 
       tint: component.tint,
@@ -304,11 +502,6 @@ const lensFlare: PostProcessingEffect = {
       streakStride: 1,
     };
 
-    const constants = {
-      LENS_FLARE_CHROMATIC_SAMPLES: component.chromaticSamples,
-      USE_LENS_FLARE_CHROMATIC_ABERRATION: chromaticAberration > 0,
-    };
-
     // What the spikes grow out of: sharp, because a spike is the diffraction of
     // a peak and blurring the peak first spreads it into a band.
     let bright: ResourceHandle | TextureViewHandle;
@@ -335,149 +528,37 @@ const lensFlare: PostProcessingEffect = {
           },
         ],
       }) as [ResourceHandle | TextureViewHandle];
-      smooth = bright;
-
-      // Halvings the bright pass has before a level stops having neighbours to
-      // gather from.
-      const levels = Math.min(
+      smooth = declareBlurChain(
+        context,
+        bright,
+        [brightWidth, brightHeight],
         blur,
-        Math.max(
-          0,
-          Math.floor(
-            Math.log2(Math.min(brightWidth, brightHeight) / MIN_BLUR_SIZE),
-          ),
-        ),
       );
-      const levelSize = (level: number) => [
-        Math.max(1, Math.ceil(brightWidth / 2 ** level)),
-        Math.max(1, Math.ceil(brightHeight / 2 ** level)),
-      ];
-
-      // Down then straight back up, keeping nothing on the way: a dual filter,
-      // not a pyramid sum. Bloom accumulates every level because a glare is the
-      // sum of every scale; a ghost is one image of the aperture, so what it
-      // wants is the same image band-limited, at the same brightness.
-      for (let level = 0; level < levels; level++) {
-        [smooth] = addRenderPass({
-          name: `lensFlare.blurDown[${level}]`,
-          shader: downsampleShader,
-          // The plain box, not bloom's anti-flicker weighting: that one is a
-          // non-linear average that pulls bright samples down, and here the
-          // bright samples are the subject. The ceiling in the bright pass is
-          // what keeps them bounded instead.
-          defines: PLAIN_BOX,
-          uniforms: {
-            uTexture: smooth,
-            uTextureSampler: samplers.linear,
-            uDownsample: { intensity: 1 },
-          },
-          colorAttachments: [
-            {
-              texture: { size: levelSize(level + 1) },
-              publish: `lensFlare.blurDown[${level}]`,
-            },
-          ],
-        }) as [ResourceHandle | TextureViewHandle];
-      }
-
-      for (let level = levels - 1; level >= 0; level--) {
-        [smooth] = addRenderPass({
-          name: `lensFlare.blurUp[${level}]`,
-          shader: upsampleShader,
-          uniforms: { uTexture: smooth, uTextureSampler: samplers.linear },
-          colorAttachments: [
-            {
-              texture: { size: levelSize(level) },
-              publish: `lensFlare.blurUp[${level}]`,
-            },
-          ],
-        }) as [ResourceHandle | TextureViewHandle];
-      }
     }
 
-    let streaks: ResourceHandle | undefined;
-    if (useStreaks) {
-      const streakConstants = {
-        ...constants,
-        LENS_FLARE_STREAK_DIRECTIONS: directions,
-      };
-      const atlasSize = [streakWidth, streakHeight * directions];
-
-      // Two, ping-ponged: a pass may not read and write one handle, and the
-      // chain is every iteration reading what the last one left.
-      const atlas = [
-        frameGraph.createTexture({
-          label: `lensFlare.streakAtlas0_${viewId}`,
-          width: atlasSize[0]!,
-          height: atlasSize[1]!,
-          format: "rgba16float",
-        }),
-        frameGraph.createTexture({
-          label: `lensFlare.streakAtlas1_${viewId}`,
-          width: atlasSize[0]!,
-          height: atlasSize[1]!,
-          format: "rgba16float",
-        }),
-      ];
-
-      addRenderPass({
-        name: "lensFlare.streakSeed",
-        shader: lensFlareStreakSeedShader,
-        constants: streakConstants,
-        uniforms: {
-          uTexture: bright,
-          uTextureSampler: samplers.linear,
-          uLensFlare,
-        },
-        colorAttachments: [
-          { texture: atlas[0]!, publish: "lensFlare.streakSeed" },
-        ],
-      });
-
-      streaks = atlas[0]!;
-      for (let iteration = 0; iteration < iterations; iteration++) {
-        const target = atlas[(iteration + 1) % 2]!;
-
-        addRenderPass({
-          name: `lensFlare.streak[${iteration}]`,
-          shader: lensFlareStreakShader,
-          constants: streakConstants,
-          uniforms: {
-            uTexture: streaks,
-            uTextureSampler: samplers.linear,
-            uLensFlare: {
-              ...uLensFlare,
-              streakStride: growth ** iteration,
-            },
-          },
-          colorAttachments: [
-            { texture: target, publish: `lensFlare.streak[${iteration}]` },
-          ],
-        });
-
-        streaks = target;
-      }
-    }
+    const streaks = useStreaks
+      ? declareStreaks(context, bright, uLensFlare, {
+          directions,
+          iterations,
+          growth,
+          size: [streakWidth, streakHeight],
+        })
+      : undefined;
 
     addRenderPass({
       name: "lensFlare.main",
       shader: lensFlareMainShader,
       defines: new Set([
-        ...(useGhosts ? ["USE_LENS_FLARE_GHOSTS"] : []),
-        ...(useReversed ? ["USE_LENS_FLARE_REVERSED"] : []),
-        ...(useWarped ? ["USE_LENS_FLARE_WARPED"] : []),
-        ...(useHalo ? ["USE_LENS_FLARE_HALO"] : []),
+        ...families,
         ...(streaks ? ["USE_LENS_FLARE_STREAKS"] : []),
       ]),
       constants: {
-        ...constants,
+        ...getChromaticConstants(component),
         // Only what this variant declares: pex-gpu narrows a stage's constants
         // to the overrides its entry point references, so an undeclared one is
         // dropped rather than fatal — but a variant that never compiles the
         // ghost loop has no business naming its bound.
-        ...((useGhosts || useReversed || useWarped) && {
-          LENS_FLARE_GHOSTS: ghosts,
-        }),
+        ...(hasGhostLoop(component) && { LENS_FLARE_GHOSTS: ghosts }),
         ...(streaks && { LENS_FLARE_STREAK_DIRECTIONS: directions }),
       },
       uniforms: {

@@ -9,6 +9,20 @@ import type { PostProcessingEffect } from "../post-processing.js";
 
 const isHistoryValid = createHistoryTracker();
 
+/** Each input is only tested for presence. */
+const getResolveDefines = (
+  velocity: unknown,
+  previousDepth: unknown,
+  responsive: unknown,
+  emissive: unknown,
+) =>
+  new Set([
+    ...(velocity ? ["USE_TAA_VELOCITY"] : []),
+    ...(previousDepth ? ["USE_TAA_DISOCCLUSION"] : []),
+    ...(responsive ? ["USE_TAA_RESPONSIVE"] : []),
+    ...(emissive ? ["USE_TAA_EMISSIVE"] : []),
+  ]);
+
 /**
  * Temporal antialiasing.
  *
@@ -108,12 +122,12 @@ const taa: PostProcessingEffect = {
       emissive &&
       createHistoryPair(frameGraph, "taa.emissiveHistory", viewId, descriptor);
 
-    const defines = new Set([
-      ...(velocity ? ["USE_TAA_VELOCITY"] : []),
-      ...(previousDepth ? ["USE_TAA_DISOCCLUSION"] : []),
-      ...(responsive ? ["USE_TAA_RESPONSIVE"] : []),
-      ...(emissiveHistories ? ["USE_TAA_EMISSIVE"] : []),
-    ]);
+    const defines = getResolveDefines(
+      velocity,
+      previousDepth,
+      responsive,
+      emissive,
+    );
 
     // Undoes this frame's raster offset when reading depth or motion vectors.
     // NDC to UV, hence the sign flip on Y — the same conversion motion vectors

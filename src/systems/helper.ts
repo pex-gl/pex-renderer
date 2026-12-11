@@ -11,7 +11,7 @@ import { FAR_ENOUGH, TEMP_MAT4, TEMP_VEC3 } from "../utils.js";
 import type { CameraView } from "cameras";
 import type { GeomBuilder } from "geom-builder";
 import type { AABB } from "pex-geom";
-import type { Mat4, TypedArray, Vec3 } from "pex-math";
+import type { Mat4, Quat, TypedArray, Vec3 } from "pex-math";
 import type { Vec3Elements } from "../utils.js";
 import type { Color, CameraRenderView, System } from "../types.js";
 import type {
@@ -299,12 +299,12 @@ const getSpotLight = (spotLight: SpotLightComponentOptions) => {
     );
   }
 
-  if (bounded) return edges.concat(circles);
-
   // One dash per circle step keeps the circles evenly dashed.
-  return getDashedPositions(edges, UNBOUNDED_DASHES).concat(
-    getDashedPositions(circles, 1),
-  );
+  return bounded
+    ? edges.concat(circles)
+    : getDashedPositions(edges, UNBOUNDED_DASHES).concat(
+        getDashedPositions(circles, 1),
+      );
 };
 
 const areaLightCircleOptions = { axis: [0, 1], radius: 0.5 };
@@ -489,6 +489,73 @@ const getVertexAttributeData = (
   ];
   return attribute && getAttributeData(attribute);
 };
+const setVec3At = (out: Vec3, data: GeometryAttributeData, index: number) => {
+  if (isFlatArray(data)) {
+    avec3.set(out as unknown as TypedArray, 0, data, index);
+  } else {
+    vec3.set(out, data[index] as Vec3);
+  }
+};
+
+const setQuatAt = (out: Quat, data: GeometryAttributeData, index: number) => {
+  if (isFlatArray(data)) {
+    avec4.set(out as unknown as TypedArray, 0, data, index);
+  } else {
+    quat.set(out, data[index] as Quat);
+  }
+};
+
+/**
+ * A geometry's instanced offset, scale and rotation, read one instance at a
+ * time.
+ *
+ * @internal
+ */
+export interface InstanceTransform {
+  offsets: GeometryAttributeData | undefined;
+  scales: GeometryAttributeData | undefined;
+  rotations: GeometryAttributeData | undefined;
+  offset: Vec3;
+  scale: Vec3;
+  rotation: Quat;
+}
+
+const createInstanceTransform = (
+  geometry: GeometryComponentOptions,
+): InstanceTransform => {
+  const offsets = geometry.offsets as GeometryAttributeData | undefined;
+  const scales = geometry.scales as GeometryAttributeData | undefined;
+  const rotations = geometry.rotations as GeometryAttributeData | undefined;
+  return {
+    offsets,
+    scales,
+    rotations,
+    offset: vec3.create(),
+    scale: [1, 1, 1],
+    rotation: quat.create(),
+  };
+};
+
+/** Reads one instance, its rotation into TEMP_MAT4. */
+const readInstanceTransform = (instance: InstanceTransform, index: number) => {
+  const { offsets, scales, rotations } = instance;
+  if (offsets) setVec3At(instance.offset, offsets, index);
+  if (scales) setVec3At(instance.scale, scales, index);
+  if (!rotations) return;
+  setQuatAt(instance.rotation, rotations, index);
+  mat4.fromQuat(TEMP_MAT4, instance.rotation);
+};
+
+const applyInstanceTransform = (point: Vec3, instance: InstanceTransform) => {
+  if (instance.scales) {
+    point[0]! *= instance.scale[0]!;
+    point[1]! *= instance.scale[1]!;
+    point[2]! *= instance.scale[2]!;
+  }
+  if (instance.rotations) vec3.multMat4(point, TEMP_MAT4);
+  if (instance.offsets) vec3.add(point, instance.offset);
+};
+
 const getVertexVector = (
   geometry: GeometryComponentOptions,
   attributeName: string,
@@ -502,90 +569,32 @@ const getVertexVector = (
 
   const instances = geometry.instanceCount || 1;
 
-  const isAttributeFlatArray = isFlatArray(attribute);
-  const isPositionsFlatArray = isFlatArray(positions);
-  const positionCount = positions.length / (isPositionsFlatArray ? 3 : 1);
+  const positionCount = positions.length / (isFlatArray(positions) ? 3 : 1);
 
-  const offsets = geometry.offsets as GeometryAttributeData | undefined;
-  const isOffsetsFlatArray = !!offsets && isFlatArray(offsets);
-
-  const scales = geometry.scales as GeometryAttributeData | undefined;
-  const isScalesFlatArray = !!scales && isFlatArray(scales);
-
-  const rotations = geometry.rotations as GeometryAttributeData | undefined;
-  const isRotationsFlatArray = !!rotations && isFlatArray(rotations);
+  // TODO: gc
+  const instance = createInstanceTransform(geometry);
 
   const lines: Vec3[] = Array.from({ length: instances * positionCount * 2 });
 
   let cellIndex = 0;
-  // TODO: gc
-  const offset = vec3.create();
-  const scale = [1, 1, 1];
-  const rotation = quat.create();
   mat4.identity(TEMP_MAT4);
 
   const worldPosition = vec3.create();
   const vector = vec3.create();
 
   for (let i = 0; i < instances; i++) {
-    if (offsets) {
-      if (isOffsetsFlatArray) {
-        avec3.set(offset as unknown as TypedArray, 0, offsets, i);
-      } else {
-        vec3.set(offset, offsets[i]!);
-      }
-    }
-    if (scales) {
-      if (isScalesFlatArray) {
-        avec3.set(scale as unknown as TypedArray, 0, scales, i);
-      } else {
-        vec3.set(scale, scales[i]!);
-      }
-    }
-    if (rotations) {
-      if (isRotationsFlatArray) {
-        avec4.set(rotation as unknown as TypedArray, 0, rotations, i);
-      } else {
-        quat.set(rotation, rotations[i]!);
-      }
-      mat4.fromQuat(TEMP_MAT4, rotation);
-    }
+    readInstanceTransform(instance, i);
 
     for (let j = 0; j < positionCount; j++) {
-      if (isPositionsFlatArray) {
-        avec3.set(worldPosition as unknown as TypedArray, 0, positions, j);
-      } else {
-        vec3.set(worldPosition, positions[j]!);
-      }
-      if (isAttributeFlatArray) {
-        avec3.set(vector as unknown as TypedArray, 0, attribute, j);
-      } else {
-        vec3.set(vector, attribute[j]!);
-      }
+      setVec3At(worldPosition, positions, j);
+      setVec3At(vector, attribute, j);
 
       vec3.set(TEMP_VEC3, worldPosition);
       vec3.addScaled(TEMP_VEC3, vector, size);
       vec3.set(vector, TEMP_VEC3);
 
-      if (scales) {
-        worldPosition[0]! *= scale[0]!;
-        worldPosition[1]! *= scale[1]!;
-        worldPosition[2]! *= scale[2]!;
-
-        vector[0]! *= scale[0]!;
-        vector[1]! *= scale[1]!;
-        vector[2]! *= scale[2]!;
-      }
-
-      if (rotations) {
-        vec3.multMat4(worldPosition, TEMP_MAT4);
-        vec3.multMat4(vector, TEMP_MAT4);
-      }
-
-      if (offsets) {
-        vec3.add(worldPosition, offset);
-        vec3.add(vector, offset);
-      }
+      applyInstanceTransform(worldPosition, instance);
+      applyInstanceTransform(vector, instance);
 
       vec3.multMat4(worldPosition, modelMatrix);
       vec3.multMat4(vector, modelMatrix);
@@ -661,6 +670,16 @@ export interface HelperSystem extends Omit<System, "update"> {
     color: Color | Color[] | undefined,
     lineWidth: number,
     modelMatrix?: Mat4,
+  ) => void;
+  /** @internal */
+  addVertexHelpers: (builder: HelperGeometry, entity: Entity) => void;
+  /** @internal */
+  addLightHelpers: (builder: HelperGeometry, entity: Entity) => void;
+  /** @internal */
+  addEntityHelpers: (
+    entity: Entity,
+    helperEntities: HelperEntities,
+    renderView: CameraRenderView,
   ) => void;
   update: (
     entities: Entity[],
@@ -747,6 +766,142 @@ export default (): HelperSystem => ({
       builder.addVertexColor(vertexColor);
     }
   },
+  addVertexHelpers(builder: HelperGeometry, entity: Entity) {
+    const modelMatrix = entity._transform?.modelMatrix;
+    const helpers = Array.isArray(entity.vertexHelper)
+      ? entity.vertexHelper
+      : [entity.vertexHelper!];
+    for (let j = 0; j < helpers.length; j++) {
+      const helper = helpers[j]!;
+      if (entity.geometry![helper.attribute as keyof GeometryComponent]) {
+        this.addToBuilder(
+          builder,
+          getVertexVector(
+            entity.geometry!,
+            helper.attribute,
+            helper.size,
+            modelMatrix!,
+          ),
+          helper.color,
+          this.lineWidth * 0.2, // Vertex helpers are usually denser
+        );
+      }
+    }
+  },
+  addLightHelpers(builder: HelperGeometry, entity: Entity) {
+    const modelMatrix = entity._transform?.modelMatrix;
+    const { lineWidth } = this;
+
+    if (entity.directionalLight) {
+      this.addToBuilder(
+        builder,
+        getDirectionalLight(entity),
+        entity.directionalLight.color,
+        lineWidth,
+        getUnscaledMatrix(modelMatrix),
+      );
+    }
+    if (entity.pointLight) {
+      this.addToBuilder(
+        builder,
+        getPointLight(entity.pointLight),
+        entity.pointLight.color,
+        lineWidth,
+        getLightRangeMatrix(entity.pointLight.range, modelMatrix),
+      );
+    }
+    if (entity.spotLight) {
+      this.addToBuilder(
+        builder,
+        getSpotLight(entity.spotLight),
+        entity.spotLight.color,
+        lineWidth,
+        getLightRangeMatrix(entity.spotLight.range, modelMatrix),
+      );
+    }
+    if (entity.areaLight) {
+      this.addToBuilder(
+        builder,
+        getAreaLight(entity),
+        entity.areaLight.color,
+        lineWidth,
+        modelMatrix,
+      );
+    }
+  },
+  addEntityHelpers(
+    entity: Entity,
+    helperEntities: HelperEntities,
+    renderView: CameraRenderView,
+  ) {
+    const geomBuilder = helperEntities[0].geometry;
+    const geomOverlayBuilder = helperEntities[1].geometry;
+    const geomBiasedBuilder = helperEntities[2].geometry;
+
+    const modelMatrix = entity._transform?.modelMatrix;
+    const { lineWidth } = this;
+
+    if (entity.transform?.worldBounds && entity.boundingBoxHelper) {
+      this.addToBuilder(
+        geomBiasedBuilder,
+        getBBoxPositionsList(entity.transform.worldBounds),
+        entity.boundingBoxHelper.color,
+        lineWidth,
+      );
+    }
+
+    if (entity.vertexHelper) this.addVertexHelpers(geomBuilder, entity);
+
+    if (entity.skin && entity.skeletonHelper) {
+      this.addToBuilder(
+        geomOverlayBuilder,
+        getSkeleton(entity.skin, modelMatrix!),
+        entity.skeletonHelper.color,
+        lineWidth,
+        modelMatrix,
+      );
+    }
+
+    if (entity.lightHelper) this.addLightHelpers(geomBuilder, entity);
+
+    if (entity.cameraHelper && entity.camera?._inverseProjectionMatrix) {
+      if (renderView.camera === entity.camera) {
+        this.addToBuilder(
+          geomOverlayBuilder,
+          getViewfinder(entity.camera, entity.cameraHelper),
+          entity.cameraHelper.color,
+          lineWidth * 0.5,
+          modelMatrix,
+        );
+      } else {
+        this.addToBuilder(
+          geomBuilder,
+          getCamera(entity.camera),
+          entity.cameraHelper.color,
+          lineWidth,
+          modelMatrix,
+        );
+      }
+    }
+    if (entity.gridHelper) {
+      this.addToBuilder(
+        geomBuilder,
+        getGrid(entity.gridHelper),
+        entity.gridHelper.color,
+        lineWidth,
+        modelMatrix,
+      );
+    }
+    if (entity.axesHelper) {
+      this.addToBuilder(
+        geomBiasedBuilder,
+        AXES_POSITIONS.map((p) => [...p]),
+        AXES_COLORS.map((p) => [...p]),
+        lineWidth,
+        modelMatrix,
+      );
+    }
+  },
   update(
     entities: Entity[],
     { renderView, renderEngine }: HelperUpdateOptions,
@@ -755,139 +910,10 @@ export default (): HelperSystem => ({
 
     const helperEntities = (this.cache[cacheId] ||= this.getEntities(cacheId));
 
-    const [
-      { geometry: geomBuilder },
-      { geometry: geomOverlayBuilder },
-      { geometry: geomBiasedBuilder },
-    ] = helperEntities;
-
-    geomBuilder.reset();
-    geomOverlayBuilder.reset();
-    geomBiasedBuilder.reset();
+    for (const { geometry } of helperEntities) geometry.reset();
 
     for (let i = 0; i < entities.length; i++) {
-      const entity = entities[i]!;
-
-      const modelMatrix = entity._transform?.modelMatrix;
-      const { lineWidth } = this;
-
-      if (entity.transform?.worldBounds && entity.boundingBoxHelper) {
-        this.addToBuilder(
-          geomBiasedBuilder,
-          getBBoxPositionsList(entity.transform.worldBounds),
-          entity.boundingBoxHelper.color,
-          lineWidth,
-        );
-      }
-
-      if (entity.vertexHelper) {
-        const helpers = Array.isArray(entity.vertexHelper)
-          ? entity.vertexHelper
-          : [entity.vertexHelper];
-        for (let j = 0; j < helpers.length; j++) {
-          const helper = helpers[j]!;
-          if (entity.geometry![helper.attribute as keyof GeometryComponent]) {
-            this.addToBuilder(
-              geomBuilder,
-              getVertexVector(
-                entity.geometry!,
-                helper.attribute,
-                helper.size,
-                modelMatrix!,
-              ),
-              helper.color,
-              lineWidth * 0.2, // Vertex helpers are usually denser
-            );
-          }
-        }
-      }
-
-      if (entity.skin && entity.skeletonHelper) {
-        this.addToBuilder(
-          geomOverlayBuilder,
-          getSkeleton(entity.skin, modelMatrix!),
-          entity.skeletonHelper.color,
-          lineWidth,
-          modelMatrix,
-        );
-      }
-
-      if (entity.lightHelper) {
-        if (entity.directionalLight) {
-          this.addToBuilder(
-            geomBuilder,
-            getDirectionalLight(entity),
-            entity.directionalLight.color,
-            lineWidth,
-            getUnscaledMatrix(modelMatrix),
-          );
-        }
-        if (entity.pointLight) {
-          this.addToBuilder(
-            geomBuilder,
-            getPointLight(entity.pointLight),
-            entity.pointLight.color,
-            lineWidth,
-            getLightRangeMatrix(entity.pointLight.range, modelMatrix),
-          );
-        }
-        if (entity.spotLight) {
-          this.addToBuilder(
-            geomBuilder,
-            getSpotLight(entity.spotLight),
-            entity.spotLight.color,
-            lineWidth,
-            getLightRangeMatrix(entity.spotLight.range, modelMatrix),
-          );
-        }
-        if (entity.areaLight) {
-          this.addToBuilder(
-            geomBuilder,
-            getAreaLight(entity),
-            entity.areaLight.color,
-            lineWidth,
-            modelMatrix,
-          );
-        }
-      }
-
-      if (entity.cameraHelper && entity.camera?._inverseProjectionMatrix) {
-        if (renderView.camera === entity.camera) {
-          this.addToBuilder(
-            geomOverlayBuilder,
-            getViewfinder(entity.camera, entity.cameraHelper),
-            entity.cameraHelper.color,
-            lineWidth * 0.5,
-            modelMatrix,
-          );
-        } else {
-          this.addToBuilder(
-            geomBuilder,
-            getCamera(entity.camera),
-            entity.cameraHelper.color,
-            lineWidth,
-            modelMatrix,
-          );
-        }
-      }
-      if (entity.gridHelper) {
-        this.addToBuilder(
-          geomBuilder,
-          getGrid(entity.gridHelper),
-          entity.gridHelper.color,
-          lineWidth,
-          modelMatrix,
-        );
-      }
-      if (entity.axesHelper) {
-        this.addToBuilder(
-          geomBiasedBuilder,
-          AXES_POSITIONS.map((p) => [...p]),
-          AXES_COLORS.map((p) => [...p]),
-          lineWidth,
-          modelMatrix,
-        );
-      }
+      this.addEntityHelpers(entities[i]!, helperEntities, renderView);
     }
 
     for (let i = 0; i < helperEntities.length; i++) {

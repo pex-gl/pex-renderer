@@ -78,6 +78,13 @@ export interface ShadowMappingMethods {
     light: ShadowCastingLightComponentOptions,
     scope: string,
   ): LightShadow;
+  fitPerspectiveDepth(
+    shadow: LightShadow,
+    light: ShadowCastingLightComponentOptions,
+    near: number,
+    far: number,
+  ): void;
+  fitOrthographicDepth(shadow: LightShadow, sceneBboxInLightSpace: AABB): void;
   computeLightProperties(
     lightEntity: Entity,
     light: ShadowCastingLightComponentOptions,
@@ -90,6 +97,7 @@ export interface ShadowMappingMethods {
     participants: Entity[],
     shadow: LightShadow,
   ): void;
+  getShadowCasters(entities: Entity[], scope: string): ShadowCaster[];
   createShadowMapBucket(
     size: number,
     count: number,
@@ -167,6 +175,101 @@ const shadowParticipants = (entities: Entity[]) =>
       entity.transform?.worldBounds &&
       (entity.material?.castShadows || entity.material?.receiveShadows),
   );
+
+/** Depth range along the light's -z: [near, far]. */
+const TEMP_DEPTH_RANGE = [Infinity, 0];
+
+/** Grows the light's light-space box and `depthRange` by a participant's corners. */
+const includeInLightSpace = (
+  light: ShadowCastingLightComponentOptions,
+  worldBounds: AABB,
+  depthRange: number[],
+) => {
+  const corners = aabb.getCorners(worldBounds, TEMP_BOUNDS_POINTS);
+  for (let c = 0; c < corners.length; c++) {
+    const p = vec3.multMat4(corners[c]!, light._viewMatrix!);
+    aabb.includePoint(light._sceneBboxInLightSpace!, p);
+    // Depth is measured along -z. Corners behind the light describe nothing
+    // the map can hold, and letting them through is what collapses near.
+    const distance = -p[2]!;
+    if (distance <= 0) continue;
+    if (distance < depthRange[0]!) depthRange[0] = distance;
+    if (distance > depthRange[1]!) depthRange[1] = distance;
+  }
+};
+
+/**
+ * Light radius as a UV fraction of the shadow map, measured at the plane the
+ * projection defines so PCSS penumbra scaling is geometrically correct:
+ * - orthographic (directional): the frustum has a constant cross-section.
+ * - perspective (spot/area): the frustum width at the near plane, 2·near·tan(halfFov).
+ */
+const updateRadiusUV = (
+  shadow: LightShadow,
+  lightEntity: Entity,
+  light: ShadowCastingLightComponentOptions,
+) => {
+  if (lightEntity.directionalLight) {
+    const size = aabb.size(light._sceneBboxInLightSpace!, TEMP_VEC3);
+    shadow.radiusUV[0] = light.bulbRadius! / size[0]!;
+    shadow.radiusUV[1] = light.bulbRadius! / size[1]!;
+    return;
+  }
+  const halfFov = lightEntity.spotLight
+    ? lightEntity.spotLight.outerConeAngle
+    : Math.PI / 4;
+  const nearPlaneSize = 2 * shadow.near * Math.tan(halfFov);
+  const { areaLight } = lightEntity;
+  const extentX = areaLight ? 2 * vec3.length(areaLight._halfExtentX!) : 1;
+  const extentY = areaLight ? 2 * vec3.length(areaLight._halfExtentY!) : 1;
+  shadow.radiusUV[0] = (light.bulbRadius! * extentX) / nearPlaneSize;
+  shadow.radiusUV[1] = (light.bulbRadius! * extentY) / nearPlaneSize;
+};
+
+/** @internal */
+export interface ShadowCaster {
+  entity: Entity;
+  light: ShadowCastingLightComponentOptions;
+  kind: LightKind;
+  shadow: LightShadow;
+}
+
+/** @internal */
+export interface ShadowMapBucket {
+  index: number;
+  count: number;
+  size: number;
+  cubemap: boolean;
+}
+
+/**
+ * Bucket index is the binding the shader samples; layer is the slot within it.
+ * Both are read back off the shadow by the renderer.
+ */
+const assignShadowMapBuckets = (
+  casters: ShadowCaster[],
+): Map<string, ShadowMapBucket> => {
+  const buckets = new Map<string, ShadowMapBucket>();
+  for (const { light, shadow } of casters) {
+    const size = light.shadowMapSize!;
+    const key = bucketKey(shadow.cubemap, size);
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      // Indices are per kind: the shader dispatches over 2D and cube bindings
+      // separately.
+      let index = 0;
+      for (const other of buckets.values()) {
+        if (other.cubemap === shadow.cubemap) index++;
+      }
+      bucket = { index, count: 0, size, cubemap: shadow.cubemap };
+      buckets.set(key, bucket);
+    }
+    shadow.bucket = bucket.index;
+    shadow.layer = bucket.count;
+    bucket.count++;
+  }
+  return buckets;
+};
 
 /**
  * Shadow mapping methods, composed into the render-pipeline-system.
@@ -256,6 +359,36 @@ export default ({
     computeFrustumPlanes(TEMP_FRUSTUM, TEMP_MAT4, light._viewMatrix!);
     return (worldBounds: AABB) => isAABBInFrustum(worldBounds, TEMP_FRUSTUM);
   },
+  fitPerspectiveDepth(
+    shadow: LightShadow,
+    light: ShadowCastingLightComponentOptions,
+    near: number,
+    far: number,
+  ) {
+    // Nothing in reach: keep a valid frustum rather than a degenerate one.
+    if (!Number.isFinite(near) || far <= 0) {
+      near = MIN_NEAR;
+      far = MIN_NEAR * 2;
+    }
+    // `range` is where the light stops contributing, so nothing beyond it can
+    // shadow anything.
+    const range = lightRange(light);
+    if (range > 0) far = Math.min(far, range);
+
+    shadow.near = Math.max(MIN_NEAR, near);
+    shadow.far = Math.max(shadow.near + MIN_NEAR, far);
+  },
+  /**
+   * An orthographic light has no apex, so its transform position carries no
+   * meaning and "in front" is not a constraint: the box has to span every
+   * participant along the light axis or casters on the far side of that position
+   * get clipped out of the map. Negative near is legal here.
+   */
+  fitOrthographicDepth(shadow: LightShadow, sceneBboxInLightSpace: AABB) {
+    const [boxMin, boxMax] = sceneBboxInLightSpace as [Vec3, Vec3];
+    shadow.near = boxMax[2] === -Infinity ? MIN_NEAR : -boxMax[2]!;
+    shadow.far = Math.max(shadow.near + MIN_NEAR, -boxMin[2]!);
+  },
   computeLightProperties(
     lightEntity: Entity,
     light: ShadowCastingLightComponentOptions,
@@ -276,69 +409,27 @@ export default ({
       : null;
 
     aabb.empty(light._sceneBboxInLightSpace);
-    let near = Infinity;
-    let far = 0;
+    TEMP_DEPTH_RANGE[0] = Infinity;
+    TEMP_DEPTH_RANGE[1] = 0;
 
     for (let i = 0; i < participants.length; i++) {
-      const entity = participants[i]!;
-      const worldBounds = entity.transform!.worldBounds!;
+      const worldBounds = participants[i]!.transform!.worldBounds!;
       if (inVolume && !inVolume(worldBounds)) continue;
-
-      const corners = aabb.getCorners(worldBounds, TEMP_BOUNDS_POINTS);
-      for (let c = 0; c < corners.length; c++) {
-        const p = vec3.multMat4(corners[c]!, light._viewMatrix!);
-        aabb.includePoint(light._sceneBboxInLightSpace, p);
-        // Depth is measured along -z. Corners behind the light describe nothing
-        // the map can hold, and letting them through is what collapses near.
-        const distance = -p[2]!;
-        if (distance <= 0) continue;
-        if (distance < near) near = distance;
-        if (distance > far) far = distance;
-      }
+      includeInLightSpace(light, worldBounds, TEMP_DEPTH_RANGE);
     }
 
     if (perspective) {
-      // Nothing in reach: keep a valid frustum rather than a degenerate one.
-      if (!Number.isFinite(near) || far <= 0) {
-        near = MIN_NEAR;
-        far = MIN_NEAR * 2;
-      }
-      // `range` is where the light stops contributing, so nothing beyond it can
-      // shadow anything.
-      const range = lightRange(light);
-      if (range > 0) far = Math.min(far, range);
-
-      shadow.near = Math.max(MIN_NEAR, near);
-      shadow.far = Math.max(shadow.near + MIN_NEAR, far);
+      this.fitPerspectiveDepth(
+        shadow,
+        light,
+        TEMP_DEPTH_RANGE[0],
+        TEMP_DEPTH_RANGE[1],
+      );
     } else {
-      // An orthographic light has no apex, so its transform position carries no
-      // meaning and "in front" is not a constraint: the box has to span every
-      // participant along the light axis or casters on the far side of that
-      // position get clipped out of the map. Negative near is legal here.
-      const [boxMin, boxMax] = light._sceneBboxInLightSpace as [Vec3, Vec3];
-      shadow.near = boxMax[2] === -Infinity ? MIN_NEAR : -boxMax[2]!;
-      shadow.far = Math.max(shadow.near + MIN_NEAR, -boxMin[2]!);
+      this.fitOrthographicDepth(shadow, light._sceneBboxInLightSpace);
     }
 
-    // Light radius as a UV fraction of the shadow map, measured at the plane the
-    // projection defines so PCSS penumbra scaling is geometrically correct:
-    // - orthographic (directional): the frustum has a constant cross-section.
-    // - perspective (spot/area): the frustum width at the near plane, 2·near·tan(halfFov).
-    if (lightEntity.directionalLight) {
-      const size = aabb.size(light._sceneBboxInLightSpace, TEMP_VEC3);
-      shadow.radiusUV[0] = light.bulbRadius! / size[0]!;
-      shadow.radiusUV[1] = light.bulbRadius! / size[1]!;
-    } else {
-      const halfFov = lightEntity.spotLight
-        ? lightEntity.spotLight.outerConeAngle
-        : Math.PI / 4;
-      const nearPlaneSize = 2 * shadow.near * Math.tan(halfFov);
-      const { areaLight } = lightEntity;
-      const extentX = areaLight ? 2 * vec3.length(areaLight._halfExtentX!) : 1;
-      const extentY = areaLight ? 2 * vec3.length(areaLight._halfExtentY!) : 1;
-      shadow.radiusUV[0] = (light.bulbRadius! * extentX) / nearPlaneSize;
-      shadow.radiusUV[1] = (light.bulbRadius! * extentY) / nearPlaneSize;
-    }
+    updateRadiusUV(shadow, lightEntity, light);
   },
   /** Radial near/far for a point light's cube projection, fitted to the scene. */
   computePointLightProperties(
@@ -375,6 +466,21 @@ export default ({
       closestDistance(light._sceneBbox, lightPosition),
     );
     shadow.far = Math.max(shadow.near + MIN_NEAR, far);
+  },
+  getShadowCasters(entities: Entity[], scope: string): ShadowCaster[] {
+    const casters: ShadowCaster[] = [];
+    for (let i = 0; i < entities.length; i++) {
+      const entity = entities[i]!;
+      for (const kind of LIGHT_KINDS) {
+        const light = entity[kind];
+        if (light?.castShadows && this.checkLight(light, entity)) {
+          const shadow = this.getLightShadow(light, scope);
+          shadow.cubemap = kind === "pointLight";
+          casters.push({ entity, light, kind, shadow });
+        }
+      }
+    }
+    return casters;
   },
   /**
    * One array texture for every shadow-casting light that asked for the same
@@ -456,49 +562,10 @@ export default ({
 
     // Every caster is collected before any texture is allocated: lights sharing
     // a size share one array, so the whole set has to be known to size it.
-    const casters: {
-      entity: Entity;
-      light: ShadowCastingLightComponentOptions;
-      kind: LightKind;
-      shadow: LightShadow;
-    }[] = [];
-    for (let i = 0; i < entities.length; i++) {
-      const entity = entities[i]!;
-      for (const kind of LIGHT_KINDS) {
-        const light = entity[kind];
-        if (light?.castShadows && this.checkLight(light, entity)) {
-          const shadow = this.getLightShadow(light, scope);
-          shadow.cubemap = kind === "pointLight";
-          casters.push({ entity, light, kind, shadow });
-        }
-      }
-    }
+    const casters = this.getShadowCasters(entities, scope);
     if (!casters.length) return result;
 
-    // Bucket index is the binding the shader samples; layer is the slot within
-    // it. Both are read back off the shadow by the renderer.
-    const buckets = new Map<
-      string,
-      { index: number; count: number; size: number; cubemap: boolean }
-    >();
-    for (const { light, shadow } of casters) {
-      const size = light.shadowMapSize!;
-      const key = bucketKey(shadow.cubemap, size);
-      let bucket = buckets.get(key);
-      if (!bucket) {
-        // Indices are per kind: the shader dispatches over 2D and cube bindings
-        // separately.
-        let index = 0;
-        for (const other of buckets.values()) {
-          if (other.cubemap === shadow.cubemap) index++;
-        }
-        bucket = { index, count: 0, size, cubemap: shadow.cubemap };
-        buckets.set(key, bucket);
-      }
-      shadow.bucket = bucket.index;
-      shadow.layer = bucket.count;
-      bucket.count++;
-    }
+    const buckets = assignShadowMapBuckets(casters);
 
     const bucketMaps = new Map<string, ResourceHandle>();
     for (const [key, { size, count, cubemap }] of buckets) {

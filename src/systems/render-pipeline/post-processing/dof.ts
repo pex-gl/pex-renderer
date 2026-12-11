@@ -10,10 +10,15 @@ import {
   dofTileMaxXShader,
   dofTileMaxYShader,
 } from "../../../shaders/post-processing/dof.js";
+import { createHistoryPair, createHistoryTracker } from "./history.js";
 
-import type { ResourceHandle } from "../../../frame-graph/types.js";
+import type {
+  PassUniforms,
+  ResourceHandle,
+} from "../../../frame-graph/types.js";
 import type { PostProcessingEffect } from "../post-processing.js";
-import type { Entity } from "../../../entity.js";
+import type { RenderViewContext } from "../render-pipeline.js";
+import type { CameraComponent } from "../../../components/camera.js";
 
 /**
  * Colour and the signed circle of confusion; the two fields; all half
@@ -67,19 +72,121 @@ const MIN_COC_RADIUS = 0.5;
  */
 const COC_BLEND_FACTOR = 0.1;
 
+const isCoCHistoryValid = createHistoryTracker();
+
 /**
- * What the last frame left behind, so this one can tell whether the circle of
- * confusion history holds anything worth blending. Weak, so a discarded camera
- * does not pin an entry.
- *
- * @internal
+ * One level past the ring spacing, bounded by what the half-resolution image
+ * actually has. Derived rather than a constant: a chain shorter than it needs
+ * puts the sample pattern back into the image.
  */
-export interface CoCHistoryState {
-  width: number;
-  height: number;
-  frameIndex: number;
+const getMipLevelCount = (
+  spacing: number,
+  halfWidth: number,
+  halfHeight: number,
+) =>
+  Math.max(
+    1,
+    Math.min(
+      1 + Math.floor(Math.log2(Math.max(1, Math.min(halfWidth, halfHeight)))),
+      1 + Math.ceil(Math.log2(Math.max(spacing, 1))),
+    ),
+  );
+
+/**
+ * Accumulated over the jitter sequence when there is one; see `dofResolveCoC`
+ * for why it has to be. Nothing to resolve when the raster is not jittered, and
+ * then this costs nothing at all.
+ */
+const canResolveCoC = (camera: CameraComponent): boolean => {
+  const jitter = camera._jitter;
+  return (
+    !!jitter &&
+    (jitter[0] !== 0 || jitter[1] !== 0) &&
+    !!camera._previousViewProjectionMatrix &&
+    !!camera._inverseViewProjectionMatrix
+  );
+};
+
+/**
+ * The circle of confusion resolved over the jitter sequence, into a history
+ * pair alternating by frame parity. Returns this frame's.
+ */
+function declareCoCResolve(
+  {
+    frameGraph,
+    frameIndex,
+    renderView,
+    textures,
+    samplers,
+    addRenderPass,
+  }: RenderViewContext,
+  defines: Set<string>,
+  uniforms: PassUniforms,
+): ResourceHandle {
+  const { cameraEntity, camera } = renderView;
+  const width = renderView.viewport[2];
+  const height = renderView.viewport[3];
+  const jitter = camera._jitter!;
+
+  const descriptor = {
+    width,
+    height,
+    // One channel; half floats hold a radius in pixels far past the cap.
+    format: "r16float" as GPUTextureFormat,
+  };
+  const parity = frameIndex % 2;
+  const cocHistories = createHistoryPair(
+    frameGraph,
+    "dof.cocHistory",
+    cameraEntity.id,
+    descriptor,
+  );
+  const historyValid = isCoCHistoryValid(cameraEntity, frameIndex, descriptor);
+
+  // Published only while something asked the scene pass for it; without it
+  // the reprojection is the camera's alone.
+  const velocity = textures.get("velocity");
+
+  addRenderPass({
+    name: "dof.cocResolve",
+    shader: dofCoCResolveShader,
+    defines: new Set([
+      ...defines,
+      ...(velocity ? ["USE_DOF_COC_VELOCITY"] : []),
+    ]),
+    constants: { USE_DOF_PHYSICAL: cameraEntity.postProcessing!.dof!.physical },
+    uniforms: {
+      ...uniforms,
+      uTAA: {
+        inverseViewProjectionMatrix: camera._inverseViewProjectionMatrix!,
+        previousViewProjectionMatrix: camera._previousViewProjectionMatrix!,
+        inverseProjectionMatrix: camera._inverseProjectionMatrix!,
+        previousViewMatrix: camera._previousViewMatrix!,
+        texelSize: [1 / width, 1 / height],
+        // Undoes the raster's sub-pixel offset when reading what the scene
+        // pass wrote. NDC to UV, hence the sign flip on Y.
+        depthOffset: [jitter[0]! * 0.5, jitter[1]! * -0.5],
+        blendFactor: COC_BLEND_FACTOR,
+        varianceGamma: 0,
+        historyValid: historyValid ? 1 : 0,
+        disocclusionTolerance: 0,
+      },
+      uHistoryTexture: cocHistories[1 - parity]!,
+      uHistoryTextureSampler: samplers.linear,
+      ...(velocity && {
+        uVelocityTexture: velocity,
+        // Point sampled: interpolating motion vectors across a silhouette
+        // averages two surfaces that went different ways.
+        uVelocityTextureSampler: samplers.nearest,
+      }),
+    },
+    colorAttachments: [
+      { texture: cocHistories[parity]!, publish: "dof.cocResolve" },
+    ],
+  });
+
+  return cocHistories[parity]!;
 }
-const cocStates = new WeakMap<Entity, CoCHistoryState>();
 
 /**
  * Depth of field.
@@ -96,22 +203,15 @@ const cocStates = new WeakMap<Entity, CoCHistoryState>();
  */
 const dof: PostProcessingEffect = {
   name: "dof",
-  declare({
-    frameGraph,
-    frameIndex,
-    renderView,
-    textures,
-    samplers,
-    addRenderPass,
-  }) {
+  declare(context) {
+    const { frameGraph, renderView, textures, samplers, addRenderPass } =
+      context;
     const depth = textures.get("depth");
     if (!depth) return;
 
-    const { viewport } = renderView;
-    const { cameraEntity, camera } = renderView;
+    const { viewport, cameraEntity, camera } = renderView;
     const postProcessing = cameraEntity.postProcessing!;
     const component = postProcessing.dof!;
-    const viewId = cameraEntity.id;
 
     const width = viewport[2];
     const height = viewport[3];
@@ -154,16 +254,7 @@ const dof: PostProcessingEffect = {
       maxCoCRadius / ringCap,
       (2 * Math.PI * maxCoCRadius) / (ringCap * samples),
     );
-    // One level past that spacing, bounded by what the half-resolution image
-    // actually has. Derived rather than a constant: a chain shorter than it
-    // needs puts the sample pattern back into the image.
-    const mipLevelCount = Math.max(
-      1,
-      Math.min(
-        1 + Math.floor(Math.log2(Math.max(1, Math.min(halfWidth, halfHeight)))),
-        1 + Math.ceil(Math.log2(Math.max(spacing, 1))),
-      ),
-    );
+    const mipLevelCount = getMipLevelCount(spacing, halfWidth, halfHeight);
 
     const { physical, chromaticAberration } = component;
     const focusOnScreenPoint = !!component.focusOnScreenPoint;
@@ -242,94 +333,13 @@ const dof: PostProcessingEffect = {
       uFocusTextureSampler: samplers.nearest,
     };
 
-    // Accumulated over the jitter sequence when there is one; see
-    // `dofResolveCoC` for why it has to be. Nothing to resolve when the raster
-    // is not jittered, and then this costs nothing at all.
-    const jitter = camera._jitter;
-    const resolveCoC =
-      !!jitter &&
-      (jitter[0] !== 0 || jitter[1] !== 0) &&
-      !!camera._previousViewProjectionMatrix &&
-      !!camera._inverseViewProjectionMatrix;
-
-    let resolvedCoC;
-    if (resolveCoC) {
-      const cocDescriptor = {
-        width,
-        height,
-        // One channel; half floats hold a radius in pixels far past the cap.
-        format: "r16float" as GPUTextureFormat,
-        persistent: true,
-      };
-      // Two, alternating by frame parity: a pass may not read and write one
-      // handle, and both have to survive to the next frame.
-      const parity = frameIndex % 2;
-      const cocHistories = [
-        frameGraph.createTexture({
-          label: `dof.cocHistory0.${viewId}`,
-          ...cocDescriptor,
-        }),
-        frameGraph.createTexture({
-          label: `dof.cocHistory1.${viewId}`,
-          ...cocDescriptor,
-        }),
-      ];
-
-      const state = cocStates.get(cameraEntity);
-      const historyValid =
-        !camera._temporalReset &&
-        state &&
-        state.width === width &&
-        state.height === height &&
-        state.frameIndex === frameIndex - 1;
-      cocStates.set(cameraEntity, { width, height, frameIndex });
-
-      // Published only while something asked the scene pass for it; without it
-      // the reprojection is the camera's alone.
-      const velocity = textures.get("velocity");
-
-      addRenderPass({
-        name: "dof.cocResolve",
-        shader: dofCoCResolveShader,
-        defines: new Set([
-          ...defines,
-          ...(velocity ? ["USE_DOF_COC_VELOCITY"] : []),
-        ]),
-        constants: { USE_DOF_PHYSICAL: physical },
-        uniforms: {
+    const resolvedCoC = canResolveCoC(camera)
+      ? declareCoCResolve(context, defines, {
           uDoFParams,
-          uTAA: {
-            inverseViewProjectionMatrix: camera._inverseViewProjectionMatrix!,
-            previousViewProjectionMatrix: camera._previousViewProjectionMatrix!,
-            inverseProjectionMatrix: camera._inverseProjectionMatrix!,
-            previousViewMatrix: camera._previousViewMatrix!,
-            texelSize: [1 / width, 1 / height],
-            // Undoes the raster's sub-pixel offset when reading what the scene
-            // pass wrote. NDC to UV, hence the sign flip on Y.
-            depthOffset: [jitter[0]! * 0.5, jitter[1]! * -0.5],
-            blendFactor: COC_BLEND_FACTOR,
-            varianceGamma: 0,
-            historyValid: historyValid ? 1 : 0,
-            disocclusionTolerance: 0,
-          },
           ...depthUniforms,
           ...focusUniforms,
-          uHistoryTexture: cocHistories[1 - parity]!,
-          uHistoryTextureSampler: samplers.linear,
-          ...(velocity && {
-            uVelocityTexture: velocity,
-            // Point sampled: interpolating motion vectors across a silhouette
-            // averages two surfaces that went different ways.
-            uVelocityTextureSampler: samplers.nearest,
-          }),
-        },
-        colorAttachments: [
-          { texture: cocHistories[parity]!, publish: "dof.cocResolve" },
-        ],
-      });
-
-      resolvedCoC = cocHistories[parity]!;
-    }
+        })
+      : undefined;
 
     // Point sampled: already at full resolution, and interpolating it would
     // round the silhouettes the resolve just settled.

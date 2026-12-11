@@ -157,6 +157,52 @@ export function isFieldActive(
     : field.runtime || defines.has(field.define ?? field.requires ?? "");
 }
 
+const hasFieldValue = (field: FeatureField, value: unknown): boolean =>
+  field.texture || field.truthy
+    ? !!value
+    : value !== undefined && value !== null;
+
+function addActiveDefines(
+  values: Record<string, unknown>,
+  fields: readonly FeatureField[],
+  defines: Set<string>,
+) {
+  for (const field of fields) {
+    if (field.requires && !defines.has(field.requires)) continue;
+    if (field.excludes && defines.has(field.excludes)) continue;
+    if (field.define && hasFieldValue(field, values[field.key])) {
+      defines.add(field.define);
+    }
+  }
+}
+
+/** Uniforms written by `getFeatureFlags`. */
+export type FeatureUniforms = Uniforms & { uMaterial: UniformBlock };
+
+function setTextureUniforms(
+  uniforms: FeatureUniforms,
+  key: string,
+  texture: MaterialTexture,
+  sampler?: GPUSampler,
+) {
+  const name = uniformName(key);
+  uniforms[name] = isGpuTexture(texture) ? texture : texture.texture;
+  // A texture's own sampler (e.g. from a glTF sampler's wrap/filter
+  // settings) overrides the renderer's shared default.
+  uniforms[samplerName(name)] = isGpuTexture(texture)
+    ? sampler!
+    : (texture.sampler ?? sampler!);
+  let scratch = TEMP_MAT3_SET.get(key);
+  if (!scratch) {
+    scratch = mat3.create();
+    TEMP_MAT3_SET.set(key, scratch);
+  }
+  uniforms.uMaterial[textureMatrixName(key)] = getTextureMatrix(
+    scratch,
+    isGpuTexture(texture) ? {} : texture,
+  );
+}
+
 /**
  * Walks `fields` against `source` (material, geometry attributes, any flat bag)
  * in two passes: first collect active defines, then write uMaterial/texture
@@ -172,30 +218,15 @@ function getFeatureFlags(
   sampler?: GPUSampler,
 ): {
   defines: Set<string>;
-  uniforms: Uniforms & { uMaterial: UniformBlock };
+  uniforms: FeatureUniforms;
   constants: Record<string, boolean>;
 } {
   const values = source as Record<string, unknown>;
 
-  for (const field of fields) {
-    if (field.requires && !defines.has(field.requires)) continue;
-    if (field.excludes && defines.has(field.excludes)) continue;
-
-    const value = values[field.key];
-    if (field.texture) {
-      if (value && field.define) defines.add(field.define);
-      continue;
-    }
-    const hasValue = field.truthy
-      ? !!value
-      : value !== undefined && value !== null;
-    if (field.define && hasValue) defines.add(field.define);
-  }
+  addActiveDefines(values, fields, defines);
 
   const uMaterial: UniformBlock = {};
-  const uniforms: Uniforms & { uMaterial: UniformBlock } = { uMaterial };
-  // Real per-material activation for `runtime` fields' own defines — the
-  // caller passes this into the pipeline's `constants` (see getPipeline).
+  const uniforms: FeatureUniforms = { uMaterial };
   // Real per-material activation for `runtime` fields, passed to the pipeline's
   // `constants` (see getPipeline).
   const constants: Record<string, boolean> = {};
@@ -209,28 +240,15 @@ function getFeatureFlags(
     const value = values[field.key];
 
     if (field.texture) {
-      if (!value) continue;
-      const texture = value as MaterialTexture;
-      const name = uniformName(field.key);
-      uniforms[name] = isGpuTexture(texture) ? texture : texture.texture;
-      // A texture's own sampler (e.g. from a glTF sampler's wrap/filter
-      // settings) overrides the renderer's shared default.
-      uniforms[samplerName(name)] = isGpuTexture(texture)
-        ? sampler!
-        : (texture.sampler ?? sampler!);
-      let scratch = TEMP_MAT3_SET.get(field.key);
-      if (!scratch) {
-        scratch = mat3.create();
-        TEMP_MAT3_SET.set(field.key, scratch);
+      if (value) {
+        setTextureUniforms(
+          uniforms,
+          field.key,
+          value as MaterialTexture,
+          sampler,
+        );
       }
-      uMaterial[textureMatrixName(field.key)] = getTextureMatrix(
-        scratch,
-        isGpuTexture(texture) ? {} : texture,
-      );
-      continue;
-    }
-
-    if (field.wgslType) {
+    } else if (field.wgslType) {
       uMaterial[field.key] = (value ?? field.default) as UniformBlock[string];
     }
   }

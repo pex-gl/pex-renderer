@@ -509,17 +509,18 @@ export default ({ ctx, frameGraph }: SystemOptions): RenderPipelineSystem => ({
     // Resolved per pass so a mid-scene republish is drawn into. Not under MSAA:
     // a single-sample image can't be loaded back into the multisampled one.
     const colorAttachment = (name: string): ColorAttachmentDeclaration => {
-      const published = textures.get(name) ?? attachmentTextures[name]!;
+      const attachmentTexture = attachmentTextures[name]!;
+      const published = textures.get(name) ?? attachmentTexture;
       if (!msaa) return { texture: published };
 
-      if (published !== attachmentTextures[name]) {
+      if (published !== attachmentTexture) {
         textures.report(
           `"${name}" was republished as ${textures.explain(published)} while the scene passes were still drawing, which MSAA cannot pick up. Move the pass to a stage after them, or turn MSAA off.`,
         );
       }
       return {
         texture: msaaAttachmentTextures[name]!,
-        resolveTarget: attachmentTextures[name]!,
+        resolveTarget: attachmentTexture,
       };
     };
     const depthStencilAttachment = (): DepthStencilAttachmentDeclaration => ({

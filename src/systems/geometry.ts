@@ -378,12 +378,44 @@ function updateAttribute(
   );
 }
 
+/** Drops the cached custom attributes the new geometry no longer has. */
+function syncCustomAttributes(
+  ctx: GpuContext,
+  cachedGeom: GeometryCache,
+  geometry: GeometryComponentOptions,
+) {
+  if (cachedGeom.customAttributes) {
+    for (let i = 0; i < cachedGeom.customAttributes.length; i++) {
+      const attributeName = cachedGeom.customAttributes[i]!;
+      if (!geometry.attributes?.[attributeName]) {
+        removeAttribute(ctx, cachedGeom.attributes, attributeName);
+      }
+    }
+  }
+
+  cachedGeom.customAttributes = geometry.attributes
+    ? Object.keys(geometry.attributes)
+    : [];
+}
+
 /** Uploads geometry components to GPU buffers and computes their bounds. */
 export interface GeometrySystem extends System {
   cache: Record<EntityId, GeometryCache>;
   debug: boolean;
   /** @internal */
   updateBounds: (geometry: GeometryComponentOptions) => void;
+  /** @internal */
+  updateIndices: (
+    cachedGeom: GeometryCache,
+    entity: Entity,
+    geometryDirty: boolean,
+  ) => void;
+  /** @internal */
+  updateAttributes: (
+    cached: CachedAttributes,
+    entity: Entity,
+    geometryDirty: boolean,
+  ) => void;
   /** @internal */
   updateGeometryEntity: (entity: Entity) => void;
   dispose: SystemDispose;
@@ -419,53 +451,12 @@ export default ({ ctx }: SystemOptions): GeometrySystem => ({
 
     bounds.dirty = false;
   },
-  updateGeometryEntity(entity: Entity) {
+  updateIndices(
+    cachedGeom: GeometryCache,
+    entity: Entity,
+    geometryDirty: boolean,
+  ) {
     const geometry = entity.geometry!;
-
-    const cachedGeom = (this.cache[entity.id] ||= {
-      geometry: null,
-      attributes: {},
-    } as GeometryCache);
-    const cached = cachedGeom.attributes;
-
-    if (this.debug && !cachedGeom.geometry) {
-      console.debug(
-        NAMESPACE,
-        this.type,
-        "add to cache",
-        entity.id,
-        cachedGeom,
-      );
-    }
-
-    const geometryDirty = cachedGeom.geometry !== geometry;
-
-    // Sync custom attributes
-    if (geometryDirty) {
-      if (this.debug) {
-        console.debug(NAMESPACE, this.type, "update", entity.id, geometry);
-      }
-      cachedGeom.geometry = geometry;
-
-      if (cachedGeom.customAttributes) {
-        for (let i = 0; i < cachedGeom.customAttributes.length; i++) {
-          const attributeName = cachedGeom.customAttributes[i]!;
-          if (!geometry.attributes?.[attributeName]) {
-            removeAttribute(ctx, cached, attributeName);
-          }
-        }
-      }
-
-      cachedGeom.customAttributes = geometry.attributes
-        ? Object.keys(geometry.attributes)
-        : [];
-    }
-
-    cachedGeom.instanceCount = geometry.instanceCount!;
-    cachedGeom.count = geometry.count!;
-    cachedGeom.topology = geometry.topology;
-
-    // Add index buffer
     const indicesValue: SourceAttribute | undefined =
       geometry[indicesProps.find((prop) => geometry[prop]) ?? indicesProps[0]!];
 
@@ -495,10 +486,15 @@ export default ({ ctx }: SystemOptions): GeometrySystem => ({
         cachedGeom.indices.offset = descriptor?.offset;
       }
     }
+  },
+  /** Mapped vertex attributes, then custom ones. */
+  updateAttributes(
+    cached: CachedAttributes,
+    entity: Entity,
+    geometryDirty: boolean,
+  ) {
+    const geometry = entity.geometry!;
 
-    const boundsDirty = !geometry.bounds || geometry.bounds.dirty;
-
-    // Add vertex buffers
     for (let i = 0; i < attributeMapKeys.length; i++) {
       const attributeName = attributeMapKeys[i]!;
       const mapping = attributeMap[attributeName]!;
@@ -523,7 +519,6 @@ export default ({ ctx }: SystemOptions): GeometrySystem => ({
       }
     }
 
-    // Add custom attributes
     for (const attributeName in geometry.attributes) {
       updateAttribute(
         ctx,
@@ -534,8 +529,45 @@ export default ({ ctx }: SystemOptions): GeometrySystem => ({
         geometryDirty,
       );
     }
+  },
+  updateGeometryEntity(entity: Entity) {
+    const geometry = entity.geometry!;
 
-    // Compute the bounds
+    const cachedGeom = (this.cache[entity.id] ||= {
+      geometry: null,
+      attributes: {},
+    } as GeometryCache);
+
+    if (this.debug && !cachedGeom.geometry) {
+      console.debug(
+        NAMESPACE,
+        this.type,
+        "add to cache",
+        entity.id,
+        cachedGeom,
+      );
+    }
+
+    const geometryDirty = cachedGeom.geometry !== geometry;
+
+    if (geometryDirty) {
+      if (this.debug) {
+        console.debug(NAMESPACE, this.type, "update", entity.id, geometry);
+      }
+      cachedGeom.geometry = geometry;
+      syncCustomAttributes(ctx, cachedGeom, geometry);
+    }
+
+    cachedGeom.instanceCount = geometry.instanceCount!;
+    cachedGeom.count = geometry.count!;
+    cachedGeom.topology = geometry.topology;
+
+    this.updateIndices(cachedGeom, entity, geometryDirty);
+
+    const boundsDirty = !geometry.bounds || geometry.bounds.dirty;
+
+    this.updateAttributes(cachedGeom.attributes, entity, geometryDirty);
+
     if (boundsDirty) this.updateBounds(geometry);
   },
   //TODO: should geometry components have their own id?

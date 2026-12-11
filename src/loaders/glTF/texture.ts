@@ -9,7 +9,7 @@ import type {
   KHR_texture_basisu,
   KHR_texture_transform,
 } from "types-gltf/extensions";
-import type { GpuContext } from "pex-gpu";
+import type { GpuContext, GpuTexture } from "pex-gpu";
 import type { ResolvedGltf, ResolvedImage } from "./types.js";
 import type { MaterialTexture } from "../../components/material.js";
 
@@ -175,6 +175,68 @@ function resolveTextureSource(texture: GLTF.Texture): number | undefined {
 }
 
 /**
+ * A transcoded KTX2 carries its own format and mip chain: the container's
+ * transfer function decides sRGB, so `pixelFormat` does not apply, and the
+ * levels are uploaded rather than generated (compressed formats cannot be
+ * rendered into).
+ */
+function createImageTexture(
+  ctx: GpuContext,
+  image: ResolvedImage,
+  pixelFormat: GPUTextureFormat,
+  samplerDef: GLTF.Sampler | undefined,
+): GpuTexture | undefined {
+  const label = image.uri || image.name || "glTF image";
+  const { _ktx2: ktx2, _img: decoded } = image;
+
+  if (ktx2) {
+    return createTexture(ctx, {
+      label,
+      width: ktx2.width,
+      height: ktx2.height,
+      format: ktx2.format,
+      mipLevels: ktx2.levels.map((level) => level.data),
+    });
+  }
+  if (decoded) {
+    return createTexture(ctx, {
+      label,
+      data: decoded,
+      format: pixelFormat,
+      mipmap: minFilterToWebGPU(samplerDef?.minFilter).hasMipmap,
+    });
+  }
+  return undefined;
+}
+
+function createTextureSampler(
+  ctx: GpuContext,
+  samplerDef: GLTF.Sampler | undefined,
+): GPUSampler {
+  const magFilter = magFilterToWebGPU(samplerDef?.magFilter);
+  const { minFilter, mipmapFilter, hasMipmap } = minFilterToWebGPU(
+    samplerDef?.minFilter,
+  );
+  // WebGPU requires magFilter/minFilter/mipmapFilter to all be "linear"
+  // when maxAnisotropy > 1 — a mixed nearest/linear sampler (common in
+  // glTF test assets, e.g. BoxTextured) must skip it entirely.
+  const allLinear =
+    hasMipmap &&
+    magFilter === "linear" &&
+    minFilter === "linear" &&
+    mipmapFilter === "linear";
+
+  return createSampler(ctx, {
+    magFilter,
+    minFilter,
+    mipmapFilter,
+    addressModeU: wrapToWebGPU(samplerDef?.wrapS),
+    addressModeV: wrapToWebGPU(samplerDef?.wrapT),
+    ...(allLinear && { maxAnisotropy: 16 }),
+  });
+}
+
+/**
  * Resolves a glTF textureInfo (`{ index, texCoord, extensions }`) into a
  * MaterialTexture: the GPU texture is uploaded once per glTF texture index and
  * cached on the texture object (`texture._tex`) — reused across every material
@@ -209,63 +271,18 @@ export function resolveTexture(
   const image = images[source]!;
   const samplerDef =
     texture.sampler === undefined ? undefined : samplers?.[texture.sampler];
-  const label = image.uri || image.name || "glTF image";
-
   if (!texture._tex) {
-    const { minFilter, mipmapFilter, hasMipmap } = minFilterToWebGPU(
-      samplerDef?.minFilter,
-    );
-
-    const { _ktx2: ktx2, _img: decoded } = image;
-
-    // A transcoded KTX2 carries its own format and mip chain: the container's
-    // transfer function decides sRGB, so `pixelFormat` does not apply, and the
-    // levels are uploaded rather than generated (compressed formats cannot be
-    // rendered into).
-    if (ktx2) {
-      texture._tex = createTexture(ctx, {
-        label,
-        width: ktx2.width,
-        height: ktx2.height,
-        format: ktx2.format,
-        mipLevels: ktx2.levels.map((level) => level.data),
-      });
-    } else if (decoded) {
-      texture._tex = createTexture(ctx, {
-        label,
-        data: decoded,
-        format: pixelFormat,
-        mipmap: hasMipmap,
-      });
-    } else {
+    const created = createImageTexture(ctx, image, pixelFormat, samplerDef);
+    if (!created) {
       console.warn(
         `glTF loader: image ${source} was never decoded (a KHR_texture_basisu payload resolveImages had no ctx for, or a failed load).`,
       );
       return undefined;
     }
+    texture._tex = created;
 
     if (texture.sampler !== undefined && !samplerCache.has(texture.sampler)) {
-      const magFilter = magFilterToWebGPU(samplerDef?.magFilter);
-      // WebGPU requires magFilter/minFilter/mipmapFilter to all be "linear"
-      // when maxAnisotropy > 1 — a mixed nearest/linear sampler (common in
-      // glTF test assets, e.g. BoxTextured) must skip it entirely.
-      const allLinear =
-        hasMipmap &&
-        magFilter === "linear" &&
-        minFilter === "linear" &&
-        mipmapFilter === "linear";
-
-      samplerCache.set(
-        texture.sampler,
-        createSampler(ctx, {
-          magFilter,
-          minFilter,
-          mipmapFilter,
-          addressModeU: wrapToWebGPU(samplerDef?.wrapS),
-          addressModeV: wrapToWebGPU(samplerDef?.wrapT),
-          ...(allLinear && { maxAnisotropy: 16 }),
-        }),
-      );
+      samplerCache.set(texture.sampler, createTextureSampler(ctx, samplerDef));
     }
   }
 

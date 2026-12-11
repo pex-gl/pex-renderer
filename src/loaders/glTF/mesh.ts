@@ -15,6 +15,7 @@ import type * as GLTF from "types-gltf";
 import type { GpuContext } from "pex-gpu";
 import type { DracoOptions } from "./extensions/KHR_draco_mesh_compression.js";
 import type {
+  ResolvedAccessor,
   ResolvedGeometry,
   ResolvedGltf,
   ResolvedMaterial,
@@ -23,6 +24,91 @@ import type {
   TypedArray,
 } from "./types.js";
 import type { MorphAttribute } from "../../components/morph.js";
+
+/** @internal */
+export interface JointsLayout {
+  format: "uint8x4" | "uint16x4";
+  arrayStride: number;
+}
+
+/**
+ * JOINTS_0 is an unnormalized integer accessor, UNSIGNED_BYTE or
+ * UNSIGNED_SHORT per spec. The shader's `joint` input is vec4u, which
+ * reflects to uint32x4 — vec4<u32> is fed by uint8x4/uint16x4/uint32x4
+ * alike, so the width has to come from the accessor rather than the WGSL.
+ */
+const getJointsLayout = (accessor: ResolvedAccessor): JointsLayout =>
+  accessor.componentType === WEBGL_CONSTANTS.UNSIGNED_BYTE
+    ? { format: "uint8x4", arrayStride: 4 }
+    : { format: "uint16x4", arrayStride: 8 };
+
+/**
+ * The conversions below rewrite values CPU-side and compose: an accessor may
+ * legally be sparse *and* normalized, or normalized *and* a VEC3 COLOR_0. Each
+ * reads whatever the previous one produced, falling back to the accessor's own
+ * tightly-packed copy. Undefined when none applies, so the attribute can use
+ * the shared-bufferView buffer, since rewritten values live only in the new
+ * array.
+ */
+function getConvertedData(
+  name: string,
+  accessor: ResolvedAccessor,
+): TypedArray | undefined {
+  let data: TypedArray | undefined;
+
+  // Sparse accessors: getAccessor substitutes the sparse values into _data,
+  // which is the only place they exist.
+  if (accessor.sparse) data = accessor._data;
+
+  // KHR_mesh_quantization: denormalize into a fresh Float32Array. Vertex
+  // formats are inferred from the WGSL type rather than the accessor, so a
+  // normalized integer source has to already be float data on arrival.
+  if (accessor.normalized) data = normalizeData(data ?? accessor._data);
+
+  // The vertex shader's vertexColor input is always vec4f, so a VEC3 COLOR_0
+  // needs an alpha=1 channel interleaved in.
+  if (name === "COLOR_0" && accessor.type === "VEC3") {
+    data = typedArrayInterleave(
+      Float32Array,
+      [3, 1],
+      data ?? accessor._data,
+      new Float32Array(accessor.count).fill(1),
+    ) as Float32Array;
+  }
+
+  return data;
+}
+
+function resolveAttribute(
+  name: string,
+  accessor: ResolvedAccessor,
+  ctx: GpuContext,
+): ResolvedGeometry[string] {
+  const data = getConvertedData(name, accessor);
+  const joints = name === "JOINTS_0" ? getJointsLayout(accessor) : undefined;
+
+  if (data) return joints ? { data, ...joints } : data;
+
+  const bufferViewData = accessor._bufferView._data;
+  let buffer = accessor._bufferView._vertexBuffer;
+  if (!buffer) {
+    buffer = accessor._bufferView._vertexBuffer = createBuffer(ctx, {
+      usage: "vertex",
+      data: bufferViewData,
+    });
+  }
+
+  return {
+    buffer,
+    // The buffer holds the whole bufferView, which the offset and stride
+    // below index into; `data` is this accessor's own values, which is
+    // what anything reading the attribute CPU-side wants.
+    data: accessor._data,
+    offset: accessor.byteOffset,
+    arrayStride: accessor._bufferView.byteStride ?? joints?.arrayStride,
+    ...(joints && { format: joints.format }),
+  };
+}
 
 /**
  * Resolves a primitive/instancing attributes map into GPU-backed descriptors
@@ -46,70 +132,7 @@ export function resolveAttributes(
       gltf.accessors![attributesMap[name]!]!,
       gltf.bufferViews!,
     );
-
-    // The conversions below rewrite values CPU-side and compose: an accessor
-    // may legally be sparse *and* normalized, or normalized *and* a VEC3
-    // COLOR_0. Each reads whatever the previous one produced, falling back to
-    // the accessor's own tightly-packed copy. Setting `data` opts the
-    // attribute out of the shared-bufferView buffer below, since the rewritten
-    // values live only in the new array.
-    let data: TypedArray | undefined;
-
-    // Sparse accessors: getAccessor substitutes the sparse values into _data,
-    // which is the only place they exist.
-    if (accessor.sparse) data = accessor._data;
-
-    // KHR_mesh_quantization: denormalize into a fresh Float32Array. Vertex
-    // formats are inferred from the WGSL type rather than the accessor, so a
-    // normalized integer source has to already be float data on arrival.
-    if (accessor.normalized) data = normalizeData(data ?? accessor._data);
-
-    // The vertex shader's vertexColor input is always vec4f, so a VEC3 COLOR_0
-    // needs an alpha=1 channel interleaved in.
-    if (name === "COLOR_0" && accessor.type === "VEC3") {
-      data = typedArrayInterleave(
-        Float32Array,
-        [3, 1],
-        data ?? accessor._data,
-        new Float32Array(accessor.count).fill(1),
-      ) as Float32Array;
-    }
-
-    // JOINTS_0 is an unnormalized integer accessor, UNSIGNED_BYTE or
-    // UNSIGNED_SHORT per spec. The shader's `joint` input is vec4u, which
-    // reflects to uint32x4 — vec4<u32> is fed by uint8x4/uint16x4/uint32x4
-    // alike, so the width has to come from the accessor rather than the WGSL.
-    let joints;
-    if (name === "JOINTS_0") {
-      joints =
-        accessor.componentType === WEBGL_CONSTANTS.UNSIGNED_BYTE
-          ? { format: "uint8x4" as const, arrayStride: 4 }
-          : { format: "uint16x4" as const, arrayStride: 8 };
-    }
-
-    if (data) {
-      attributes[name] = joints ? { data, ...joints } : data;
-    } else {
-      const bufferViewData = accessor._bufferView._data;
-      let buffer = accessor._bufferView._vertexBuffer;
-      if (!buffer) {
-        buffer = accessor._bufferView._vertexBuffer = createBuffer(ctx, {
-          usage: "vertex",
-          data: bufferViewData,
-        });
-      }
-
-      attributes[name] = {
-        buffer,
-        // The buffer holds the whole bufferView, which the offset and stride
-        // below index into; `data` is this accessor's own values, which is
-        // what anything reading the attribute CPU-side wants.
-        data: accessor._data,
-        offset: accessor.byteOffset,
-        arrayStride: accessor._bufferView.byteStride ?? joints?.arrayStride,
-        ...(joints && { format: joints.format }),
-      };
-    }
+    attributes[name] = resolveAttribute(name, accessor, ctx);
   }
 
   return attributes;
@@ -281,6 +304,30 @@ export async function resolvePrimitiveGeometry(
   return geometry;
 }
 
+const getDenormalizedData = (accessor: ResolvedAccessor): TypedArray =>
+  accessor.normalized ? normalizeData(accessor._data) : accessor._data;
+
+/** The base attribute a morph target is a delta of. */
+function resolveMorphSource(
+  primitive: GLTF.MeshPrimitive,
+  geometry: ResolvedGeometry,
+  gltf: ResolvedGltf,
+  name: string,
+): MorphAttribute {
+  const sourceAccessorIndex = primitive.attributes[name];
+  const sourceAccessor =
+    sourceAccessorIndex === undefined
+      ? undefined
+      : gltf.accessors![sourceAccessorIndex];
+
+  if (sourceAccessor?._bufferView) {
+    return getDenormalizedData(getAccessor(sourceAccessor, gltf.bufferViews!));
+  }
+  // Draco-decoded primitives have no source accessor bufferView.
+  const attribute = geometry[name] as { data?: TypedArray } | undefined;
+  return (attribute?.data ?? attribute) as MorphAttribute;
+}
+
 /**
  * Resolves a primitive's morph targets: `{ sources, targets, weights }`,
  * sources/targets keyed by attribute semantic.
@@ -306,29 +353,14 @@ export function resolvePrimitiveMorphTargets(
         gltf.accessors![target[targetKey]!]!,
         gltf.bufferViews!,
       );
-      targets[targetKey].push(
-        accessor.normalized ? normalizeData(accessor._data) : accessor._data,
+      targets[targetKey].push(getDenormalizedData(accessor));
+
+      sources[targetKey] ??= resolveMorphSource(
+        primitive,
+        geometry,
+        gltf,
+        targetKey,
       );
-
-      if (!sources[targetKey]) {
-        const sourceAccessorIndex = primitive.attributes[targetKey];
-        const sourceAccessor =
-          sourceAccessorIndex === undefined
-            ? undefined
-            : gltf.accessors![sourceAccessorIndex];
-
-        if (sourceAccessor?._bufferView) {
-          const resolved = getAccessor(sourceAccessor, gltf.bufferViews!);
-          sources[targetKey] = resolved.normalized
-            ? normalizeData(resolved._data)
-            : resolved._data;
-        } else {
-          // Draco-decoded primitives have no source accessor bufferView.
-          const attribute = geometry[targetKey] as
-            { data?: TypedArray } | undefined;
-          sources[targetKey] = (attribute?.data ?? attribute) as MorphAttribute;
-        }
-      }
     }
   }
 
